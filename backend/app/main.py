@@ -1,0 +1,47 @@
+"""Point d'entrée de l'API : création de l'app FastAPI et montage des routers."""
+
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.core.config import get_settings
+from app.core.errors import register_error_handlers
+from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.modules.health.router import router as health_router
+
+API_PREFIX = "/api"
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.LOG_LEVEL, json_logs=settings.ENV != "local")
+
+    app = FastAPI(
+        title="NEEM STUDIO API",
+        version=__version__,
+        docs_url=f"{API_PREFIX}/docs",
+        redoc_url=None,
+        openapi_url=f"{API_PREFIX}/openapi.json",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[REQUEST_ID_HEADER],
+    )
+    # Ajouté en dernier = exécuté en premier : le request_id couvre aussi le CORS et les erreurs.
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+
+    api = APIRouter(prefix=API_PREFIX)
+    api.include_router(health_router)
+    # Un module par service : api.include_router(<module>_router, prefix="/<module>")
+    app.include_router(api)
+
+    return app
+
+
+app = create_app()

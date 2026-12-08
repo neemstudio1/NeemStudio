@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (ruff, mypy, pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy .
+      - run: uv run pytest
+
+  frontend:
+    name: Frontend (eslint, tsc, vitest, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  stack:
+    name: Stack Docker (compose up + /api/health)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrer les 5 services
+        run: docker compose -f infra/docker-compose.yml up -d --build --wait --wait-timeout 180
+      - name: GET /api/health (API directe et via le proxy Vite)
+        run: |
+          curl -fsS http://localhost:8000/api/health
+          curl -fsS http://localhost:5173/api/health
+          curl -fsS http://localhost:5173/ | grep -q '<div id="root">'
+      - name: Le worker Celery est prêt
+        run: |
+          for i in $(seq 1 30); do
+            docker compose -f infra/docker-compose.yml logs worker | grep -q "ready" && exit 0
+            sleep 2
+          done
+          docker compose -f infra/docker-compose.yml logs worker
+          exit 1
+      - name: Logs en cas d'échec
+        if: failure()
+        run: docker compose -f infra/docker-compose.yml logs

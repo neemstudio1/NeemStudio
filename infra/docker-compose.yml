@@ -1,0 +1,88 @@
+# Environnement de développement complet.
+# Depuis la racine du dépôt :  docker compose -f infra/docker-compose.yml up --build
+name: neem-studio
+
+x-backend: &backend
+  build: ../backend
+  env_file:
+    - path: ../backend/.env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+asyncpg://neem:neem@postgres:5432/neem
+    REDIS_URL: redis://redis:6379/0
+    WATCHFILES_FORCE_POLLING: "true"
+  volumes:
+    - ../backend:/app
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: celery -A app.workers.celery_app worker --loglevel=info
+
+  web:
+    build: ../frontend
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+      VITE_USE_POLLING: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules # garde les dépendances installées dans l'image
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5173/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: neem
+      POSTGRES_PASSWORD: neem
+      POSTGRES_DB: neem
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neem -d neem"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:
