@@ -26,7 +26,7 @@ Puis ouvrir :
 | http://localhost:8000/api/health | Santé de l’API |
 | http://localhost:8000/api/docs | Documentation OpenAPI interactive |
 
-Les 5 services démarrent : `api`, `worker` (Celery), `web` (Vite), `postgres`, `redis`. Le code est monté en volume : toute modification du backend ou du frontend est rechargée automatiquement. Les données PostgreSQL et Redis sont conservées dans des volumes Docker (`docker compose -f infra/docker-compose.yml down -v` pour repartir de zéro).
+Les 5 services démarrent : `api`, `worker` (Celery), `web` (Vite), `postgres`, `redis`. Les migrations en attente sont appliquées au démarrage de l’API. Le code est monté en volume : toute modification du backend ou du frontend est rechargée automatiquement. Les données PostgreSQL et Redis sont conservées dans des volumes Docker (`docker compose -f infra/docker-compose.yml down -v` pour repartir de zéro).
 
 ## Développer sans Docker (optionnel)
 
@@ -44,6 +44,32 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Base de données et migrations
+
+Conventions à respecter : **[docs/database.md](docs/database.md)**.
+
+Commandes à lancer depuis `backend/` (avec Docker : préfixer par `docker compose -f infra/docker-compose.yml exec api`) :
+
+```bash
+# 1. Créer une migration après avoir modifié app/modules/<module>/models.py
+#    (numéro suivant : regarder alembic/versions/)
+uv run alembic revision --autogenerate --rev-id 0002 -m "<module>"
+#    → relire et corriger alembic/versions/0002_<module>.py (voir docs/database.md, règle 6)
+
+# 2. Appliquer les migrations
+uv run alembic upgrade head
+
+# 3. Revenir en arrière
+uv run alembic downgrade -1      # annule la dernière migration
+uv run alembic downgrade base    # supprime toutes les tables
+
+# Où en est la base ? Les modèles et la base sont-ils alignés ?
+uv run alembic current
+uv run alembic check
+```
+
+Les tests utilisent une base séparée (`TEST_DATABASE_URL`, par défaut `neem_test`, créée automatiquement) qu’ils vident et remigrent à chaque lancement. Sans PostgreSQL disponible, les tests de base de données sont ignorés ; en CI, ils sont obligatoires.
 
 ## Vérifications (identiques à la CI)
 
@@ -84,8 +110,7 @@ infra/docker-compose.yml
 ### Ajouter un module
 
 1. Backend : créer `backend/app/modules/<module>/` (`router.py`, `schemas.py`, `service.py`, puis `models.py` et `tasks.py` si besoin) et monter le router dans `app/main.py`.
-2. Modèles : hériter de `app.core.db.Base`, importer le module dans `alembic/env.py`, puis :
-   `uv run alembic revision --autogenerate -m "<description>"` et `uv run alembic upgrade head`.
+2. Modèles : dans `models.py`, hériter de `Base` (+ `UUIDPrimaryKey`, `Timestamps`) depuis `app.core.db`. Alembic les détecte tout seul. Créer la migration (voir « Base de données et migrations »).
 3. Tâches Celery : déclarer `app.modules.<module>.tasks` dans `TASK_MODULES` (`app/workers/celery_app.py`).
 4. Frontend : créer `frontend/src/features/<module>/` et brancher ses pages dans `src/app/App.tsx`.
 

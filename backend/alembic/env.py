@@ -8,17 +8,18 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
-from app.core.db import Base
-
-# Importer ici les modèles de chaque module pour que l'autogénération les voie :
-# from app.modules.accounts import models as _accounts
+from app.core.db import Base, import_all_models
 
 config = context.config
-if config.config_file_name is not None:
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
+# Autogenerate compare les modèles de tous les modules (app/modules/*/models.py) à la base.
+import_all_models()
 target_metadata = Base.metadata
-DATABASE_URL = get_settings().DATABASE_URL
+
+# Les tests passent leur propre URL (base de test) ; sinon DATABASE_URL.
+DATABASE_URL: str = config.attributes.get("database_url") or get_settings().DATABASE_URL
 
 
 def run_migrations_offline() -> None:

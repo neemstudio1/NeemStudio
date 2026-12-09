@@ -1,0 +1,82 @@
+# Base de données — conventions
+
+PostgreSQL 16 (Supabase en production). Modèles SQLAlchemy 2 dans `backend/app/modules/<module>/models.py`, migrations Alembic dans `backend/alembic/versions/`.
+
+**Principe** : chaque tâche crée uniquement les tables dont sa fonctionnalité a besoin, dans sa propre migration. Les tables proposées dans une tâche sont discutées et corrigées avant d’être créées.
+
+## Les règles
+
+### 1. Toute donnée d’un client porte `workspace_id`
+L’espace (`workspaces`) est le client. Toute table dont les lignes appartiennent à un client a une colonne `workspace_id` **non nulle, indexée**, avec une clé étrangère vers `workspaces.id` (`ON DELETE CASCADE`). Toute requête sur ces tables **filtre par l’espace actif** — jamais de lecture « tous espaces confondus » hors outils d’administration.
+
+```python
+workspace_id: Mapped[uuid.UUID] = mapped_column(
+    ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+)
+```
+
+### 2. Dates en `timestamptz` (UTC)
+`DateTime(timezone=True)` uniquement, jamais `timestamp` sans fuseau. La base stocke en UTC ; l’affichage dans le fuseau de l’utilisateur se fait dans le frontend. `created_at` / `updated_at` viennent du mixin `Timestamps`.
+
+### 3. Jamais de `float` pour l’argent ou les crédits
+| Donnée | Type | Exemple |
+|---|---|---|
+| Crédits | `Numeric(12, 2)` | 12.50 crédits |
+| Montant payé | `BigInteger` (unité entière de la devise) + `currency` `String(3)` ISO 4217 | 15000 / `XOF` |
+
+Le FCFA (`XOF`, `XAF`) n’a pas de centimes : 15 000 FCFA = `15000`. Pour une devise à centimes, le montant est stocké en centimes (10,50 € = `1050`, `EUR`).
+
+### 4. Statuts en texte + contrainte `CHECK`
+Pas de type `ENUM` PostgreSQL (difficile à faire évoluer). Une `StrEnum` Python, une colonne `String`, et la contrainte générée par `enum_check` :
+
+```python
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+
+__table_args__ = (enum_check("status", JobStatus),)   # → ck_<table>_status
+status: Mapped[JobStatus] = mapped_column(String(20))
+```
+
+Ajouter une valeur = modifier l’énumération + une migration qui remplace la contrainte.
+
+### 5. Un index sur chaque clé étrangère
+PostgreSQL n’indexe pas les clés étrangères automatiquement : `index=True` sur chaque colonne `ForeignKey`. Exception : la colonne est déjà la **première** colonne d’une clé primaire ou d’un index composite (ex. `memberships.workspace_id`).
+
+### 6. Une migration par tâche, relue, réversible
+- Une migration par tâche, numérotée : `0001_accounts`, `0002_<module>`…
+- `--autogenerate` produit un brouillon : **le relire ligne à ligne** (il rate les renommages, qu’il traduit en suppression + création, et ne connaît ni les données à migrer ni la RLS).
+- `downgrade()` défait exactement `upgrade()`. La CI applique `upgrade head`, `downgrade base`, puis `upgrade head`.
+- Une migration déjà fusionnée sur `main` ne se modifie plus : on en écrit une nouvelle.
+
+### 7. RLS activée sur chaque table
+Supabase expose le schéma `public` via son API REST avec la clé publique. Chaque migration qui crée une table ajoute :
+
+```python
+op.execute("ALTER TABLE <table> ENABLE ROW LEVEL SECURITY")
+```
+
+Sans politique, la table est fermée à cette API. L’API NEEM se connecte avec le rôle propriétaire des tables, que la RLS ne concerne pas : les règles d’accès vivent dans les services Python.
+
+## Mécanique commune (`app/core/db.py`)
+
+| Élément | Rôle |
+|---|---|
+| `Base` | Base déclarative ; convention de nommage `pk_`, `fk_`, `uq_`, `ix_`, `ck_` |
+| `UUIDPrimaryKey` | `id uuid` généré par PostgreSQL (`gen_random_uuid()`) |
+| `Timestamps` | `created_at`, `updated_at` (`timestamptz`, `now()`) |
+| `enum_check(col, Enum)` | Contrainte `CHECK (col IN (...))` |
+| `DbSession` | Dépendance FastAPI : une transaction par requête, validée avant l’envoi de la réponse, annulée en cas d’erreur |
+
+```python
+@router.post("")
+async def create_workspace(payload: WorkspaceIn, db: DbSession) -> WorkspaceOut:
+    ...  # pas de commit à écrire : il est fait à la fin de la requête
+```
+
+## Tables existantes
+
+| Migration | Tables |
+|---|---|
+| `0001_accounts` | `users` (id = id Supabase), `workspaces` (`personal` / `brand` / `agency`), `memberships` (rôles `admin` / `creative` / `media_buyer` / `client_viewer`, clé primaire `(workspace_id, user_id)`) |

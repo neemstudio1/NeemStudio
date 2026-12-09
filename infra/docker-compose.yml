@@ -9,6 +9,7 @@ x-backend: &backend
       required: false
   environment:
     DATABASE_URL: postgresql+asyncpg://neem:neem@postgres:5432/neem
+    TEST_DATABASE_URL: postgresql+asyncpg://neem:neem@postgres:5432/neem_test
     REDIS_URL: redis://redis:6379/0
     WATCHFILES_FORCE_POLLING: "true"
   volumes:
@@ -22,7 +23,8 @@ x-backend: &backend
 services:
   api:
     <<: *backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Applique les migrations en attente, puis démarre l'API.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     healthcheck:
