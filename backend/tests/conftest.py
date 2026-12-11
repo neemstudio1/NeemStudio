@@ -7,19 +7,29 @@ Sans PostgreSQL, ces tests sont ignorés — sauf si REQUIRE_DB=1 (CI), où ils 
 
 import asyncio
 import os
+import time
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import Any
 
 import asyncpg
+import jwt
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import ec
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import db, security
+from app.core.config import get_settings
+from app.main import create_app
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://neem:neem@localhost:5432/neem_test"
 
 
 async def _ensure_database(url: str) -> None:
@@ -41,7 +51,7 @@ async def _ensure_database(url: str) -> None:
 
 @pytest.fixture(scope="session")
 def database_url() -> str:
-    url = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+    url = os.environ["TEST_DATABASE_URL"]
     try:
         asyncio.run(_ensure_database(url))
     except (OSError, asyncpg.PostgresError, TimeoutError) as exc:
@@ -83,3 +93,80 @@ async def db_session(migrated_db: str) -> AsyncIterator[AsyncSession]:
             await session.close()
             await transaction.rollback()
     await engine.dispose()
+
+
+# ── Authentification ──────────────────────────────────────────────────────────
+
+TEST_KID = "test-key"
+
+
+class TokenFactory:
+    """Signe des jetons comme Supabase (ES256) avec une clé propre aux tests."""
+
+    def __init__(self) -> None:
+        self.key = ec.generate_private_key(ec.SECP256R1())
+
+    def jwks(self) -> dict[str, Any]:
+        jwk = jwt.algorithms.ECAlgorithm.to_jwk(self.key.public_key(), as_dict=True)
+        return {"keys": [{**jwk, "kid": TEST_KID, "alg": "ES256", "use": "sig"}]}
+
+    def __call__(
+        self,
+        email: str = "aicha@neem.studio",
+        *,
+        user_id: uuid.UUID | None = None,
+        key: Any = None,
+        kid: str = TEST_KID,
+        algorithm: str = "ES256",
+        **claims: Any,
+    ) -> str:
+        payload = {
+            "sub": str(user_id or uuid.uuid5(uuid.NAMESPACE_DNS, email)),
+            "email": email,
+            "aud": "authenticated",
+            "iss": get_settings().jwt_issuer,
+            "exp": int(time.time()) + 3600,
+            **claims,
+        }
+        payload = {k: v for k, v in payload.items() if v is not None}
+        return jwt.encode(payload, key or self.key, algorithm=algorithm, headers={"kid": kid})
+
+    def headers(self, email: str = "aicha@neem.studio", **claims: Any) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self(email, **claims)}"}
+
+
+@pytest.fixture
+def tokens(monkeypatch: pytest.MonkeyPatch) -> TokenFactory:
+    factory = TokenFactory()
+
+    async def fake_fetch(_: str) -> dict[str, Any]:
+        return factory.jwks()
+
+    monkeypatch.setattr(security, "fetch_jwks", fake_fetch)
+    monkeypatch.setattr(security, "jwks_cache", security.JwksCache())
+    return factory
+
+
+@pytest.fixture
+async def sessions(
+    migrated_db: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Branche l'API sur la base de test ; les écritures sont réelles, puis effacées."""
+    engine = create_async_engine(migrated_db, poolclass=NullPool)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(db, "SessionLocal", factory)
+    yield factory
+    tables = ", ".join(table.name for table in db.Base.metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+    await engine.dispose()
+
+
+@pytest.fixture
+async def api(
+    sessions: async_sessionmaker[AsyncSession], tokens: TokenFactory
+) -> AsyncIterator[AsyncClient]:
+    """Client HTTP de l'API, base et authentification de test comprises."""
+    transport = ASGITransport(app=create_app(), raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client

@@ -7,6 +7,7 @@ from app import __version__
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.modules.accounts.router import router as accounts_router
 from app.modules.health.router import router as health_router
 
 API_PREFIX = "/api"
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health_router)
+    api.include_router(accounts_router)
     # Un module par service : api.include_router(<module>_router, prefix="/<module>")
     app.include_router(api)
 

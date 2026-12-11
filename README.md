@@ -14,15 +14,17 @@ Plateforme de création publicitaire par IA (Meta Ads, TikTok & Reels, Studios v
 
 ```bash
 git clone <url-du-depot> neem-studio && cd neem-studio
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env
 docker compose -f infra/docker-compose.yml up --build
 ```
+
+Renseigner les valeurs du projet Supabase dans les deux fichiers `.env` avant la dernière commande (voir [docs/auth.md](docs/auth.md)). Les vraies clés ne vont **jamais** dans `.env.example`, suivi par git.
 
 Puis ouvrir :
 
 | Adresse | Contenu |
 |---|---|
-| http://localhost:5173 | Application web (affiche « API OK ») |
+| http://localhost:5173 | Application web (connexion, puis accueil avec « API OK ») |
 | http://localhost:8000/api/health | Santé de l’API |
 | http://localhost:8000/api/docs | Documentation OpenAPI interactive |
 
@@ -117,6 +119,7 @@ infra/docker-compose.yml
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.
+- Sauf `/api/health`, toute route exige un jeton Supabase (`Account` ou `AuthenticatedUser`, voir [docs/auth.md](docs/auth.md)).
 - Erreurs au format unique : `{"error": {"code": "not_found", "message": "…"}}`. Dans un service, lever `AppError(code, message, status_code)`.
 - Chaque requête reçoit un `X-Request-ID` (repris de la requête s’il est fourni, renvoyé dans la réponse) présent dans tous les logs.
 - Logs JSON hors environnement `local`, lisibles en console en `local`.

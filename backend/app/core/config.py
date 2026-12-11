@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -17,18 +17,35 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     SUPABASE_URL: str = ""
-    SUPABASE_JWT_SECRET: str = ""
+    SUPABASE_SECRET_KEY: SecretStr = SecretStr("")
+    # Vides : déduits de SUPABASE_URL.
     SUPABASE_JWKS_URL: str = ""
+    SUPABASE_JWT_ISSUER: str = ""
+    SUPABASE_JWT_AUDIENCE: str = "authenticated"
+    # Algorithmes asymétriques uniquement : la clé vient du JWKS, qui est public.
+    SUPABASE_JWT_ALGORITHMS: Annotated[list[Literal["ES256", "RS256", "EdDSA"]], NoDecode] = [
+        "ES256"
+    ]
+
+    KEY_API_BREVO: SecretStr = SecretStr("")
 
     # Liste séparée par des virgules : "http://localhost:5173,https://app.neem.studio"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", "SUPABASE_JWT_ALGORITHMS", mode="before")
     @classmethod
-    def _split_origins(cls, value: object) -> object:
+    def _split_commas(cls, value: object) -> object:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @property
+    def jwt_issuer(self) -> str:
+        return self.SUPABASE_JWT_ISSUER or f"{self.SUPABASE_URL.rstrip('/')}/auth/v1"
+
+    @property
+    def jwks_url(self) -> str:
+        return self.SUPABASE_JWKS_URL or f"{self.jwt_issuer}/.well-known/jwks.json"
 
     @property
     def is_production(self) -> bool:
