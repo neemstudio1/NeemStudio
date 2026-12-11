@@ -1,11 +1,21 @@
 import uuid
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import AnyUrl, BaseModel, ConfigDict, StringConstraints, UrlConstraints
+from pydantic import (
+    AfterValidator,
+    AnyUrl,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    StringConstraints,
+    UrlConstraints,
+)
 
 from app.modules.accounts.models import MembershipRole, WorkspaceKind
 
 ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 HttpsUrl = Annotated[AnyUrl, UrlConstraints(max_length=2048, allowed_schemes=["https"])]
 
 
@@ -32,3 +42,63 @@ class MeUpdate(BaseModel):
 
     display_name: ShortName | None = None
     avatar_url: HttpsUrl | None = None
+
+
+class WorkspaceCreate(BaseModel):
+    """L'espace personnel est créé automatiquement : on ne crée que des marques et des agences."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: ShortName
+    kind: Literal[WorkspaceKind.BRAND, WorkspaceKind.AGENCY] = WorkspaceKind.BRAND
+
+
+class WorkspaceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: ShortName
+
+
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    display_name: str | None
+    avatar_url: str | None
+    role: MembershipRole
+    joined_at: datetime
+
+
+class MemberUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: MembershipRole
+
+
+class InvitationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: LowerEmail
+    role: MembershipRole
+
+
+class InvitationOut(BaseModel):
+    """Invitation en attente. Le jeton n'est jamais renvoyé par l'API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    role: MembershipRole
+    expires_at: datetime
+    created_at: datetime
+
+
+class InvitationSent(InvitationOut):
+    # False : envoi non configuré (poste de développement), le lien est dans les logs de l'API.
+    email_sent: bool
+
+
+class InvitationPreview(BaseModel):
+    workspace_name: str
+    inviter_name: str | None
+    role: MembershipRole

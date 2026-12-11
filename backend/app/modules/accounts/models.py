@@ -1,9 +1,20 @@
 """Comptes & espaces : utilisateurs, espaces (clients) et appartenances."""
 
 import uuid
+from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, String, Text, false
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamps, UUIDPrimaryKey, enum_check
@@ -65,3 +76,39 @@ class Membership(Timestamps, Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     role: Mapped[MembershipRole] = mapped_column(String(20))
+
+
+class Invitation(UUIDPrimaryKey, Timestamps, Base):
+    """Invitation à rejoindre un espace, envoyée par e-mail. Son état se déduit des dates."""
+
+    __tablename__ = "invitations"
+    __table_args__ = (
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        enum_check("role", MembershipRole),
+        CheckConstraint(
+            "accepted_at IS NULL OR revoked_at IS NULL", name="not_accepted_and_revoked"
+        ),
+        # Une seule invitation en attente par adresse et par espace. Une invitation expirée
+        # compte encore comme « en attente » : le service la révoque avant d'en créer une autre.
+        Index(
+            "uq_invitations_pending",
+            "workspace_id",
+            "email",
+            unique=True,
+            postgresql_where=text("accepted_at IS NULL AND revoked_at IS NULL"),
+        ),
+    )
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(String(320))
+    role: Mapped[MembershipRole] = mapped_column(String(20))
+    # SHA-256 du jeton ; le jeton lui-même n'existe que dans l'e-mail.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

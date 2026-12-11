@@ -19,4 +19,6 @@ os.environ.update(
     SUPABASE_JWT_AUDIENCE="authenticated",
     SUPABASE_JWT_ALGORITHMS="ES256",
     KEY_API_BREVO="",
+    EMAIL_FROM="",
+    APP_URL="http://localhost:5173",
 )

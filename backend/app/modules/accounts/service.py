@@ -82,7 +82,13 @@ async def list_workspaces(db: AsyncSession, user_id: uuid.UUID) -> list[Workspac
         .where(Membership.user_id == user_id)
         .order_by(Workspace.created_at, Workspace.id)
     )
-    return [WorkspaceSummary(id=w.id, name=w.name, kind=w.kind, role=role) for w, role in rows]
+    return [workspace_summary(workspace, role) for workspace, role in rows]
+
+
+def workspace_summary(workspace: Workspace, role: str) -> WorkspaceSummary:
+    return WorkspaceSummary(
+        id=workspace.id, name=workspace.name, kind=workspace.kind, role=MembershipRole(role)
+    )
 
 
 async def read_me(db: AsyncSession, user: User) -> MeResponse:

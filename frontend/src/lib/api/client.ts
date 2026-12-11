@@ -1,5 +1,6 @@
 /** Client HTTP de l'API. Toutes les erreurs suivent le format {"error": {"code", "message"}}. */
 
+import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 import { supabase } from '@/lib/supabase'
 
 export class ApiError extends Error {
@@ -30,6 +31,9 @@ export async function apiFetch<T>(path: string, { json, ...init }: ApiOptions = 
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const { workspaceId } = useActiveWorkspaceStore.getState()
+  if (workspaceId) headers.set('X-Workspace-Id', workspaceId)
 
   const request: RequestInit = { ...init, headers }
   if (json !== undefined) {

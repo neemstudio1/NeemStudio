@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.db import Base, import_all_models
 from tests.conftest import alembic_config
 
-ACCOUNT_TABLES = {"users", "workspaces", "memberships"}
+ACCOUNT_TABLES = {"users", "workspaces", "memberships", "invitations"}
 
 
 async def _public_tables(url: str) -> dict[str, bool]:

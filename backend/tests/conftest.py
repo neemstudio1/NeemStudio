@@ -121,7 +121,7 @@ class TokenFactory:
         **claims: Any,
     ) -> str:
         payload = {
-            "sub": str(user_id or uuid.uuid5(uuid.NAMESPACE_DNS, email)),
+            "sub": str(user_id or uuid.uuid5(uuid.NAMESPACE_DNS, email.lower())),
             "email": email,
             "aud": "authenticated",
             "iss": get_settings().jwt_issuer,

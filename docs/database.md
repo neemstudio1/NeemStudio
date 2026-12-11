@@ -7,7 +7,7 @@ PostgreSQL 16 (Supabase en production). Modèles SQLAlchemy 2 dans `backend/app/
 ## Les règles
 
 ### 1. Toute donnée d’un client porte `workspace_id`
-L’espace (`workspaces`) est le client. Toute table dont les lignes appartiennent à un client a une colonne `workspace_id` **non nulle, indexée**, avec une clé étrangère vers `workspaces.id` (`ON DELETE CASCADE`). Toute requête sur ces tables **filtre par l’espace actif** — jamais de lecture « tous espaces confondus » hors outils d’administration.
+L’espace (`workspaces`) est le client. Toute table dont les lignes appartiennent à un client a une colonne `workspace_id` **non nulle, indexée**, avec une clé étrangère vers `workspaces.id` (`ON DELETE CASCADE`). Toute requête sur ces tables **filtre par l’espace actif** avec `scoped(query, ctx)` — jamais de lecture « tous espaces confondus » hors outils d’administration.
 
 ```python
 workspace_id: Mapped[uuid.UUID] = mapped_column(
@@ -80,3 +80,4 @@ async def create_workspace(payload: WorkspaceIn, db: DbSession) -> WorkspaceOut:
 | Migration | Tables |
 |---|---|
 | `0001_accounts` | `users` (id = id Supabase), `workspaces` (`personal` / `brand` / `agency`), `memberships` (rôles `admin` / `creative` / `media_buyer` / `client_viewer`, clé primaire `(workspace_id, user_id)`) |
+| `0002_invitations` | `invitations` (hachage du jeton, expiration à 7 jours ; une seule en attente par e-mail et par espace) |

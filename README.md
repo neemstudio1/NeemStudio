@@ -116,6 +116,25 @@ infra/docker-compose.yml
 3. Tâches Celery : déclarer `app.modules.<module>.tasks` dans `TASK_MODULES` (`app/workers/celery_app.py`).
 4. Frontend : créer `frontend/src/features/<module>/` et brancher ses pages dans `src/app/App.tsx`.
 
+### Espaces et droits (obligatoire dans chaque module)
+
+Le frontend envoie l’espace actif dans `X-Workspace-Id`. Toute route qui touche aux données d’un client suit ce modèle :
+
+```python
+from app.modules.accounts.context import WorkspaceContext, require_permission, scoped
+
+@router.get("/projects")
+async def list_projects(
+    ctx: Annotated[WorkspaceContext, Depends(require_permission("projects:read"))],
+    db: DbSession,
+) -> list[ProjectOut]:
+    rows = await db.scalars(scoped(select(Project), ctx))   # WHERE workspace_id = <espace actif>
+```
+
+- `require_permission(...)` répond 403 si l’utilisateur n’est pas membre de l’espace ou si son rôle ne suffit pas. La matrice des droits est dans `app/modules/accounts/permissions.py`, et nulle part ailleurs.
+- `scoped(query, ctx)` est **obligatoire** sur chaque `select`, `update` et `delete`. Il filtre les modèles sélectionnés ; un modèle seulement joint (`join`) doit l’être sur `workspace_id` ou sur une clé de l’espace. À la création, écrire `workspace_id=ctx.workspace.id`, jamais une valeur reçue du client.
+- Frontend : les clés TanStack Query des données d’un espace passent par `workspaceKey(workspaceId, …)`, pour que changer d’espace change les données affichées.
+
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.

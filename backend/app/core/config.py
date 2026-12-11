@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     ]
 
     KEY_API_BREVO: SecretStr = SecretStr("")
+    # Expéditeur validé dans Brevo. Vide en local : l'e-mail est écrit dans les logs.
+    EMAIL_FROM: str = ""
+    EMAIL_FROM_NAME: str = "NEEM STUDIO"
+
+    # Adresse publique du frontend, pour les liens envoyés par e-mail.
+    APP_URL: str = "http://localhost:5173"
 
     # Liste séparée par des virgules : "http://localhost:5173,https://app.neem.studio"
     CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173"]

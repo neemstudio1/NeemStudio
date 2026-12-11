@@ -1,6 +1,7 @@
 """Logs structurés JSON (structlog) avec un request_id par requête."""
 
 import logging
+import re
 import sys
 import time
 import uuid
@@ -9,6 +10,9 @@ import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 REQUEST_ID_HEADER = "X-Request-ID"
+
+# Le jeton d'invitation figure dans l'URL : il ne doit pas finir dans les logs.
+_SECRET_PATH = re.compile(r"(/api/invitations/)[^/]+")
 
 
 def configure_logging(level: str = "INFO", *, json_logs: bool = True) -> None:
@@ -91,7 +95,7 @@ class RequestContextMiddleware:
             self.logger.info(
                 "request",
                 method=scope["method"],
-                path=scope["path"],
+                path=_SECRET_PATH.sub(r"\1***", scope["path"]),
                 status=status_code,
                 duration_ms=round((time.perf_counter() - start) * 1000, 1),
             )

@@ -1,21 +1,28 @@
-import { useMe } from '@/features/accounts/api'
+import { Link } from 'react-router-dom'
+
+import { useActiveWorkspace, useMe } from '@/features/accounts/api'
+import { roleLabel } from '@/features/accounts/roles'
 import { HealthStatus } from '@/features/health/HealthStatus'
 
 export function HomePage() {
   const { data: me } = useMe()
+  const workspace = useActiveWorkspace()
   return (
     <div className="flex flex-col items-start gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Bonjour{me?.display_name ? ` ${me.display_name}` : ''}
-      </h1>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-ink-2">Vos espaces</h2>
-        <ul className="flex flex-col gap-1">
-          {me?.workspaces.map((workspace) => (
-            <li key={workspace.id}>{workspace.name}</li>
-          ))}
-        </ul>
-      </section>
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          Bonjour{me?.display_name ? ` ${me.display_name}` : ''}
+        </h1>
+        {workspace && (
+          <p className="mt-2 text-ink-2">
+            Espace <strong className="text-ink">{workspace.name}</strong> ·{' '}
+            {roleLabel(workspace.role)}
+          </p>
+        )}
+      </div>
+      <Link to="/parametres/equipe" className="font-semibold text-accent">
+        Voir l’équipe
+      </Link>
       <HealthStatus />
     </div>
   )

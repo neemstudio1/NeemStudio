@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
+import { InvitationPage } from '@/features/accounts/InvitationPage'
+import { TeamPage } from '@/features/accounts/TeamPage'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -31,7 +33,16 @@ const router = createBrowserRouter([
   { path: '/nouveau-mot-de-passe', element: <ResetPasswordPage /> },
   {
     element: <ProtectedRoute />,
-    children: [{ element: <AppLayout />, children: [{ path: '/', element: <HomePage /> }] }],
+    children: [
+      { path: '/invitation/:token', element: <InvitationPage /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/parametres/equipe', element: <TeamPage /> },
+        ],
+      },
+    ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
 ])
