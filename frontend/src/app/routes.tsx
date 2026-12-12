@@ -25,6 +25,9 @@ import {
 
 // Vitrine des composants : chargée à la demande et absente du build de production.
 const DesignPage = import.meta.env.DEV ? lazy(() => import('@/features/design/DesignPage')) : null
+const MediaLabPage = import.meta.env.DEV
+  ? lazy(() => import('@/features/media/MediaLabPage'))
+  : null
 
 // Un module = un dossier dans src/features/ ; ses pages se branchent ici, sous ProtectedRoute.
 export const routes: RouteObject[] = [
@@ -51,6 +54,18 @@ export const routes: RouteObject[] = [
           { path: '/parametres/equipe', element: <TeamPage /> },
           { path: '/parametres/*', element: <SettingsPage /> },
           { path: '/admin/*', element: <AdminPage /> },
+          ...(MediaLabPage
+            ? [
+                {
+                  path: '/design/medias',
+                  element: (
+                    <Suspense>
+                      <MediaLabPage />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
         ],
       },
     ],

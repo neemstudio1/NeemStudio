@@ -81,3 +81,4 @@ async def create_workspace(payload: WorkspaceIn, db: DbSession) -> WorkspaceOut:
 |---|---|
 | `0001_accounts` | `users` (id = id Supabase), `workspaces` (`personal` / `brand` / `agency`), `memberships` (rôles `admin` / `creative` / `media_buyer` / `client_viewer`, clé primaire `(workspace_id, user_id)`) |
 | `0002_invitations` | `invitations` (hachage du jeton, expiration à 7 jours ; une seule en attente par e-mail et par espace) |
+| `0003_media` | `media` (fichiers d’un espace : `image` / `video` / `audio`, statut `uploading` / `ready` / `failed`, source `upload` / `generated` / `import` ; type MIME contrôlé et cohérent avec la nature ; clé de stockage unique ; suppression douce par `deleted_at` ; index `(workspace_id, created_at)`) |

@@ -158,6 +158,35 @@ Référence visuelle : le prototype V19 (thèmes Nuit et Jour, accent jaune & vi
   soleil/lune dans la barre, choix « Système » dans le menu profil.
 - **Données fictives** : toute valeur non réelle porte un badge `<Badge variant="demo">`.
 
+### Médias et stockage
+
+Les fichiers ne passent jamais par l’API : le navigateur les envoie directement au stockage.
+
+1. `POST /api/media/upload-url` : l’API contrôle le type et la taille, crée le média
+   (`uploading`) et renvoie une URL d’envoi signée, rangée sous
+   `ws/{workspace_id}/{kind}/{aaaa}/{mm}/{uuid}.{ext}`.
+2. Le navigateur envoie le fichier (`PUT`) à cette URL.
+3. `POST /api/media/{id}/complete` : l’API relit le fichier (Pillow pour les images, PyAV —
+   FFmpeg embarqué — pour les vidéos et sons), vérifie qu’il est bien ce qu’il annonce, note
+   dimensions et durée, passe le média en `ready` et planifie la miniature (tâche Celery
+   `media.make_thumbnail` : WebP 480 px, image à 1 s pour une vidéo). Un fichier menteur
+   (un .exe renommé en .png) passe en `failed` et est effacé du stockage.
+4. `GET /api/media/{id}` et `GET /api/media?ids=a,b` renvoient des URL de lecture signées 1 h.
+
+- **Règles** : types acceptés et tailles maximales (image 15 Mo, vidéo 500 Mo, son 50 Mo) dans
+  `backend/app/modules/media/rules.py`, recopiées pour le contrôle immédiat dans
+  `frontend/src/features/media/rules.ts` (le serveur reste juge).
+- **Stockage** : `STORAGE_BACKEND=supabase` (Supabase Storage, bucket privé `media` et bucket
+  public `catalog`) ou `s3` (Cloudflare R2 ou tout S3) ; voir `backend/.env.example`.
+- **Fichiers générés** (IA) : `save_generated_media()` du module `media` les range au même
+  endroit, avec la même vérification.
+- **Sans Redis en local** : `CELERY_TASK_ALWAYS_EAGER=true` fait les miniatures sur place.
+- **Interface** : `<MediaDropzone>` (glisser-déposer, 3 envois en parallèle, progression),
+  `useMedia(ids)` (renouvelle les URL 5 min avant expiration), `<MediaImage>` et
+  `<MediaVideo>` (chargement différé, squelette). L’option « Économie de données » du menu
+  profil affiche les miniatures et ne charge une vidéo qu’à la lecture. Banc d’essai :
+  http://localhost:5173/design/medias (développement uniquement).
+
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.

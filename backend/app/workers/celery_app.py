@@ -8,7 +8,7 @@ from celery import Celery
 
 from app.core.config import get_settings
 
-TASK_MODULES: list[str] = []
+TASK_MODULES: list[str] = ["app.modules.media.tasks"]
 
 settings = get_settings()
 
@@ -26,4 +26,7 @@ celery_app.conf.update(
     enable_utc=True,
     task_track_started=True,
     broker_connection_retry_on_startup=True,
+    # Sans Redis (développement) : la tâche s'exécute sur place, dans le processus appelant.
+    task_always_eager=settings.CELERY_TASK_ALWAYS_EAGER,
+    task_eager_propagates=True,
 )

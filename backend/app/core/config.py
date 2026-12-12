@@ -32,6 +32,21 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = ""
     EMAIL_FROM_NAME: str = "NEEM STUDIO"
 
+    # Stockage des fichiers. « supabase » : API Storage de Supabase (SUPABASE_URL + clé secrète) ;
+    # « s3 » : tout service compatible S3 (Cloudflare R2, AWS S3, Supabase en mode S3).
+    STORAGE_BACKEND: Literal["supabase", "s3"] = "supabase"
+    STORAGE_BUCKET: str = "media"  # privé : médias des clients
+    STORAGE_PUBLIC_BUCKET: str = "catalog"  # public : visuels du catalogue
+    S3_ENDPOINT_URL: str = ""
+    S3_REGION: str = "auto"
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
+    # Adresse publique du bucket public en mode S3 (ex. domaine R2) ; vide = non disponible.
+    S3_PUBLIC_BASE_URL: str = ""
+
+    # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
+    CELERY_TASK_ALWAYS_EAGER: bool = False
+
     # Adresse publique du frontend, pour les liens envoyés par e-mail.
     APP_URL: str = "http://localhost:5173"
 

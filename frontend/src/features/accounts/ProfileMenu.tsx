@@ -1,7 +1,9 @@
 import { Avatar } from '@/components/ui/Avatar'
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
+import { Toggle } from '@/components/ui/Toggle'
 import { useAuth } from '@/features/auth/useAuth'
+import { useDataSaverStore } from '@/features/media/dataSaver'
 import { useThemeStore, type ThemePreference } from '@/lib/theme'
 
 import type { Me } from './api'
@@ -15,6 +17,7 @@ const THEMES = [
 export function ProfileMenu({ me }: { me: Me }) {
   const { signOut } = useAuth()
   const { preference, setPreference } = useThemeStore()
+  const dataSaver = useDataSaverStore()
   const name = me.display_name ?? me.email
   return (
     <Dropdown
@@ -37,6 +40,14 @@ export function ProfileMenu({ me }: { me: Me }) {
               value={preference}
               onChange={setPreference}
               className="w-full"
+            />
+          </div>
+          <div className="px-2.5 pb-2.5">
+            <Toggle
+              label="Économie de données"
+              description="Miniatures, vidéos chargées à la lecture"
+              checked={dataSaver.enabled}
+              onChange={dataSaver.setEnabled}
             />
           </div>
           <div className="my-1 h-px bg-hair" />
