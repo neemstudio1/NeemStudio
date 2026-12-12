@@ -21,13 +21,13 @@ export function InvitationPage() {
   return (
     <AuthLayout title="Invitation">
       {error && <Notice tone="error">{error.message}</Notice>}
-      {preview.isPending && <p className="text-sm text-ink-2">Chargement…</p>}
+      {preview.isPending && <p className="text-sm text-t2">Chargement…</p>}
       {preview.data && !accept.error && (
         <>
-          <p className="text-ink-2">
+          <p className="text-t2">
             {preview.data.inviter_name ?? 'Un administrateur'} vous invite à rejoindre l’espace{' '}
-            <strong className="text-ink">{preview.data.workspace_name}</strong> avec le rôle{' '}
-            <strong className="text-ink">{roleLabel(preview.data.role)}</strong>.
+            <strong className="text-t1">{preview.data.workspace_name}</strong> avec le rôle{' '}
+            <strong className="text-t1">{roleLabel(preview.data.role)}</strong>.
           </p>
           <Button
             className="h-11"
@@ -44,13 +44,13 @@ export function InvitationPage() {
       )}
       {wrongAccount && (
         // Après la déconnexion, la page de connexion ramène à cette invitation.
-        <Button variant="secondary" className="h-11" onClick={() => void signOut()}>
+        <Button variant="ghost" size="lg" onClick={() => void signOut()}>
           Changer de compte
         </Button>
       )}
-      <p className="text-center text-sm text-ink-2">
+      <p className="text-center text-sm text-t2">
         Connecté avec {session?.user.email} ·{' '}
-        <Link to="/" className="font-semibold text-ink">
+        <Link to="/" className="font-semibold text-t1">
           Accueil
         </Link>
       </p>

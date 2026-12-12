@@ -29,12 +29,12 @@ export function ForgotPasswordPage() {
         <form onSubmit={form.onSubmit} className="flex flex-col gap-4">
           {form.error && <Notice tone="error">{form.error}</Notice>}
           <Field label="E-mail" name="email" type="email" autoComplete="email" required />
-          <Button type="submit" className="h-11" disabled={form.pending}>
+          <Button type="submit" size="lg" disabled={form.pending}>
             Recevoir un lien
           </Button>
         </form>
       )}
-      <Link to="/connexion" className="text-center text-sm text-ink-2 hover:text-ink">
+      <Link to="/connexion" className="text-center text-sm text-t2 hover:text-t1">
         Retour à la connexion
       </Link>
     </AuthLayout>

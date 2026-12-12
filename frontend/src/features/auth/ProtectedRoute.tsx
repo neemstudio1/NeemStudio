@@ -9,7 +9,7 @@ export function ProtectedRoute() {
 
   if (session === undefined) {
     return (
-      <p role="status" className="p-10 text-center text-sm text-ink-2">
+      <p role="status" className="p-10 text-center text-sm text-t2">
         Chargement…
       </p>
     )

@@ -18,12 +18,12 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
 
   return (
     <section aria-labelledby="invitations-title" className="flex flex-col gap-3">
-      <h2 id="invitations-title" className="text-sm font-medium text-ink-2">
+      <h2 id="invitations-title" className="text-sm font-medium text-t2">
         Invitations en attente
       </h2>
       {failure && <Notice tone="error">{failure.message}</Notice>}
       {!failure && resend.data && <Notice tone="success">{emailSentMessage(resend.data)}</Notice>}
-      <ul className="divide-y divide-line rounded-2xl bg-panel">
+      <ul className="divide-y divide-hair rounded-card border border-(--card-line) bg-panel">
         {invitations?.map(({ id, email, role, expires_at }) => {
           const expires = new Date(expires_at)
           const expired = expires.getTime() <= dataUpdatedAt
@@ -31,7 +31,7 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
             <li key={id} className="flex flex-wrap items-center gap-3 p-4">
               <div className="min-w-40 flex-1">
                 <p className="truncate font-medium">{email}</p>
-                <p className="text-sm text-ink-2">
+                <p className="text-sm text-t2">
                   {roleLabel(role)} ·{' '}
                   {expired ? (
                     <span className="text-red-400">expirée</span>
@@ -41,7 +41,7 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
                 </p>
               </div>
               <Button
-                variant="secondary"
+                variant="ghost"
                 disabled={busy}
                 aria-label={`Renvoyer l’invitation à ${email}`}
                 onClick={() => {

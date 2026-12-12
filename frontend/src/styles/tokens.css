@@ -1,0 +1,202 @@
+/*
+ * Jetons du design system NEEM, repris du prototype V19
+ * (styles.css, theme.css, light.css, accent.css, v18.css ; accent « Jaune & violet »).
+ *
+ * Thème Nuit par défaut, thème Jour via [data-theme="light"]. Les sélecteurs ne sont pas
+ * limités à <html> : un bloc peut forcer son thème (page /design, aperçus).
+ *
+ * Écarts volontaires avec le prototype : --t3 est un peu plus clair (Nuit) / plus foncé (Jour)
+ * pour atteindre un contraste de 4,5:1 sur les panneaux (le prototype était à ~3:1).
+ */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../assets/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* fonds et surfaces */
+  --bg: #0a0a0b;
+  --bg-2: #0e0e10;
+  --s1: #151618;
+  --s2: #1c1d20;
+  --s3: #232428;
+  --s4: #2c2d31;
+  --panel: #1c1d20;
+  --panel-2: #232428;
+
+  /* bordures */
+  --line: #26272b;
+  --line-2: #323338;
+  --hair: rgb(255 255 255 / 0.07);
+
+  /* textes */
+  --t1: #f3f3f4;
+  --t2: #a1a1a8;
+  --t3: #85858e;
+
+  /* action (jaune) : boutons principaux */
+  --acc: #ffc531;
+  --acc-h: #ffd566;
+  --acc-ink: #1a1300;
+  --acc-soft: rgb(255 197 49 / 0.13);
+  --acc-line: rgb(255 197 49 / 0.42);
+
+  /* secondaire (violet) : petites touches — survols, badges IA, assistant */
+  --sec: #7b4dff;
+  --sec-2: #b9a2ff;
+  --sec-soft: rgb(123 77 255 / 0.16);
+  --sec-line: rgb(140 100 255 / 0.6);
+
+  /* repère : sélection, progression, focus, interrupteur actif (jaune la nuit, violet le jour) */
+  --mark: var(--acc);
+  --mark-ink: var(--acc-ink);
+
+  /* états */
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --err: #f87171;
+  --info: #93c5fd;
+
+  /* boutons */
+  --btn-white: #ffffff;
+  --btn-white-ink: #0b0b0c;
+  --btn-line: transparent;
+  --btn-ghost: var(--s3);
+  --btn-ghost-h: var(--s4);
+  --hover: rgb(255 255 255 / 0.06);
+  --seg: rgb(255 255 255 / 0.04);
+  --seg-on: #2c2d31;
+  --seg-on-shadow: none;
+
+  /* verre : uniquement ce qui flotte (barre, menus, modales, tiroir, toasts) */
+  --glass: rgb(24 25 28 / 0.86);
+  --glass-line: rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  --nav: rgb(10 10 11 / 0.72);
+  --scrim: rgb(0 0 0 / 0.6);
+
+  /* habillage des composants : chaque thème fournit sa valeur */
+  --card-line: var(--hair);
+  --ctl: rgb(255 255 255 / 0.04);
+  --ctl-h: var(--s4);
+  --field: var(--s2);
+  --chip: rgb(255 255 255 / 0.05);
+  --chip-line: rgb(255 255 255 / 0.08);
+  --chip-h: var(--s4);
+  --chip-h-line: var(--line-2);
+  --chip-on: var(--panel-2);
+  --badge-new: var(--acc);
+  --badge-new-ink: var(--acc-ink);
+  --badge-top: rgb(255 255 255 / 0.08);
+  --btn-primary-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.35);
+  --nav-group: rgb(255 255 255 / 0.035);
+  --nav-on: #2a2b2f;
+  --nav-on-shadow: none;
+  --step-on: var(--mark);
+  --step-on-ink: var(--mark-ink);
+  --step-cur: var(--s3);
+  --step-todo: transparent;
+  --step-todo-line: var(--line-2);
+  --step-todo-ink: var(--t3);
+  --toggle-off: var(--s4);
+  --toggle-knob: #bbbbbb;
+  --tip: #2c2d31;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --bg-2: #fafafa;
+  --s1: #ffffff;
+  --s2: #f6f6f7;
+  --s3: #f0f0f2;
+  --s4: #e8e8ec;
+  --panel: #ffffff;
+  --panel-2: #f7f7f8;
+
+  --line: #e7e7ea;
+  --line-2: #d9d9de;
+  --hair: #ececef;
+
+  --t1: #0b0b0d;
+  --t2: #55555e;
+  --t3: #6e6e78;
+
+  /* en Jour, l'action principale est noire ; le jaune reste réservé à la Nuit */
+  --acc: #0b0b0d;
+  --acc-h: #26262b;
+  --acc-ink: #ffffff;
+  --acc-soft: rgb(229 168 0 / 0.16);
+  --acc-line: rgb(229 168 0 / 0.42);
+
+  --sec: #7357ff;
+  --sec-2: #5b3fe6;
+  --sec-soft: #f2efff;
+  --sec-line: #d8cffd;
+
+  --mark: #7357ff;
+  --mark-ink: #ffffff;
+
+  --ok: #16a34a;
+  --warn: #b45309;
+  --err: #dc2626;
+  --info: #2563eb;
+
+  --btn-white: #ffffff;
+  --btn-white-ink: #0b0b0d;
+  --btn-line: #e7e7ea;
+  --btn-ghost: #ffffff;
+  --btn-ghost-h: #f6f6f7;
+  --hover: #f4f4f5;
+  --seg: #f4f4f5;
+  --seg-on: #ffffff;
+  --seg-on-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px #ececef;
+
+  --glass: rgb(255 255 255 / 0.92);
+  --glass-line: rgb(10 10 20 / 0.08);
+  --glass-shadow: 0 30px 80px rgb(20 20 40 / 0.14);
+  --nav: rgb(255 255 255 / 0.9);
+  --scrim: rgb(10 10 20 / 0.35);
+
+  --card-line: var(--line);
+  --ctl: #ffffff;
+  --ctl-h: var(--s2);
+  --field: #ffffff;
+  --chip: #ffffff;
+  --chip-line: var(--line);
+  --chip-h: #f0edff;
+  --chip-h-line: var(--sec-line);
+  --chip-on: var(--sec-soft);
+  --badge-new: var(--sec-soft);
+  --badge-new-ink: var(--sec-2);
+  --badge-top: var(--s3);
+  --btn-primary-shadow: none;
+  --nav-group: var(--s2);
+  --nav-on: #ffffff;
+  --nav-on-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--hair);
+  --step-on: var(--t1);
+  --step-on-ink: #ffffff;
+  --step-cur: #efeff1;
+  --step-todo: var(--sec-soft);
+  --step-todo-line: var(--sec-line);
+  --step-todo-ink: var(--sec-2);
+  --toggle-off: var(--line-2);
+  --toggle-knob: #ffffff;
+  --tip: #0b0b0d;
+}

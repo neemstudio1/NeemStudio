@@ -1,0 +1,71 @@
+import { lazy, Suspense } from 'react'
+import { Navigate, type RouteObject } from 'react-router-dom'
+
+import { InvitationPage } from '@/features/accounts/InvitationPage'
+import { TeamPage } from '@/features/accounts/TeamPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { SignupPage } from '@/features/auth/SignupPage'
+
+import { AppLayout } from './AppLayout'
+import { HomePage } from './HomePage'
+import {
+  AdminPage,
+  AudioPage,
+  CreditsPage,
+  ProjectStepPage,
+  ProjectsPage,
+  SettingsPage,
+  StudioPage,
+  StudiosPage,
+  TalentsPage,
+} from './pages'
+
+// Vitrine des composants : chargée à la demande et absente du build de production.
+const DesignPage = import.meta.env.DEV ? lazy(() => import('@/features/design/DesignPage')) : null
+
+// Un module = un dossier dans src/features/ ; ses pages se branchent ici, sous ProtectedRoute.
+export const routes: RouteObject[] = [
+  { path: '/connexion', element: <LoginPage /> },
+  { path: '/inscription', element: <SignupPage /> },
+  { path: '/mot-de-passe-oublie', element: <ForgotPasswordPage /> },
+  { path: '/nouveau-mot-de-passe', element: <ResetPasswordPage /> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      { path: '/invitation/:token', element: <InvitationPage /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/studios', element: <StudiosPage /> },
+          { path: '/studios/:slug', element: <StudioPage /> },
+          { path: '/projets', element: <ProjectsPage /> },
+          { path: '/projets/:id/:etape', element: <ProjectStepPage /> },
+          { path: '/talents', element: <TalentsPage /> },
+          { path: '/audio', element: <AudioPage /> },
+          { path: '/credits', element: <CreditsPage /> },
+          { path: '/parametres', element: <SettingsPage /> },
+          { path: '/parametres/equipe', element: <TeamPage /> },
+          { path: '/parametres/*', element: <SettingsPage /> },
+          { path: '/admin/*', element: <AdminPage /> },
+        ],
+      },
+    ],
+  },
+  ...(DesignPage
+    ? [
+        {
+          path: '/design',
+          element: (
+            <Suspense>
+              <DesignPage />
+            </Suspense>
+          ),
+        },
+      ]
+    : []),
+  { path: '*', element: <Navigate to="/" replace /> },
+]

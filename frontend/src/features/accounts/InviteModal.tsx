@@ -52,7 +52,7 @@ export function InviteModal({ workspace, onClose }: InviteModalProps) {
             setEmail(event.target.value)
           }}
         />
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-2">
+        <label className="flex flex-col gap-1.5 text-sm font-medium text-t2">
           Rôle
           <Select
             value={role}
@@ -61,7 +61,7 @@ export function InviteModal({ workspace, onClose }: InviteModalProps) {
               if (isRole(target.value)) setRole(target.value)
             }}
           />
-          <span className="text-xs font-normal text-ink-3">
+          <span className="text-xs font-normal text-t3">
             {ROLES.find(({ value }) => value === role)?.description}
           </span>
         </label>

@@ -16,7 +16,7 @@ export function GoogleButton({ next, onError }: GoogleButtonProps) {
   }
   return (
     <>
-      <Button variant="secondary" className="h-11 w-full" onClick={() => void signIn()}>
+      <Button variant="ghost" size="lg" className="w-full" onClick={() => void signIn()}>
         <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
           <path
             fill="#4285F4"
@@ -34,7 +34,7 @@ export function GoogleButton({ next, onError }: GoogleButtonProps) {
         </svg>
         Continuer avec Google
       </Button>
-      <div className="flex items-center gap-3 text-xs text-ink-3">
+      <div className="flex items-center gap-3 text-xs text-t3">
         <span className="h-px flex-1 bg-line" />
         ou
         <span className="h-px flex-1 bg-line" />

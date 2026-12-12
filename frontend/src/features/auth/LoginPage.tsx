@@ -37,16 +37,16 @@ export function LoginPage() {
           autoComplete="current-password"
           required
         />
-        <Link to="/mot-de-passe-oublie" className="self-end text-sm text-ink-2 hover:text-ink">
+        <Link to="/mot-de-passe-oublie" className="self-end text-sm text-t2 hover:text-t1">
           Mot de passe oublié ?
         </Link>
-        <Button type="submit" className="h-11" disabled={form.pending}>
+        <Button type="submit" size="lg" disabled={form.pending}>
           {form.pending ? 'Connexion…' : 'Se connecter'}
         </Button>
       </form>
-      <p className="text-center text-sm text-ink-2">
+      <p className="text-center text-sm text-t2">
         Pas encore de compte ?{' '}
-        <Link to={withNext('/inscription', next)} className="font-semibold text-accent">
+        <Link to={withNext('/inscription', next)} className="font-semibold text-acc">
           S’inscrire
         </Link>
       </p>

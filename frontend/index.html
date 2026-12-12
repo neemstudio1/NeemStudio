@@ -1,9 +1,19 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>NEEM STUDIO</title>
+    <script>
+      // Pose le thème mémorisé avant le premier affichage (évite un flash de l'autre thème).
+      try {
+        var p = (JSON.parse(localStorage.getItem('neem-theme') || '{}').state || {}).preference
+        if (p === 'system')
+          p = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        if (p === 'light' || p === 'dark') document.documentElement.dataset.theme = p
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

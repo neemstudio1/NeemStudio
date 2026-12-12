@@ -24,7 +24,7 @@ export function ResetPasswordPage() {
       {session === null && (
         <>
           <Notice tone="error">Ce lien a expiré ou a déjà été utilisé.</Notice>
-          <Link to="/mot-de-passe-oublie" className="text-center text-sm font-semibold text-accent">
+          <Link to="/mot-de-passe-oublie" className="text-center text-sm font-semibold text-acc">
             Demander un nouveau lien
           </Link>
         </>
@@ -41,7 +41,7 @@ export function ResetPasswordPage() {
             hint="8 caractères minimum."
             required
           />
-          <Button type="submit" className="h-11" disabled={form.pending}>
+          <Button type="submit" size="lg" disabled={form.pending}>
             Enregistrer
           </Button>
         </form>

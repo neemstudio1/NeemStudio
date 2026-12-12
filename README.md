@@ -135,6 +135,29 @@ async def list_projects(
 - `scoped(query, ctx)` est **obligatoire** sur chaque `select`, `update` et `delete`. Il filtre les modèles sélectionnés ; un modèle seulement joint (`join`) doit l’être sur `workspace_id` ou sur une clé de l’espace. À la création, écrire `workspace_id=ctx.workspace.id`, jamais une valeur reçue du client.
 - Frontend : les clés TanStack Query des données d’un espace passent par `workspaceKey(workspaceId, …)`, pour que changer d’espace change les données affichées.
 
+### Interface : design system
+
+Référence visuelle : le prototype V19 (thèmes Nuit et Jour, accent jaune & violet).
+
+- **Jetons** : `frontend/src/styles/tokens.css` (couleurs, verre, thèmes). Ils sont branchés
+  sur Tailwind dans `styles/index.css` (Tailwind 4 se configure en CSS, sans `tailwind.config.js`) :
+  `bg-s1`…`bg-s4`, `bg-panel`, `text-t1`…`text-t3`, `border-line`/`border-hair`, `bg-acc`
+  (action), `bg-sec` (violet), `bg-mark` (sélection, progression, focus : jaune la nuit, violet
+  le jour), `text-ok`/`warn`/`err`, `rounded-badge|control|tile|card|modal` (6/10/14/18/24 px),
+  `font-mono`, `glass` (uniquement pour ce qui flotte). L’espacement Tailwind suit la grille 4 pt.
+- **Jamais de couleur en dur** dans un écran : si un jeton manque, l’ajouter aux deux thèmes
+  de `tokens.css`. Pas de variante `in-data-[theme=light]:` : elle ignorerait un bloc qui
+  force son thème ; une variable CSS suit toujours le thème le plus proche.
+- **Composants** : `frontend/src/components/ui/` (Button, IconButton, Field, Select, Toggle,
+  Chip, SegmentedControl, Badge, Card, Modal, Drawer, Dropdown, Tooltip, Toast, Skeleton,
+  Stepper, ProgressBar, Icon). Les icônes viennent du prototype : `<Icon name="..." />`
+  (`icons.ts` est généré, ne pas l’éditer à la main).
+- **Vitrine** : http://localhost:5173/design (développement uniquement, absente du build) montre
+  chaque composant en Nuit et en Jour côte à côte.
+- **Thème** : Nuit, Jour ou Système, mémorisé dans le navigateur (`neem-theme`) ; bouton
+  soleil/lune dans la barre, choix « Système » dans le menu profil.
+- **Données fictives** : toute valeur non réelle porte un badge `<Badge variant="demo">`.
+
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.

@@ -34,7 +34,7 @@ export function SignupPage() {
   if (session) return <Navigate to={next} replace />
 
   const loginLink = (
-    <Link to={withNext('/connexion', next)} className="font-semibold text-accent">
+    <Link to={withNext('/connexion', next)} className="font-semibold text-acc">
       Se connecter
     </Link>
   )
@@ -45,7 +45,7 @@ export function SignupPage() {
         <Notice tone="success">
           Si {sentTo} n’a pas encore de compte, un lien de confirmation vient d’y être envoyé.
         </Notice>
-        <p className="text-sm text-ink-2">
+        <p className="text-sm text-t2">
           Rien reçu ? Regardez dans les indésirables. Si vous avez déjà un compte : {loginLink}
         </p>
       </AuthLayout>
@@ -68,11 +68,11 @@ export function SignupPage() {
           hint="8 caractères minimum."
           required
         />
-        <Button type="submit" className="h-11" disabled={form.pending}>
+        <Button type="submit" size="lg" disabled={form.pending}>
           {form.pending ? 'Création…' : 'Créer mon compte'}
         </Button>
       </form>
-      <p className="text-center text-sm text-ink-2">Déjà un compte ? {loginLink}</p>
+      <p className="text-center text-sm text-t2">Déjà un compte ? {loginLink}</p>
     </AuthLayout>
   )
 }

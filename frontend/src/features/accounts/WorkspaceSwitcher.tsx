@@ -2,7 +2,8 @@ import { useState, type SyntheticEvent } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
-import { Menu } from '@/components/ui/Menu'
+import { Icon } from '@/components/ui/Icon'
+import { Dropdown } from '@/components/ui/Dropdown'
 import { Modal } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
@@ -23,16 +24,15 @@ export function WorkspaceSwitcher({ workspaces, active }: WorkspaceSwitcherProps
 
   return (
     <>
-      <Menu
+      <Dropdown
         label={`Espace actif : ${active.name}. Changer d’espace`}
+        triggerClassName="flex h-9 min-w-0 items-center gap-2 rounded-control border border-(--card-line) bg-(--ctl) pr-2.5 pl-1.5 text-[13px] font-medium transition-colors hover:bg-(--ctl-h)"
         trigger={
-          <span className="flex h-9 items-center gap-2 rounded-full border border-line bg-panel px-2 pr-3 text-sm font-medium hover:bg-panel-2">
+          <>
             <WorkspaceDot id={active.id} name={active.name} />
-            <span className="max-w-32 truncate sm:max-w-48">{active.name}</span>
-            <svg viewBox="0 0 24 24" className="size-4 text-ink-3" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </span>
+            <span className="max-w-24 truncate sm:max-w-40">{active.name}</span>
+            <Icon name="chev" size={12} className="shrink-0 text-t3" />
+          </>
         }
       >
         {(close) => (
@@ -47,12 +47,12 @@ export function WorkspaceSwitcher({ workspaces, active }: WorkspaceSwitcherProps
                       setWorkspaceId(workspace.id)
                       close()
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-panel-2 aria-[current]:bg-panel-3"
+                    className="flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-left hover:bg-hover aria-[current]:bg-hover"
                   >
                     <WorkspaceDot id={workspace.id} name={workspace.name} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{workspace.name}</span>
-                      <span className="block text-xs text-ink-2">{roleLabel(workspace.role)}</span>
+                      <span className="block text-xs text-t2">{roleLabel(workspace.role)}</span>
                     </span>
                   </button>
                 </li>
@@ -60,17 +60,19 @@ export function WorkspaceSwitcher({ workspaces, active }: WorkspaceSwitcherProps
             </ul>
             <Button
               variant="ghost"
-              className="mt-1 w-full justify-start rounded-xl px-3"
+              className="mt-1 w-full justify-start px-2.5"
+              size="sm"
+              icon="plus"
               onClick={() => {
                 close()
                 setCreating(true)
               }}
             >
-              + Créer un espace
+              Créer un espace
             </Button>
           </>
         )}
-      </Menu>
+      </Dropdown>
       {creating && (
         <CreateWorkspaceModal
           onClose={() => {
@@ -107,7 +109,7 @@ function CreateWorkspaceModal({ onClose }: { onClose: () => void }) {
             setName(event.target.value)
           }}
         />
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-2">
+        <label className="flex flex-col gap-1.5 text-sm font-medium text-t2">
           Type
           <Select
             value={kind}

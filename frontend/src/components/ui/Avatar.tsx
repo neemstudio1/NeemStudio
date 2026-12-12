@@ -25,7 +25,7 @@ export function Avatar({ name, url }: AvatarProps) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-panel-3 text-sm font-semibold text-ink"
+      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-s4 text-sm font-semibold text-t1"
     >
       {(name.trim().charAt(0) || '?').toUpperCase()}
     </span>

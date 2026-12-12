@@ -35,10 +35,10 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
   const error = members.error ?? changeRole.error
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-ink-2">Paramètres › {workspace.name}</p>
+          <p className="text-sm text-t2">Paramètres › {workspace.name}</p>
           <h1 className="text-3xl font-semibold tracking-tight">Équipe et rôles</h1>
         </div>
         {isAdmin && (
@@ -55,11 +55,11 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
       {error && <Notice tone="error">{error.message}</Notice>}
 
       <section aria-labelledby="members-title" className="flex flex-col gap-3">
-        <h2 id="members-title" className="text-sm font-medium text-ink-2">
+        <h2 id="members-title" className="text-sm font-medium text-t2">
           Membres
         </h2>
-        {members.isPending && <p className="text-sm text-ink-2">Chargement…</p>}
-        <ul className="divide-y divide-line rounded-2xl bg-panel">
+        {members.isPending && <p className="text-sm text-t2">Chargement…</p>}
+        <ul className="divide-y divide-hair rounded-card border border-(--card-line) bg-panel">
           {members.data?.map((member) => {
             const name = member.display_name ?? member.email
             const isMe = member.user_id === me?.id
@@ -69,9 +69,9 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
                 <div className="min-w-40 flex-1">
                   <p className="truncate font-medium">
                     {name}
-                    {isMe && <span className="font-normal text-ink-2"> (vous)</span>}
+                    {isMe && <span className="font-normal text-t2"> (vous)</span>}
                   </p>
-                  <p className="truncate text-sm text-ink-2">{member.email}</p>
+                  <p className="truncate text-sm text-t2">{member.email}</p>
                 </div>
                 {isAdmin ? (
                   <>
@@ -97,7 +97,7 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
                     </Button>
                   </>
                 ) : (
-                  <span className="text-sm text-ink-2">{roleLabel(member.role)}</span>
+                  <span className="text-sm text-t2">{roleLabel(member.role)}</span>
                 )}
               </li>
             )
@@ -108,14 +108,14 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
       {isAdmin && <PendingInvitations workspaceId={workspace.id} />}
 
       <section aria-labelledby="roles-title" className="flex flex-col gap-3">
-        <h2 id="roles-title" className="text-sm font-medium text-ink-2">
+        <h2 id="roles-title" className="text-sm font-medium text-t2">
           Ce que chaque rôle peut faire
         </h2>
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           {ROLES.map((role) => (
             <div key={role.value}>
               <dt className="font-medium">{role.label}</dt>
-              <dd className="text-ink-2">{role.description}</dd>
+              <dd className="text-t2">{role.description}</dd>
             </div>
           ))}
         </dl>
@@ -157,7 +157,7 @@ function RemoveMemberModal({ workspace, member, isMe, onClose }: RemoveMemberMod
     <Modal title={isMe ? 'Quitter l’espace ?' : `Retirer ${name} ?`} onClose={onClose}>
       <div className="flex flex-col gap-5">
         {remove.error && <Notice tone="error">{remove.error.message}</Notice>}
-        <p className="text-sm text-ink-2">
+        <p className="text-sm text-t2">
           {isMe ? 'Vous perdrez' : 'Cette personne perdra'} immédiatement l’accès à «{' '}
           {workspace.name} ». Il faudra une nouvelle invitation pour revenir.
         </p>
