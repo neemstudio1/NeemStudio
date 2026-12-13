@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+.claude/settings.local.json
 
 # Python
 __pycache__/
@@ -25,3 +28,7 @@ coverage/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# Journaux
+*.log
