@@ -13,7 +13,16 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.db import Base, import_all_models
 from tests.conftest import alembic_config
 
-ACCOUNT_TABLES = {"users", "workspaces", "memberships", "invitations"}
+EXPECTED_TABLES = {
+    "users",
+    "workspaces",
+    "memberships",
+    "invitations",
+    "media",
+    "studios",
+    "ai_models",
+    "ad_formats",
+}
 
 
 async def _public_tables(url: str) -> dict[str, bool]:
@@ -35,15 +44,15 @@ def test_upgrade_then_downgrade_then_upgrade(migrated_db: str) -> None:
     config = alembic_config(migrated_db)
 
     tables = asyncio.run(_public_tables(migrated_db))
-    assert set(tables) >= ACCOUNT_TABLES
-    assert all(tables[name] for name in ACCOUNT_TABLES), "RLS doit être activée"
+    assert set(tables) >= EXPECTED_TABLES
+    assert all(tables.values()), "RLS doit être activée sur chaque table"
 
     command.downgrade(config, "base")
     assert asyncio.run(_public_tables(migrated_db)) == {}
 
     # On laisse la base migrée pour les autres tests.
     command.upgrade(config, "head")
-    assert set(asyncio.run(_public_tables(migrated_db))) >= ACCOUNT_TABLES
+    assert set(asyncio.run(_public_tables(migrated_db))) >= EXPECTED_TABLES
 
 
 def test_models_match_migrations(migrated_db: str) -> None:

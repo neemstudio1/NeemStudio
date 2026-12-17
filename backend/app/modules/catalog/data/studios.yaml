@@ -1,0 +1,197 @@
+# Les 12 Studios (STUDIOS et PROFILES du prototype V19).
+# profile: null -> hérite du profil du Studio ugc. L'ordre du fichier est l'ordre d'affichage.
+# image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
+
+studios:
+- slug: ugc
+  name: UGC Studio
+  description: Témoignages, avis produit, selfie et démos avec personnages IA réalistes.
+  format_code: F20
+  image: st_ugc
+  categories: [paid, ugc]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: true
+  profile:
+    casting: single
+    roles:
+    - key: host
+      label: Créatrice UGC
+      description: Face caméra, ton spontané
+      default_talent: aicha
+    script_kind: monologue
+    settings:
+    - image: env_bath
+      label: Salle de bain — matin
+    - image: env_living
+      label: Séjour — golden hour
+- slug: interview
+  name: Street Interview
+  description: 'Micro-trottoirs : présentateur, micro, passants, réactions et raccords.'
+  format_code: F03
+  image: st_interview
+  categories: [paid, organic, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: ensemble
+    roles:
+    - key: pres
+      label: Présentatrice
+      description: Tient le micro, pose la question
+      default_talent: ndeye
+    - key: p1
+      label: Passant 1
+      description: Réponse drôle et spontanée
+      default_talent: moussa
+    - key: p2
+      label: Passante 2
+      description: Réponse sceptique puis convaincue
+      default_talent: yann
+    script_kind: interview
+    settings:
+    - image: env_market
+      label: Rue animée — après-midi
+    - image: st_interview
+      label: Avenue de Dakar
+- slug: podcast
+  name: Podcast Studio
+  description: Conversations à deux voix, plans caméra, micros et extraits courts.
+  format_code: F18
+  image: st_podcast
+  categories: [organic, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: duo
+    roles:
+    - key: h1
+      label: Hôte principal
+      description: Pose les questions, mène l’échange
+      default_talent: fatou
+    - key: h2
+      label: Co-hôte
+      description: Réagit, apporte l’humour
+      default_talent: ibrahim
+    script_kind: dialogue
+    settings:
+    - image: st_podcast
+      label: Plateau podcast — plan large
+    - image: pc_4
+      label: Plateau — face caméra
+- slug: drama
+  name: Drama Studio
+  description: 'Mini-dramas : personnages récurrents, tension, retournement, produit héros.'
+  format_code: F16
+  image: st_drama
+  categories: [paid, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: true
+  profile:
+    casting: ensemble
+    roles:
+    - key: r1
+      label: Épouse (héroïne)
+      description: Porte la tension
+      default_talent: ama
+    - key: r2
+      label: Mari
+      description: Cache quelque chose
+      default_talent: tunde
+    - key: r3
+      label: Belle-mère
+      description: Apporte la solution
+      default_talent: mariama
+    script_kind: scenes
+    settings:
+    - image: env_living
+      label: Salon — nuit
+    - image: st_drama
+      label: Salon — confrontation
+- slug: skit
+  name: Skits & Comedy
+  description: Humour du quotidien, situations familiales et chutes produit.
+  format_code: F02
+  image: st_skit
+  categories: [paid, organic, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile: null
+- slug: anim
+  name: Animation Studio
+  description: Publicités animées 3D et récits stylisés, personnages originaux.
+  format_code: F17
+  image: st_anim
+  categories: [anim, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile: null
+- slug: demo
+  name: Product Demo
+  description: Fonctionnement, bénéfices et gestes produit, sans personnage obligatoire.
+  format_code: F05
+  image: st_demo
+  categories: [paid, product]
+  steps: [product, strategy, script, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: none
+    roles: []
+    script_kind: voiceover
+    settings:
+    - image: env_bath
+      label: Salle de bain — matin
+- slug: explainer
+  name: 3D Explainer
+  description: Vues éclatées, simulations et visual storytelling 3D façon Zack D.
+  format_code: F04
+  image: st_3d
+  categories: [product, anim]
+  steps: [product, strategy, script, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: none
+    roles: []
+    script_kind: voiceover
+    settings:
+    - image: env_bath
+      label: Salle de bain — matin
+- slug: influencer
+  name: AI Influencer Shorts
+  description: Shorts réguliers avec un talent virtuel réutilisable.
+  format_code: F20
+  image: st_influencer
+  categories: [organic, ugc]
+  steps: [product, strategy, script, cast, board, gen, edit]
+  hot: false
+  profile: null
+- slug: storytime
+  name: Storytime Studio
+  description: Confessions, GRWM et histoires à la première personne en facecam.
+  format_code: F01
+  image: st_storytime
+  categories: [organic, ugc, story]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile: null
+- slug: voice
+  name: Voice / WhatsApp
+  description: 'Audio-first : vocaux, conversations simulées, visuels synchronisés.'
+  format_code: F08
+  image: st_voice
+  categories: [paid, organic]
+  steps: [product, strategy, script, board, gen, edit]
+  hot: false
+  profile:
+    casting: none
+    roles: []
+    script_kind: voice
+    settings: []
+- slug: fashion
+  name: Fashion & Lifestyle
+  description: 'Mode, beauté et lifestyle : lookbooks, try-on et éditos.'
+  format_code: F13
+  image: st_fashion
+  categories: [paid, product]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile: null

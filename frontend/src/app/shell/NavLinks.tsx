@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown'
 import { Icon } from '@/components/ui/Icon'
 
-import { isActive, NAV } from './navigation'
+import { isActive } from './navigation'
+import { useNav } from './useNav'
 
 const linkBase =
   'inline-flex h-7 items-center gap-1 rounded-[9px] px-2.5 text-[13.5px] font-medium whitespace-nowrap transition-colors'
@@ -18,12 +19,13 @@ function ActiveDot() {
 /** Liens principaux de la barre du haut (écrans larges). */
 export function NavLinks() {
   const { pathname } = useLocation()
+  const nav = useNav()
   return (
     <nav
       aria-label="Navigation principale"
       className="flex h-9 items-center gap-px rounded-xl border border-hair bg-(--nav-group) p-[3px]"
     >
-      {NAV.map((entry) => {
+      {nav.map((entry) => {
         const active = isActive(entry, pathname)
         if (entry.to)
           return (

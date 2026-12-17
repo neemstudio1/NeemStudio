@@ -16,23 +16,9 @@ export interface NavEntry {
   items?: NavItem[]
   /** Préfixes d'URL pour lesquels l'entrée est « active ». */
   match: string[]
+  /** Studios du catalogue ajoutés au menu (voir useNav) : les 6 premiers, ou les « Hot ». */
+  studios?: 'first' | 'hot'
 }
-
-/** Les 12 studios du prototype (slug d'URL → nom). */
-export const STUDIOS: readonly { slug: string; name: string }[] = [
-  { slug: 'ugc', name: 'UGC Studio' },
-  { slug: 'interview', name: 'Street Interview' },
-  { slug: 'podcast', name: 'Podcast Studio' },
-  { slug: 'drama', name: 'Drama Studio' },
-  { slug: 'skit', name: 'Skits & Comedy' },
-  { slug: 'anim', name: 'Animation Studio' },
-  { slug: 'demo', name: 'Product Demo' },
-  { slug: 'explainer', name: '3D Explainer' },
-  { slug: 'influencer', name: 'AI Influencer Shorts' },
-  { slug: 'storytime', name: 'Storytime Studio' },
-  { slug: 'voice', name: 'Voice / WhatsApp' },
-  { slug: 'fashion', name: 'Fashion & Lifestyle' },
-]
 
 export const MORE_ITEMS: NavItem[] = [
   {
@@ -61,6 +47,7 @@ export const NAV: NavEntry[] = [
     id: 'studios',
     label: 'Studios',
     match: ['/studios'],
+    studios: 'first',
     items: [
       {
         label: 'Tous les studios',
@@ -68,24 +55,20 @@ export const NAV: NavEntry[] = [
         icon: 'grid',
         description: 'Formats guidés pas à pas',
       },
-      ...STUDIOS.slice(0, 6).map((studio) => ({
-        label: studio.name,
-        to: `/studios/${studio.slug}`,
-        icon: 'studio' as const,
-      })),
     ],
   },
   {
     id: 'video',
     label: 'Vidéo',
     match: [],
+    studios: 'hot',
     items: [
       { label: 'Créer une vidéo', to: '/studios', icon: 'video', description: 'Choisir un studio' },
-      { label: 'Product Demo', to: '/studios/demo', icon: 'film' },
-      { label: 'UGC Studio', to: '/studios/ugc', icon: 'user' },
       { label: 'Mes projets vidéo', to: '/projets', icon: 'folder' },
     ],
   },
+  { id: 'meta', label: 'Meta Ads', to: '/meta-ads', match: ['/meta-ads'] },
+  { id: 'social', label: 'TikTok & Reels', to: '/tiktok-reels', match: ['/tiktok-reels'] },
   { id: 'audio', label: 'Audio', to: '/audio', match: ['/audio'] },
   { id: 'talents', label: 'AI Talent', to: '/talents', match: ['/talents'] },
   { id: 'projects', label: 'Projects', to: '/projets', match: ['/projets'] },

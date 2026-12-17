@@ -1,0 +1,195 @@
+# Les 24 types de vidéos TikTok, Reels et Shorts (SOCIAL_TYPES du prototype V19).
+
+formats:
+- slug: pov
+  category: trend
+  name: POV
+  description: Mise en situation à la première personne
+  media_kind: video
+  image: sb_1
+  studio: ugc
+  duration_hint: 10–20 s
+- slug: madebuy
+  category: trend
+  name: « TikTok m’a fait acheter »
+  description: Le produit viral qui tient ses promesses
+  media_kind: video
+  image: sb_6
+  studio: ugc
+  duration_hint: 15–30 s
+- slug: trendaudio
+  category: trend
+  name: Trend audio
+  description: Un son tendance, le produit en chute
+  media_kind: video
+  image: st_fashion
+  studio: fashion
+  duration_hint: 8–15 s
+- slug: stitch
+  category: trend
+  name: Réaction / Stitch
+  description: Réagir à une question ou une idée reçue
+  media_kind: video
+  image: pc_2
+  studio: ugc
+  duration_hint: 15–30 s
+- slug: greenscreen
+  category: trend
+  name: Green screen
+  description: Commenter un visuel affiché derrière soi
+  media_kind: video
+  image: st_influencer
+  studio: ugc
+  duration_hint: 15–40 s
+- slug: slideshow
+  category: trend
+  name: Carrousel photo
+  description: Slideshow de 5 à 8 images + musique
+  media_kind: video
+  image: st_fashion
+  studio: fashion
+  duration_hint: 8 images
+- slug: grwm
+  category: story
+  name: Get Ready With Me
+  description: Routine du matin, produit intégré naturellement
+  media_kind: video
+  image: sb_4
+  studio: ugc
+  duration_hint: 20–40 s
+- slug: storytime
+  category: story
+  name: Storytime
+  description: Une histoire vraie racontée en facecam
+  media_kind: video
+  image: st_storytime
+  studio: storytime
+  duration_hint: 30–60 s
+- slug: confession
+  category: story
+  name: Confession
+  description: « Je ne l’ai jamais dit mais… »
+  media_kind: video
+  image: dr_1
+  studio: storytime
+  duration_hint: 20–45 s
+- slug: dayinlife
+  category: story
+  name: Day in my life
+  description: Une journée, le produit à un moment clé
+  media_kind: video
+  image: sb_4
+  studio: influencer
+  duration_hint: 30–60 s
+- slug: series
+  category: story
+  name: Mini-série
+  description: Épisodes courts avec personnages récurrents
+  media_kind: video
+  image: dr_3
+  studio: drama
+  duration_hint: 30–60 s
+- slug: talent
+  category: story
+  name: Talent IA récurrent
+  description: Un même personnage, une série de contenus
+  media_kind: video
+  image: cs_front
+  studio: influencer
+  duration_hint: 15–30 s
+- slug: unboxing
+  category: product
+  name: Unboxing
+  description: Ouverture du colis, premières impressions
+  media_kind: video
+  image: sb_3
+  studio: demo
+  duration_hint: 15–30 s
+- slug: tuto
+  category: product
+  name: Tutoriel en 3 étapes
+  description: Pédagogique, texte à l’écran
+  media_kind: video
+  image: sb_2
+  studio: demo
+  duration_hint: 20–45 s
+- slug: asmr
+  category: product
+  name: ASMR
+  description: Textures, sons et gros plans
+  media_kind: video
+  image: sb_5
+  studio: demo
+  duration_hint: 10–20 s
+- slug: beforeafter
+  category: product
+  name: Avant / Après
+  description: Transition sur le beat
+  media_kind: video
+  image: sb_1
+  studio: ugc
+  duration_hint: 8–15 s
+- slug: honest
+  category: product
+  name: Review honnête
+  description: Les points forts… et les limites
+  media_kind: video
+  image: tal_kofi
+  studio: ugc
+  duration_hint: 30–60 s
+- slug: packing
+  category: product
+  name: Préparation de commandes
+  description: 'Les coulisses : on emballe vos colis'
+  media_kind: video
+  image: prd_bag
+  studio: demo
+  duration_hint: 15–30 s
+- slug: podcast
+  category: format
+  name: Extrait de podcast
+  description: Clip à deux voix, sous-titres dynamiques
+  media_kind: video
+  image: pc_3
+  studio: podcast
+  duration_hint: 20–45 s
+- slug: interview
+  category: format
+  name: Micro-trottoir
+  description: Questions dans la rue, réactions
+  media_kind: video
+  image: iv_3
+  studio: interview
+  duration_hint: 20–40 s
+- slug: skit
+  category: format
+  name: Skit comique
+  description: Situation du quotidien, chute produit
+  media_kind: video
+  image: st_skit
+  studio: skit
+  duration_hint: 15–40 s
+- slug: voice
+  category: format
+  name: Vocal WhatsApp
+  description: Conversation simulée, audio-first
+  media_kind: video
+  image: st_voice
+  studio: voice
+  duration_hint: 15–30 s
+- slug: anim
+  category: format
+  name: Animation 3D
+  description: Personnages animés originaux
+  media_kind: video
+  image: st_anim
+  studio: anim
+  duration_hint: 20–45 s
+- slug: explainer
+  category: format
+  name: Explication 3D
+  description: Vue éclatée, fonctionnement produit
+  media_kind: video
+  image: st_3d
+  studio: explainer
+  duration_hint: 20–40 s

@@ -1,0 +1,105 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { apiFetch } from '@/lib/api/client'
+
+export type StudioCategory = 'paid' | 'organic' | 'ugc' | 'product' | 'story' | 'anim'
+export type ProjectStep = 'product' | 'script' | 'cast' | 'refs' | 'board' | 'gen' | 'preview'
+export type Casting = 'none' | 'single' | 'duo' | 'ensemble'
+export type ModelKind = 'llm' | 'image' | 'video' | 'tts' | 'lipsync'
+export type PricingUnit = 'per_image' | 'per_5s_video' | 'per_1000_chars' | 'per_1000_tokens'
+export type FormatChannel = 'meta' | 'social'
+
+export interface Step {
+  key: ProjectStep
+  label: string
+  description: string
+}
+
+export interface Studio {
+  id: string
+  name: string
+  description: string
+  format_code: string | null
+  image_url: string | null
+  categories: StudioCategory[]
+  is_hot: boolean
+  steps: Step[]
+  profile: {
+    casting: Casting
+    roles: { key: string; label: string; description: string; default_talent: string | null }[]
+    script_kind: string
+    script_label: string
+    settings: { label: string; image_url: string }[]
+    inherited: boolean
+  }
+}
+
+export interface AiModel {
+  id: string
+  name: string
+  provider: string
+  kind: ModelKind
+  pricing_unit: PricingUnit
+  /** Décimal envoyé en texte par l'API (« 1.50 »). */
+  credit_cost: string
+  durations_s: number[] | null
+  badge: string | null
+}
+
+export interface AdFormat {
+  id: string
+  channel: FormatChannel
+  category: string
+  name: string
+  description: string
+  media_kind: 'image' | 'video' | 'carousel'
+  image_url: string | null
+  placements: string[]
+  duration_hint: string | null
+  /** Studio qui produit ce format ; null : « Bientôt ». */
+  studio_id: string | null
+  studio_name: string | null
+}
+
+/** Le catalogue change rarement : l'API le garde 5 min, le navigateur aussi. */
+const CATALOG_STALE_MS = 5 * 60 * 1000
+
+export function useStudios() {
+  return useQuery({
+    queryKey: ['catalog', 'studios'],
+    queryFn: () => apiFetch<Studio[]>('/catalog/studios'),
+    staleTime: CATALOG_STALE_MS,
+  })
+}
+
+export function useStudio(id: string) {
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: ['catalog', 'studios', id],
+    queryFn: () => apiFetch<Studio>(`/catalog/studios/${id}`),
+    staleTime: CATALOG_STALE_MS,
+    enabled: id !== '',
+    // Venant de /studios, la fiche est déjà dans la liste : affichage immédiat.
+    initialData: () =>
+      queryClient
+        .getQueryData<Studio[]>(['catalog', 'studios'])
+        ?.find((studio) => studio.id === id),
+    retry: false,
+  })
+}
+
+export function useModels(kind?: ModelKind) {
+  return useQuery({
+    queryKey: ['catalog', 'models', kind ?? 'all'],
+    queryFn: () => apiFetch<AiModel[]>(kind ? `/catalog/models?kind=${kind}` : '/catalog/models'),
+    staleTime: CATALOG_STALE_MS,
+  })
+}
+
+export function useFormats(channel: FormatChannel) {
+  return useQuery({
+    queryKey: ['catalog', 'formats', channel],
+    queryFn: () => apiFetch<AdFormat[]>(`/catalog/formats/${channel}`),
+    staleTime: CATALOG_STALE_MS,
+  })
+}

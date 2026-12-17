@@ -30,6 +30,10 @@ Puis ouvrir :
 
 Les 5 services démarrent : `api`, `worker` (Celery), `web` (Vite), `postgres`, `redis`. Les migrations en attente sont appliquées au démarrage de l’API. Le code est monté en volume : toute modification du backend ou du frontend est rechargée automatiquement. Les données PostgreSQL et Redis sont conservées dans des volumes Docker (`docker compose -f infra/docker-compose.yml down -v` pour repartir de zéro).
 
+Pour faire tourner l’API et le worker sur la base Supabase de `backend/.env` plutôt que sur le
+Postgres du conteneur : `docker compose -f infra/docker-compose.yml -f infra/docker-compose.supabase.yml up`.
+Attention : l’API applique alors les migrations en attente **sur Supabase**.
+
 ## Développer sans Docker (optionnel)
 
 Prérequis : [uv](https://docs.astral.sh/uv/) et Node.js ≥ 22. PostgreSQL et Redis peuvent rester dans Docker :
@@ -186,6 +190,27 @@ Les fichiers ne passent jamais par l’API : le navigateur les envoie directemen
   `<MediaVideo>` (chargement différé, squelette). L’option « Économie de données » du menu
   profil affiche les miniatures et ne charge une vidéo qu’à la lecture. Banc d’essai :
   http://localhost:5173/design/medias (développement uniquement).
+
+### Catalogue (Studios, modèles IA, formats)
+
+Le catalogue est une donnée de référence, versionnée dans le dépôt :
+`backend/app/modules/catalog/data/` (`studios.yaml`, `models.yaml`, `formats_meta.yaml`,
+`social_types.yaml` et les visuels WebP de `images/`). Pour l’appliquer à une base :
+
+```bash
+# depuis backend/ ; --sans-images pour ne pas envoyer les visuels au bucket public `catalog`
+uv run python scripts/seed_catalog.py
+```
+
+Le script est idempotent : il crée, met à jour (un coût modifié dans le YAML est repris),
+ne touche pas à ce qui n’a pas changé et désactive ce qui a disparu du fichier (rien n’est
+supprimé). L’API garde le catalogue 5 min en mémoire.
+
+- **Étapes d’un Studio** : `effective_steps()` dans `backend/app/modules/catalog/rules.py`
+  (5 à 7 étapes selon le casting).
+- **URL** : toujours l’uuid (`/studios/{id}`), jamais un nom lisible.
+- **Interface** : `/studios`, `/studios/:id`, `/meta-ads`, `/tiktok-reels` et
+  `<ModelPicker kind="video">` dans `frontend/src/features/catalog/`.
 
 ### Conventions de l’API
 

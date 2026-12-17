@@ -1,0 +1,301 @@
+# Les 37 formats Meta Ads (META_FORMATS du prototype V19).
+# studio : Studio qui produit le format vidéo ; null -> affiché « Bientôt »
+# (images, carrousels et remix : parcours prévus dans une version suivante).
+
+formats:
+- slug: static
+  category: static
+  name: Packshot + promesse
+  description: Le produit en héros, une promesse forte. Le plus rapide à tester.
+  media_kind: image
+  image: prd_serum
+  studio: null
+  placements: ['Feed 1:1', 'Feed 4:5']
+- slug: beforeafter
+  category: static
+  name: Avant / Après
+  description: Deux états côte à côte, sans retouche trompeuse.
+  media_kind: image
+  image: sb_1
+  studio: null
+  placements: ['Feed 4:5', 'Stories 9:16']
+- slug: review
+  category: static
+  name: Avis client
+  description: 'Citation, étoiles et visage : preuve sociale immédiate.'
+  media_kind: image
+  image: cs_front
+  studio: null
+  placements: ['Feed 4:5']
+- slug: offer
+  category: static
+  name: Offre & livraison
+  description: 'Paiement à la livraison, délai, garantie : on lève les objections.'
+  media_kind: image
+  image: sb_6
+  studio: null
+  placements: ['Feed 1:1', 'Stories 9:16']
+- slug: problem
+  category: static
+  name: Problème / Solution
+  description: On nomme la douleur en haut, le produit répond en bas.
+  media_kind: image
+  image: sb_1
+  studio: null
+  placements: ['Feed 4:5']
+- slug: compare
+  category: static
+  name: Nous vs les autres
+  description: Tableau comparatif simple, sans dénigrer de marque.
+  media_kind: image
+  image: prd_serum
+  studio: null
+  placements: ['Feed 1:1', 'Feed 4:5']
+- slug: callouts
+  category: static
+  name: Infographie bénéfices
+  description: Le produit au centre, 3 bénéfices pointés autour.
+  media_kind: image
+  image: prd_serum
+  studio: null
+  placements: ['Feed 4:5']
+- slug: ingredients
+  category: static
+  name: Ingrédients clés
+  description: Ce qu’il y a dedans, et pourquoi c’est important.
+  media_kind: image
+  image: prd_oil
+  studio: null
+  placements: ['Feed 1:1']
+- slug: ugcphoto
+  category: static
+  name: Photo UGC
+  description: Selfie authentique avec légende manuscrite.
+  media_kind: image
+  image: sb_6
+  studio: null
+  placements: ['Feed 4:5', 'Stories 9:16']
+- slug: lifestyle
+  category: static
+  name: Lifestyle
+  description: Le produit dans la vraie vie, texte minimal.
+  media_kind: image
+  image: sb_4
+  studio: null
+  placements: ['Feed 4:5']
+- slug: meme
+  category: static
+  name: Mème
+  description: Humour local, texte haut/bas. Fort en organique.
+  media_kind: image
+  image: st_skit
+  studio: null
+  placements: ['Feed 1:1']
+- slug: notes
+  category: static
+  name: Note / liste perso
+  description: 'Format « note de téléphone » : routine, liste, astuce.'
+  media_kind: image
+  image: sb_3
+  studio: null
+  placements: ['Feed 4:5', 'Stories 9:16']
+- slug: chat
+  category: static
+  name: Capture conversation
+  description: Échange de messages qui raconte la découverte du produit.
+  media_kind: image
+  image: st_voice
+  studio: null
+  placements: ['Feed 4:5', 'Stories 9:16']
+- slug: founder
+  category: static
+  name: Mot de la fondatrice
+  description: 'Lettre courte et visage : pourquoi la marque existe.'
+  media_kind: image
+  image: tal_nadia
+  studio: null
+  placements: ['Feed 4:5']
+- slug: bundle
+  category: static
+  name: Pack / bundle
+  description: Plusieurs produits, une routine complète.
+  media_kind: image
+  image: prd_serum
+  studio: null
+  placements: ['Feed 1:1']
+- slug: checklist
+  category: static
+  name: Checklist
+  description: Liste cochée des raisons d’acheter.
+  media_kind: image
+  image: sb_2
+  studio: null
+  placements: ['Feed 4:5']
+- slug: carousel
+  category: carousel
+  name: Carrousel bénéfices
+  description: '5 cartes : problème, solution, ingrédients, preuve, offre.'
+  media_kind: carousel
+  image: prd_serum
+  studio: null
+  placements: ['Carrousel 1:1']
+- slug: catalog
+  category: carousel
+  name: Carrousel catalogue
+  description: Plusieurs produits de la marque, prix et bouton par carte.
+  media_kind: carousel
+  image: prd_oil
+  studio: null
+  placements: ['Carrousel 1:1']
+- slug: steps
+  category: carousel
+  name: Carrousel tutoriel
+  description: Une étape par carte, de l’ouverture au résultat.
+  media_kind: carousel
+  image: sb_2
+  studio: null
+  placements: ['Carrousel 1:1', 'Carrousel 4:5']
+- slug: reviews
+  category: carousel
+  name: Carrousel avis
+  description: Un avis client par carte, visage et citation.
+  media_kind: carousel
+  image: cs_front
+  studio: null
+  placements: ['Carrousel 1:1']
+- slug: ugc
+  category: short
+  name: UGC face caméra
+  description: Témoignage spontané, le format roi des Reels.
+  media_kind: video
+  image: sb_6
+  studio: ugc
+  placements: ['Reels 9:16', 'Stories 9:16']
+- slug: demo
+  category: short
+  name: Démo produit
+  description: Gestes et bénéfices, sans personnage obligatoire.
+  media_kind: video
+  image: sb_3
+  studio: demo
+  placements: ['Feed 4:5', 'Reels 9:16']
+- slug: unboxing
+  category: short
+  name: Unboxing
+  description: Ouverture du colis et premières impressions.
+  media_kind: video
+  image: prd_bag
+  studio: demo
+  placements: ['Reels 9:16']
+- slug: asmr
+  category: short
+  name: ASMR produit
+  description: Sons, textures et gros plans hypnotiques.
+  media_kind: video
+  image: sb_5
+  studio: demo
+  placements: ['Reels 9:16']
+- slug: bavideo
+  category: short
+  name: Avant / Après vidéo
+  description: Transition rapide entre deux états, sur le beat.
+  media_kind: video
+  image: sb_1
+  studio: ugc
+  placements: ['Reels 9:16']
+- slug: tutov
+  category: short
+  name: Tutoriel express
+  description: 3 étapes, texte à l’écran, en moins de 30 s.
+  media_kind: video
+  image: sb_2
+  studio: demo
+  placements: ['Reels 9:16', 'Feed 4:5']
+- slug: greenscreen
+  category: short
+  name: Green screen IA
+  description: Le créateur commente un visuel ou une capture derrière lui.
+  media_kind: video
+  image: st_influencer
+  studio: ugc
+  placements: ['Reels 9:16']
+- slug: hookmix
+  category: short
+  name: Compilation de hooks
+  description: 5 ouvertures en 15 s, pour tester les accroches.
+  media_kind: video
+  image: iv_2
+  studio: ugc
+  placements: ['Reels 9:16']
+- slug: podcast
+  category: story
+  name: Extrait de podcast
+  description: Deux voix, un vrai échange, le produit dans la conversation.
+  media_kind: video
+  image: pc_3
+  studio: podcast
+  placements: ['Reels 9:16', 'Feed 4:5']
+- slug: interview
+  category: story
+  name: Micro-trottoir
+  description: Questions dans la rue, réactions spontanées.
+  media_kind: video
+  image: iv_3
+  studio: interview
+  placements: ['Reels 9:16']
+- slug: drama
+  category: story
+  name: Mini-drama
+  description: Tension, retournement, le produit comme solution.
+  media_kind: video
+  image: dr_1
+  studio: drama
+  placements: ['Reels 9:16']
+- slug: skit
+  category: story
+  name: Skit comique
+  description: Situation du quotidien, chute produit.
+  media_kind: video
+  image: st_skit
+  studio: skit
+  placements: ['Reels 9:16', 'Feed 4:5']
+- slug: storytime
+  category: story
+  name: Storytime
+  description: Une histoire vraie racontée en facecam.
+  media_kind: video
+  image: st_storytime
+  studio: storytime
+  placements: ['Reels 9:16']
+- slug: voicead
+  category: story
+  name: Vocal WhatsApp
+  description: Conversation simulée, audio-first, très native.
+  media_kind: video
+  image: st_voice
+  studio: voice
+  placements: ['Stories 9:16', 'Reels 9:16']
+- slug: anim3d
+  category: story
+  name: Animation 3D
+  description: Personnages animés originaux, récit familial.
+  media_kind: video
+  image: st_anim
+  studio: anim
+  placements: ['Reels 9:16', 'Feed 4:5']
+- slug: founderv
+  category: story
+  name: Histoire de la marque
+  description: La fondatrice raconte le pourquoi, face caméra.
+  media_kind: video
+  image: tal_nadia
+  studio: storytime
+  placements: ['Feed 4:5', 'Reels 9:16']
+- slug: remix
+  category: remix
+  name: Remix de vos créas
+  description: Importez vos vidéos existantes, on les recombine en nouvelles pubs.
+  media_kind: video
+  image: st_skit
+  studio: null
+  placements: [Toutes]

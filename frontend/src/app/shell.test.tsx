@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { Toaster } from '@/components/ui/Toast'
 import type { Me } from '@/features/accounts/api'
 import { AuthContext } from '@/features/auth/useAuth'
+import { catalogReply, DRAMA_ID, UGC_ID, UNKNOWN_ID } from '@/features/catalog/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 import { useApplyTheme, useThemeStore } from '@/lib/theme'
 
@@ -62,6 +63,8 @@ beforeEach(() => {
   window.scrollTo = () => undefined
   consoleError = vi.spyOn(console, 'error')
   vi.stubGlobal('fetch', (path: string) => {
+    const catalog = catalogReply(path)
+    if (catalog) return Promise.resolve(catalog)
     const replies: Record<string, unknown> = {
       '/api/me': ME,
       '/api/health': { status: 'ok', version: '0.1.0' },
@@ -79,9 +82,12 @@ afterEach(() => {
 describe('routes du shell', () => {
   it.each([
     ['/', /Bonjour/],
-    ['/studios', 'Studios'],
-    ['/studios/ugc', 'UGC Studio'],
-    ['/studios/inconnu', 'Studio introuvable'],
+    ['/studios', 'Studios guidés'],
+    [`/studios/${UGC_ID}`, 'UGC Studio'],
+    [`/studios/${UNKNOWN_ID}`, 'Studio introuvable'],
+    ['/studios/ugc', 'Studio introuvable'],
+    ['/meta-ads', 'Meta Ads'],
+    ['/tiktok-reels', 'TikTok & Reels'],
     ['/projets', 'Projets'],
     ['/projets/abc/script', 'Étape « script »'],
     ['/talents', 'AI Talent'],
@@ -108,7 +114,7 @@ describe('routes du shell', () => {
 
     await userEvent.click(within(nav).getByRole('button', { name: 'Studios' }))
     await userEvent.click(screen.getByRole('link', { name: 'Drama Studio' }))
-    expect(router.state.location.pathname).toBe('/studios/drama')
+    expect(router.state.location.pathname).toBe(`/studios/${DRAMA_ID}`)
     expect(await screen.findByRole('heading', { level: 1, name: 'Drama Studio' })).toBeVisible()
   })
 

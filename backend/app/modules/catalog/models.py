@@ -1,0 +1,111 @@
+"""Catalogue : tables globales (sans workspace_id), partagées par tous les clients.
+
+Remplies par scripts/seed_catalog.py depuis app/modules/catalog/data/*.yaml. Le slug est la clé
+stable du seed ; il n'apparaît jamais dans une URL (on y met l'id).
+"""
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import Base, Timestamps, UUIDPrimaryKey, enum_check
+from app.modules.catalog.rules import (
+    FormatChannel,
+    FormatMediaKind,
+    ModelKind,
+    PricingUnit,
+    StudioCategory,
+    StudioStep,
+    array_check_sql,
+)
+
+
+class Studio(UUIDPrimaryKey, Timestamps, Base):
+    __tablename__ = "studios"
+    __table_args__ = (
+        CheckConstraint(array_check_sql("categories", StudioCategory), name="categories"),
+        CheckConstraint(array_check_sql("steps", StudioStep), name="steps"),
+        CheckConstraint("cardinality(steps) > 0", name="steps_not_empty"),
+    )
+
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text)
+    # Format étudié du référentiel Creative Strategist (F20, F03…).
+    format_code: Mapped[str | None] = mapped_column(String(10))
+    image_key: Mapped[str | None] = mapped_column(String(512))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # Étapes brutes ; les étapes d'un projet sont calculées par rules.effective_steps().
+    steps: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # NULL : hérite du profil du Studio UGC. Forme : voir profile.Profile.
+    profile: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    is_hot: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+
+class AiModel(UUIDPrimaryKey, Timestamps, Base):
+    __tablename__ = "ai_models"
+    __table_args__ = (
+        enum_check("kind", ModelKind),
+        enum_check("pricing_unit", PricingUnit),
+        CheckConstraint("credit_cost >= 0", name="credit_cost_positive"),
+        CheckConstraint(
+            "durations_s IS NULL OR (cardinality(durations_s) > 0 AND 0 < ALL(durations_s))",
+            name="durations_positive",
+        ),
+    )
+
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    provider: Mapped[str] = mapped_column(String(60))
+    # Identifiant exact chez le fournisseur retenu (rempli en J09).
+    provider_ref: Mapped[str | None] = mapped_column(String(200))
+    kind: Mapped[ModelKind] = mapped_column(String(10))
+    pricing_unit: Mapped[PricingUnit] = mapped_column(String(20))
+    # Prix client en crédits, par unité de facturation (1,5 possible).
+    credit_cost: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    durations_s: Mapped[list[int] | None] = mapped_column(ARRAY(Integer))
+    badge: Mapped[str | None] = mapped_column(String(20))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+
+class AdFormat(UUIDPrimaryKey, Timestamps, Base):
+    __tablename__ = "ad_formats"
+    __table_args__ = (
+        UniqueConstraint("channel", "slug", name="uq_ad_formats_channel_slug"),
+        enum_check("channel", FormatChannel),
+        enum_check("media_kind", FormatMediaKind),
+    )
+
+    channel: Mapped[FormatChannel] = mapped_column(String(10))
+    slug: Mapped[str] = mapped_column(String(60))
+    category: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text)
+    media_kind: Mapped[FormatMediaKind] = mapped_column(String(10))
+    image_key: Mapped[str | None] = mapped_column(String(512))
+    # Studio qui produit ce format ; NULL : « Bientôt » (formats image / carrousel, remix).
+    studio_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("studios.id", ondelete="SET NULL"), index=True
+    )
+    placements: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # Durée conseillée, en texte (« 10-20 s ») : types TikTok & Reels.
+    duration_hint: Mapped[str | None] = mapped_column(String(20))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    sort_order: Mapped[int] = mapped_column(Integer, server_default=text("0"))

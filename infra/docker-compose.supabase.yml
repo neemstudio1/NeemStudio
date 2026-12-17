@@ -1,0 +1,11 @@
+# Variante : l'API et le worker utilisent la base Supabase de backend/.env
+# au lieu du Postgres du conteneur.
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.supabase.yml up -d
+# Attention : au démarrage, l'API applique les migrations en attente SUR SUPABASE.
+services:
+  api:
+    environment:
+      DATABASE_URL: !reset null
+  worker:
+    environment:
+      DATABASE_URL: !reset null

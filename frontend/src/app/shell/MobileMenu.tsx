@@ -4,18 +4,20 @@ import { Drawer } from '@/components/ui/Drawer'
 import { Icon } from '@/components/ui/Icon'
 
 import { CreditsPill } from './TopBarWidgets'
-import { isActive, NAV } from './navigation'
+import { isActive } from './navigation'
+import { useNav } from './useNav'
 
 /** Menu plein écran des petits écrans (burger, onglet « Plus ») : toute la navigation en liste. */
 export function MobileMenu({ onClose }: { onClose: () => void }) {
   const { pathname } = useLocation()
+  const nav = useNav()
   return (
     <Drawer title="Menu" side="left" onClose={onClose}>
       <div className="mb-4">
         <CreditsPill />
       </div>
       <nav aria-label="Navigation principale" className="flex flex-col gap-4">
-        {NAV.map((entry) => (
+        {nav.map((entry) => (
           <section key={entry.id}>
             {entry.to ? (
               <Link

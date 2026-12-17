@@ -8,6 +8,9 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SignupPage } from '@/features/auth/SignupPage'
+import { FormatsPage } from '@/features/catalog/FormatsPage'
+import { StudioPage } from '@/features/catalog/StudioPage'
+import { StudiosPage } from '@/features/catalog/StudiosPage'
 
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
@@ -18,8 +21,6 @@ import {
   ProjectStepPage,
   ProjectsPage,
   SettingsPage,
-  StudioPage,
-  StudiosPage,
   TalentsPage,
 } from './pages'
 
@@ -44,7 +45,9 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <HomePage /> },
           { path: '/studios', element: <StudiosPage /> },
-          { path: '/studios/:slug', element: <StudioPage /> },
+          { path: '/studios/:id', element: <StudioPage /> },
+          { path: '/meta-ads', element: <FormatsPage channel="meta" /> },
+          { path: '/tiktok-reels', element: <FormatsPage channel="social" /> },
           { path: '/projets', element: <ProjectsPage /> },
           { path: '/projets/:id/:etape', element: <ProjectStepPage /> },
           { path: '/talents', element: <TalentsPage /> },

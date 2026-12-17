@@ -1,0 +1,108 @@
+# Modèles d'IA proposés (MODELS_IMG / MODELS_VID / MODELS_AUD du prototype V19).
+# credit_cost : prix client en crédits par unité (pricing_unit). Changer une valeur puis
+# relancer le seed met le catalogue à jour.
+# provider_ref : identifiant exact chez le fournisseur retenu (rempli en J09).
+# Coûts des modèles audio : absents du prototype, valeurs provisoires À CONFIRMER.
+
+models:
+- slug: nb2
+  name: Nano Banana 2
+  provider: Google
+  kind: image
+  pricing_unit: per_image
+  credit_cost: 1.5
+  badge: Top
+  provider_ref: null
+- slug: gpti
+  name: GPT Image 2
+  provider: OpenAI
+  kind: image
+  pricing_unit: per_image
+  credit_cost: 4
+  provider_ref: null
+- slug: sdr
+  name: Seedream 5
+  provider: ByteDance
+  kind: image
+  pricing_unit: per_image
+  credit_cost: 2
+  badge: New
+  provider_ref: null
+- slug: kli
+  name: Kling Image 4
+  provider: Kuaishou
+  kind: image
+  pricing_unit: per_image
+  credit_cost: 2
+  provider_ref: null
+- slug: flux
+  name: FLUX 3
+  provider: Black Forest Labs
+  kind: image
+  pricing_unit: per_image
+  credit_cost: 3
+  provider_ref: null
+- slug: sd25
+  name: Seedance 2.5
+  provider: ByteDance
+  kind: video
+  pricing_unit: per_5s_video
+  credit_cost: 6
+  durations_s: [5, 10]
+  badge: Top
+  provider_ref: null
+- slug: kl3
+  name: Kling 3.0
+  provider: Kuaishou
+  kind: video
+  pricing_unit: per_5s_video
+  credit_cost: 8
+  durations_s: [5, 10]
+  provider_ref: null
+- slug: wan3
+  name: Wan 3.0
+  provider: Alibaba
+  kind: video
+  pricing_unit: per_5s_video
+  credit_cost: 4
+  durations_s: [5, 8]
+  provider_ref: null
+- slug: magi2
+  name: MAGI-2
+  provider: Sand AI
+  kind: video
+  pricing_unit: per_5s_video
+  credit_cost: 2.5
+  durations_s: [5, 10, 30]
+  badge: New
+  provider_ref: null
+- slug: veo
+  name: Veo 3
+  provider: Google
+  kind: video
+  pricing_unit: per_5s_video
+  credit_cost: 12
+  durations_s: [8]
+  provider_ref: null
+- slug: el4
+  name: Eleven v4
+  provider: ElevenLabs
+  kind: tts
+  pricing_unit: per_1000_chars
+  credit_cost: 3
+  badge: New
+  provider_ref: null
+- slug: mm
+  name: MiniMax Speech HD
+  provider: MiniMax
+  kind: tts
+  pricing_unit: per_1000_chars
+  credit_cost: 2
+  provider_ref: null
+- slug: seed
+  name: Seed Speech
+  provider: ByteDance
+  kind: tts
+  pricing_unit: per_1000_chars
+  credit_cost: 1.5
+  provider_ref: null
