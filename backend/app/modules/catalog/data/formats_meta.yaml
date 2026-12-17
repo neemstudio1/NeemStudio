@@ -1,9 +1,11 @@
 # Les 37 formats Meta Ads (META_FORMATS du prototype V19).
 # studio : Studio qui produit le format vidéo ; null -> affiché « Bientôt »
 # (images, carrousels et remix : parcours prévus dans une version suivante).
+# id : uuid fixe, clé du seed : ne jamais le modifier.
+# studio : uuid du Studio qui produit le format (voir studios.yaml), null : « Bientôt ».
 
 formats:
-- slug: static
+- id: f53fc9a2-bb35-4346-83cd-0eaf58dba750
   category: static
   name: Packshot + promesse
   description: Le produit en héros, une promesse forte. Le plus rapide à tester.
@@ -11,7 +13,7 @@ formats:
   image: prd_serum
   studio: null
   placements: ['Feed 1:1', 'Feed 4:5']
-- slug: beforeafter
+- id: ba71e7ee-d98d-42b1-b285-c947eb78f040
   category: static
   name: Avant / Après
   description: Deux états côte à côte, sans retouche trompeuse.
@@ -19,7 +21,7 @@ formats:
   image: sb_1
   studio: null
   placements: ['Feed 4:5', 'Stories 9:16']
-- slug: review
+- id: 78ca0616-de04-4b13-976f-e1b4a06d8fbb
   category: static
   name: Avis client
   description: 'Citation, étoiles et visage : preuve sociale immédiate.'
@@ -27,7 +29,7 @@ formats:
   image: cs_front
   studio: null
   placements: ['Feed 4:5']
-- slug: offer
+- id: 43c714a6-291e-4167-a375-170dc81ef581
   category: static
   name: Offre & livraison
   description: 'Paiement à la livraison, délai, garantie : on lève les objections.'
@@ -35,7 +37,7 @@ formats:
   image: sb_6
   studio: null
   placements: ['Feed 1:1', 'Stories 9:16']
-- slug: problem
+- id: ebdfe1c5-434f-4848-b4ae-f9ff06b2b886
   category: static
   name: Problème / Solution
   description: On nomme la douleur en haut, le produit répond en bas.
@@ -43,7 +45,7 @@ formats:
   image: sb_1
   studio: null
   placements: ['Feed 4:5']
-- slug: compare
+- id: 032a22e0-e022-4fb9-9b19-9ede07e9b08a
   category: static
   name: Nous vs les autres
   description: Tableau comparatif simple, sans dénigrer de marque.
@@ -51,7 +53,7 @@ formats:
   image: prd_serum
   studio: null
   placements: ['Feed 1:1', 'Feed 4:5']
-- slug: callouts
+- id: 0b713b60-400e-4d57-a579-e6cf49721af7
   category: static
   name: Infographie bénéfices
   description: Le produit au centre, 3 bénéfices pointés autour.
@@ -59,7 +61,7 @@ formats:
   image: prd_serum
   studio: null
   placements: ['Feed 4:5']
-- slug: ingredients
+- id: a437daf1-edc5-4bc5-af10-16bc7d5900cf
   category: static
   name: Ingrédients clés
   description: Ce qu’il y a dedans, et pourquoi c’est important.
@@ -67,7 +69,7 @@ formats:
   image: prd_oil
   studio: null
   placements: ['Feed 1:1']
-- slug: ugcphoto
+- id: a1f25536-27ae-482d-8bdb-2e02856ef3f4
   category: static
   name: Photo UGC
   description: Selfie authentique avec légende manuscrite.
@@ -75,7 +77,7 @@ formats:
   image: sb_6
   studio: null
   placements: ['Feed 4:5', 'Stories 9:16']
-- slug: lifestyle
+- id: 706c1bf8-8bd9-4edd-93aa-c9bf2555c91d
   category: static
   name: Lifestyle
   description: Le produit dans la vraie vie, texte minimal.
@@ -83,7 +85,7 @@ formats:
   image: sb_4
   studio: null
   placements: ['Feed 4:5']
-- slug: meme
+- id: 97c0ef53-f805-4946-9c23-7f2f116c9d2b
   category: static
   name: Mème
   description: Humour local, texte haut/bas. Fort en organique.
@@ -91,7 +93,7 @@ formats:
   image: st_skit
   studio: null
   placements: ['Feed 1:1']
-- slug: notes
+- id: 7448e5d2-1f3b-473a-9db3-054e6d24e43c
   category: static
   name: Note / liste perso
   description: 'Format « note de téléphone » : routine, liste, astuce.'
@@ -99,7 +101,7 @@ formats:
   image: sb_3
   studio: null
   placements: ['Feed 4:5', 'Stories 9:16']
-- slug: chat
+- id: ecbae49c-7a8f-41f0-b2cc-4ab4219692e9
   category: static
   name: Capture conversation
   description: Échange de messages qui raconte la découverte du produit.
@@ -107,7 +109,7 @@ formats:
   image: st_voice
   studio: null
   placements: ['Feed 4:5', 'Stories 9:16']
-- slug: founder
+- id: d831fa52-e588-4e7a-a4ae-00b342878390
   category: static
   name: Mot de la fondatrice
   description: 'Lettre courte et visage : pourquoi la marque existe.'
@@ -115,7 +117,7 @@ formats:
   image: tal_nadia
   studio: null
   placements: ['Feed 4:5']
-- slug: bundle
+- id: 036b2188-ce3a-4542-83e1-9b31c5bd9bd1
   category: static
   name: Pack / bundle
   description: Plusieurs produits, une routine complète.
@@ -123,7 +125,7 @@ formats:
   image: prd_serum
   studio: null
   placements: ['Feed 1:1']
-- slug: checklist
+- id: 767f8fc0-444e-42a7-a6b1-e302b5a58399
   category: static
   name: Checklist
   description: Liste cochée des raisons d’acheter.
@@ -131,7 +133,7 @@ formats:
   image: sb_2
   studio: null
   placements: ['Feed 4:5']
-- slug: carousel
+- id: 6284162b-1626-4b56-8c5b-03a7e78bf2ac
   category: carousel
   name: Carrousel bénéfices
   description: '5 cartes : problème, solution, ingrédients, preuve, offre.'
@@ -139,7 +141,7 @@ formats:
   image: prd_serum
   studio: null
   placements: ['Carrousel 1:1']
-- slug: catalog
+- id: 6509f968-bf59-4243-8334-8ee102e9ca56
   category: carousel
   name: Carrousel catalogue
   description: Plusieurs produits de la marque, prix et bouton par carte.
@@ -147,7 +149,7 @@ formats:
   image: prd_oil
   studio: null
   placements: ['Carrousel 1:1']
-- slug: steps
+- id: 045ecb25-973c-47e3-b361-e13a71b90538
   category: carousel
   name: Carrousel tutoriel
   description: Une étape par carte, de l’ouverture au résultat.
@@ -155,7 +157,7 @@ formats:
   image: sb_2
   studio: null
   placements: ['Carrousel 1:1', 'Carrousel 4:5']
-- slug: reviews
+- id: 128f2d4f-e188-4161-ba5d-6a86eb9d3276
   category: carousel
   name: Carrousel avis
   description: Un avis client par carte, visage et citation.
@@ -163,135 +165,135 @@ formats:
   image: cs_front
   studio: null
   placements: ['Carrousel 1:1']
-- slug: ugc
+- id: f26ac432-e281-4512-a8d0-fdf2b9dbfbbc
   category: short
   name: UGC face caméra
   description: Témoignage spontané, le format roi des Reels.
   media_kind: video
   image: sb_6
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   placements: ['Reels 9:16', 'Stories 9:16']
-- slug: demo
+- id: ead0c99f-b106-4986-94fa-361194d37a2f
   category: short
   name: Démo produit
   description: Gestes et bénéfices, sans personnage obligatoire.
   media_kind: video
   image: sb_3
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   placements: ['Feed 4:5', 'Reels 9:16']
-- slug: unboxing
+- id: 8ef2f460-eaed-4e9f-9df3-781f99f5b403
   category: short
   name: Unboxing
   description: Ouverture du colis et premières impressions.
   media_kind: video
   image: prd_bag
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   placements: ['Reels 9:16']
-- slug: asmr
+- id: 29480010-3a2e-4353-bd91-2d65a6702e4c
   category: short
   name: ASMR produit
   description: Sons, textures et gros plans hypnotiques.
   media_kind: video
   image: sb_5
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   placements: ['Reels 9:16']
-- slug: bavideo
+- id: 25d43ae6-2bc0-4f25-ba9d-c8db028e927a
   category: short
   name: Avant / Après vidéo
   description: Transition rapide entre deux états, sur le beat.
   media_kind: video
   image: sb_1
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   placements: ['Reels 9:16']
-- slug: tutov
+- id: dd406814-5ce6-4d29-8892-f35401699d46
   category: short
   name: Tutoriel express
   description: 3 étapes, texte à l’écran, en moins de 30 s.
   media_kind: video
   image: sb_2
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   placements: ['Reels 9:16', 'Feed 4:5']
-- slug: greenscreen
+- id: 1247ef79-a7ea-4411-a757-23638b0fcfab
   category: short
   name: Green screen IA
   description: Le créateur commente un visuel ou une capture derrière lui.
   media_kind: video
   image: st_influencer
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   placements: ['Reels 9:16']
-- slug: hookmix
+- id: e90fc377-eeab-46ca-affb-6f1f922892d6
   category: short
   name: Compilation de hooks
   description: 5 ouvertures en 15 s, pour tester les accroches.
   media_kind: video
   image: iv_2
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   placements: ['Reels 9:16']
-- slug: podcast
+- id: 1853576d-d4bd-46e0-a97c-c42424ed205f
   category: story
   name: Extrait de podcast
   description: Deux voix, un vrai échange, le produit dans la conversation.
   media_kind: video
   image: pc_3
-  studio: podcast
+  studio: 1e46c44e-bfd9-4294-b6f6-42468188d39c  # Podcast Studio
   placements: ['Reels 9:16', 'Feed 4:5']
-- slug: interview
+- id: dfc2ed25-9292-48fe-be6c-624a0714923d
   category: story
   name: Micro-trottoir
   description: Questions dans la rue, réactions spontanées.
   media_kind: video
   image: iv_3
-  studio: interview
+  studio: 6bd4e784-1019-4359-80fb-a233365e2d04  # Street Interview
   placements: ['Reels 9:16']
-- slug: drama
+- id: 0d8733b2-b3ab-4753-99eb-0302d9bdb38a
   category: story
   name: Mini-drama
   description: Tension, retournement, le produit comme solution.
   media_kind: video
   image: dr_1
-  studio: drama
+  studio: c52198e3-a4e0-4071-8f37-56d39ab6b978  # Drama Studio
   placements: ['Reels 9:16']
-- slug: skit
+- id: 7c91b0ab-7a60-47a1-9cab-66151a67d460
   category: story
   name: Skit comique
   description: Situation du quotidien, chute produit.
   media_kind: video
   image: st_skit
-  studio: skit
+  studio: cc4b297e-80ed-44db-b0ad-7a03c4b589fc  # Skits & Comedy
   placements: ['Reels 9:16', 'Feed 4:5']
-- slug: storytime
+- id: 0c020904-f33b-4157-939f-dae630b7ccc4
   category: story
   name: Storytime
   description: Une histoire vraie racontée en facecam.
   media_kind: video
   image: st_storytime
-  studio: storytime
+  studio: 3e9d8c96-caed-4e24-8eae-b71533a0778e  # Storytime Studio
   placements: ['Reels 9:16']
-- slug: voicead
+- id: ccd4f47b-0c20-44ae-a85e-26b715b53388
   category: story
   name: Vocal WhatsApp
   description: Conversation simulée, audio-first, très native.
   media_kind: video
   image: st_voice
-  studio: voice
+  studio: 24849056-9496-4610-afc3-d50988ab704d  # Voice / WhatsApp
   placements: ['Stories 9:16', 'Reels 9:16']
-- slug: anim3d
+- id: 7f62ed1f-ff7f-4dc0-b13c-a874928d080e
   category: story
   name: Animation 3D
   description: Personnages animés originaux, récit familial.
   media_kind: video
   image: st_anim
-  studio: anim
+  studio: af3c0928-1ef2-4e2a-b5d2-4c23bc07ee52  # Animation Studio
   placements: ['Reels 9:16', 'Feed 4:5']
-- slug: founderv
+- id: 43ef74b5-b27c-47a1-a667-96159d23a693
   category: story
   name: Histoire de la marque
   description: La fondatrice raconte le pourquoi, face caméra.
   media_kind: video
   image: tal_nadia
-  studio: storytime
+  studio: 3e9d8c96-caed-4e24-8eae-b71533a0778e  # Storytime Studio
   placements: ['Feed 4:5', 'Reels 9:16']
-- slug: remix
+- id: e0069452-30de-4bf2-a716-fde85bf25f48
   category: remix
   name: Remix de vos créas
   description: Importez vos vidéos existantes, on les recombine en nouvelles pubs.

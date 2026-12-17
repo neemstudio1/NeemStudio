@@ -12,7 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
-from app.modules.accounts.models import Invitation, Membership, MembershipRole, User, Workspace
+from app.modules.accounts.models import (
+    Invitation,
+    Membership,
+    MembershipRole,
+    User,
+    Workspace,
+    WorkspaceKind,
+)
 from app.modules.accounts.schemas import (
     InvitationCreate,
     InvitationOut,
@@ -39,7 +46,12 @@ ROLE_LABELS = {
 # ── Membres ───────────────────────────────────────────────────────────────────
 
 
-def _member_out(user: User, membership: Membership) -> MemberOut:
+def _is_owner(workspace: Workspace, user_id: uuid.UUID) -> bool:
+    """Le créateur d'un espace personnel en reste membre et administrateur."""
+    return workspace.kind == WorkspaceKind.PERSONAL and workspace.created_by == user_id
+
+
+def _member_out(user: User, membership: Membership, workspace: Workspace) -> MemberOut:
     return MemberOut(
         user_id=user.id,
         email=user.email,
@@ -47,6 +59,7 @@ def _member_out(user: User, membership: Membership) -> MemberOut:
         avatar_url=user.avatar_url,
         role=MembershipRole(membership.role),
         joined_at=membership.created_at,
+        is_owner=_is_owner(workspace, user.id),
     )
 
 
@@ -59,7 +72,7 @@ async def list_members(db: AsyncSession, ctx: WorkspaceContext) -> list[MemberOu
             ctx,
         )
     )
-    return [_member_out(user, membership) for user, membership in rows]
+    return [_member_out(user, membership, ctx.workspace) for user, membership in rows]
 
 
 async def _get_member(
@@ -98,19 +111,31 @@ async def _ensure_not_last_admin(
         raise AppError("last_admin", "L'espace doit garder au moins un administrateur.", 409)
 
 
+def _ensure_not_owner(ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
+    if _is_owner(ctx.workspace, user_id):
+        raise AppError(
+            "personal_owner",
+            "Le créateur d'un espace personnel ne peut pas en être retiré ni changer de rôle.",
+            409,
+        )
+
+
 async def change_role(
     db: AsyncSession, ctx: WorkspaceContext, user_id: uuid.UUID, role: MembershipRole
 ) -> MemberOut:
     user, membership = await _get_member(db, ctx, user_id)
+    if role != membership.role:
+        _ensure_not_owner(ctx, user_id)
     if role != MembershipRole.ADMIN:
         await _ensure_not_last_admin(db, ctx, membership)
     membership.role = role
     await db.flush()
-    return _member_out(user, membership)
+    return _member_out(user, membership, ctx.workspace)
 
 
 async def remove_member(db: AsyncSession, ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
     _, membership = await _get_member(db, ctx, user_id)
+    _ensure_not_owner(ctx, user_id)
     await _ensure_not_last_admin(db, ctx, membership)
     await db.delete(membership)
     await db.flush()

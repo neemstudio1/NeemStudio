@@ -1,7 +1,7 @@
 """Catalogue : tables globales (sans workspace_id), partagées par tous les clients.
 
-Remplies par scripts/seed_catalog.py depuis app/modules/catalog/data/*.yaml. Le slug est la clé
-stable du seed ; il n'apparaît jamais dans une URL (on y met l'id).
+Remplies par scripts/seed_catalog.py depuis app/modules/catalog/data/*.yaml. L'id de chaque
+ligne est fixé dans le YAML : c'est la clé du seed et celle des URL.
 """
 
 import uuid
@@ -16,7 +16,6 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -42,7 +41,6 @@ class Studio(UUIDPrimaryKey, Timestamps, Base):
         CheckConstraint("cardinality(steps) > 0", name="steps_not_empty"),
     )
 
-    slug: Mapped[str] = mapped_column(String(60), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text)
     # Format étudié du référentiel Creative Strategist (F20, F03…).
@@ -70,7 +68,6 @@ class AiModel(UUIDPrimaryKey, Timestamps, Base):
         ),
     )
 
-    slug: Mapped[str] = mapped_column(String(60), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     provider: Mapped[str] = mapped_column(String(60))
     # Identifiant exact chez le fournisseur retenu (rempli en J09).
@@ -88,13 +85,11 @@ class AiModel(UUIDPrimaryKey, Timestamps, Base):
 class AdFormat(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "ad_formats"
     __table_args__ = (
-        UniqueConstraint("channel", "slug", name="uq_ad_formats_channel_slug"),
         enum_check("channel", FormatChannel),
         enum_check("media_kind", FormatMediaKind),
     )
 
     channel: Mapped[FormatChannel] = mapped_column(String(10))
-    slug: Mapped[str] = mapped_column(String(60))
     category: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text)

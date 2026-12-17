@@ -29,6 +29,8 @@ export interface Member {
   avatar_url: string | null
   role: Role
   joined_at: string
+  /** Créateur d'un espace personnel : ni retiré, ni changé de rôle. */
+  is_owner: boolean
 }
 
 export interface Invitation {

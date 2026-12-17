@@ -1,10 +1,11 @@
 """Chargement du catalogue depuis les YAML versionnés de data/ : relançable sans doublon.
 
-Chaque ligne est retrouvée par sa clé stable (slug ; (channel, slug) pour les formats) puis
-créée ou mise à jour. Une ligne retirée du YAML n'est pas supprimée (des projets peuvent y
+Chaque ligne est retrouvée par son id, fixé dans le YAML, puis créée ou mise à jour.
+Une ligne retirée du YAML n'est pas supprimée (des projets peuvent y
 renvoyer) : elle est désactivée (is_active = false).
 """
 
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -13,14 +14,14 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import column, or_, select, update
+from sqlalchemy import column, or_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import AdFormat, AiModel, Studio
 from app.modules.catalog.profile import Profile
 from app.modules.catalog.rules import (
-    DEFAULT_PROFILE_STUDIO,
+    DEFAULT_PROFILE_STUDIO_ID,
     FORMAT_CATEGORIES,
     FormatChannel,
     FormatMediaKind,
@@ -34,7 +35,6 @@ from app.modules.media.storage import StorageBackend
 DATA_DIR = Path(__file__).parent / "data"
 IMAGES_DIR = DATA_DIR / "images"
 IMAGE_PREFIX = "img"
-SLUG = r"^[a-z0-9][a-z0-9_-]{0,59}$"
 
 
 def image_key(name: str) -> str:
@@ -54,7 +54,7 @@ def _check_image(name: str | None) -> str | None:
 class StudioEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: str = Field(pattern=SLUG)
+    id: uuid.UUID
     name: str = Field(max_length=120)
     description: str
     format_code: str | None = Field(default=None, max_length=10)
@@ -79,7 +79,7 @@ class StudioEntry(BaseModel):
 class ModelEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: str = Field(pattern=SLUG)
+    id: uuid.UUID
     name: str = Field(max_length=120)
     provider: str = Field(max_length=60)
     provider_ref: str | None = Field(default=None, max_length=200)
@@ -100,13 +100,13 @@ class ModelEntry(BaseModel):
 class FormatEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    slug: str = Field(pattern=SLUG)
+    id: uuid.UUID
     category: str = Field(max_length=40)
     name: str = Field(max_length=120)
     description: str
     media_kind: FormatMediaKind
     image: str | None = None
-    studio: str | None = None
+    studio: uuid.UUID | None = None
     placements: list[str] = Field(default_factory=list)
     duration_hint: str | None = Field(default=None, max_length=20)
 
@@ -118,9 +118,11 @@ class StudiosFile(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "StudiosFile":
-        _unique([studio.slug for studio in self.studios], "studios")
-        if DEFAULT_PROFILE_STUDIO not in {s.slug for s in self.studios if s.profile}:
-            raise ValueError(f"le Studio {DEFAULT_PROFILE_STUDIO} doit avoir un profil")
+        _unique([studio.id for studio in self.studios], "studios")
+        if DEFAULT_PROFILE_STUDIO_ID not in {s.id for s in self.studios if s.profile}:
+            raise ValueError(
+                f"le Studio {DEFAULT_PROFILE_STUDIO_ID} doit exister et avoir un profil"
+            )
         return self
 
 
@@ -129,7 +131,7 @@ class ModelsFile(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "ModelsFile":
-        _unique([model.slug for model in self.models], "modèles")
+        _unique([model.id for model in self.models], "modèles")
         return self
 
 
@@ -137,10 +139,10 @@ class FormatsFile(BaseModel):
     formats: list[FormatEntry]
 
 
-def _unique(slugs: Sequence[str], what: str) -> None:
-    duplicates = sorted({slug for slug in slugs if slugs.count(slug) > 1})
+def _unique(ids: Sequence[uuid.UUID], what: str) -> None:
+    duplicates = sorted({str(id_) for id_ in ids if ids.count(id_) > 1})
     if duplicates:
-        raise ValueError(f"{what} en double : {', '.join(duplicates)}")
+        raise ValueError(f"{what} : id en double {', '.join(duplicates)}")
 
 
 def _read(name: str) -> Any:
@@ -163,16 +165,16 @@ def load_catalog() -> Catalog:
         FormatChannel.META: FormatsFile.model_validate(_read("formats_meta.yaml")).formats,
         FormatChannel.SOCIAL: FormatsFile.model_validate(_read("social_types.yaml")).formats,
     }
-    studio_slugs = {studio.slug for studio in studios}
+    studio_ids = {studio.id for studio in studios}
+    _unique([entry.id for entries in formats.values() for entry in entries], "formats")
     for channel, entries in formats.items():
-        _unique([entry.slug for entry in entries], f"formats {channel.value}")
         for entry in entries:
             if entry.category not in FORMAT_CATEGORIES[channel]:
-                raise ValueError(f"format {entry.slug} : catégorie inconnue {entry.category}")
-            if entry.studio is not None and entry.studio not in studio_slugs:
-                raise ValueError(f"format {entry.slug} : Studio inconnu {entry.studio}")
+                raise ValueError(f"format {entry.name} : catégorie inconnue {entry.category}")
+            if entry.studio is not None and entry.studio not in studio_ids:
+                raise ValueError(f"format {entry.name} : Studio inconnu {entry.studio}")
             if entry.studio is not None and entry.media_kind is not FormatMediaKind.VIDEO:
-                raise ValueError(f"format {entry.slug} : seul un format vidéo a un Studio")
+                raise ValueError(f"format {entry.name} : seul un format vidéo a un Studio")
     return Catalog(studios=studios, models=models, formats=formats)
 
 
@@ -205,21 +207,18 @@ async def _upsert(
     db: AsyncSession,
     table: type[Studio] | type[AiModel] | type[AdFormat],
     rows: list[dict[str, Any]],
-    keys: Sequence[str],
-) -> tuple[Counts, dict[tuple[Any, ...], Any]]:
-    """INSERT … ON CONFLICT DO UPDATE ; renvoie les compteurs et l'id de chaque clé.
+) -> tuple[Counts, list[uuid.UUID]]:
+    """INSERT … ON CONFLICT (id) DO UPDATE ; renvoie les compteurs et les id écrits.
 
     Une ligne identique au YAML n'est pas réécrite (son updated_at ne bouge pas).
     """
     counts = Counts()
-    ids: dict[tuple[Any, ...], Any] = {}
     for row in rows:
-        key = tuple(row[name] for name in keys)
         statement = insert(table).values(**row)
-        changed = [name for name in row if name not in keys]
+        changed = [name for name in row if name != "id"]
         result = await db.execute(
             statement.on_conflict_do_update(
-                index_elements=list(keys),
+                index_elements=["id"],
                 set_={name: statement.excluded[name] for name in changed},
                 where=or_(
                     *(
@@ -227,23 +226,18 @@ async def _upsert(
                         for name in changed
                     )
                 ),
-            ).returning(table.id, column("xmax").op("=")(0))
+            ).returning(column("xmax").op("=")(0))
         )
-        written = result.one_or_none()
-        if written is None:
+        inserted = result.scalar_one_or_none()
+        if inserted is None:
             counts.unchanged += 1
-            ids[key] = await db.scalar(
-                select(table.id).where(*(getattr(table, name) == row[name] for name in keys))
-            )
             continue
-        row_id, inserted = written
-        ids[key] = row_id
         # xmax = 0 : la ligne vient d'être insérée (et non mise à jour).
         if inserted:
             counts.created += 1
         else:
             counts.updated += 1
-    return counts, ids
+    return counts, [row["id"] for row in rows]
 
 
 async def _deactivate_missing(
@@ -268,7 +262,7 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
 
     studio_rows = [
         {
-            "slug": entry.slug,
+            "id": entry.id,
             "name": entry.name,
             "description": entry.description,
             "format_code": entry.format_code,
@@ -282,8 +276,8 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
         }
         for position, entry in enumerate(catalog.studios)
     ]
-    report.studios, studio_ids = await _upsert(db, Studio, studio_rows, ["slug"])
-    report.studios.deactivated = await _deactivate_missing(db, Studio, list(studio_ids.values()))
+    report.studios, studio_ids = await _upsert(db, Studio, studio_rows)
+    report.studios.deactivated = await _deactivate_missing(db, Studio, studio_ids)
 
     model_rows = [
         {
@@ -296,20 +290,20 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
         }
         for position, entry in enumerate(catalog.models)
     ]
-    report.models, model_ids = await _upsert(db, AiModel, model_rows, ["slug"])
-    report.models.deactivated = await _deactivate_missing(db, AiModel, list(model_ids.values()))
+    report.models, model_ids = await _upsert(db, AiModel, model_rows)
+    report.models.deactivated = await _deactivate_missing(db, AiModel, model_ids)
 
     for channel, entries in catalog.formats.items():
         format_rows = [
             {
+                "id": entry.id,
                 "channel": channel.value,
-                "slug": entry.slug,
                 "category": entry.category,
                 "name": entry.name,
                 "description": entry.description,
                 "media_kind": entry.media_kind.value,
                 "image_key": image_key(entry.image) if entry.image else None,
-                "studio_id": studio_ids[(entry.studio,)] if entry.studio else None,
+                "studio_id": entry.studio,
                 "placements": entry.placements,
                 "duration_hint": entry.duration_hint,
                 "is_active": True,
@@ -317,9 +311,9 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
             }
             for position, entry in enumerate(entries)
         ]
-        counts, format_ids = await _upsert(db, AdFormat, format_rows, ["channel", "slug"])
+        counts, format_ids = await _upsert(db, AdFormat, format_rows)
         counts.deactivated = await _deactivate_missing(
-            db, AdFormat, list(format_ids.values()), AdFormat.channel == channel.value
+            db, AdFormat, format_ids, AdFormat.channel == channel.value
         )
         report.formats.created += counts.created
         report.formats.updated += counts.updated

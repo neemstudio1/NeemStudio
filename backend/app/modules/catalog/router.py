@@ -1,6 +1,6 @@
 """Routes /api/catalog : lecture pour tout utilisateur connecté, sans espace actif.
 
-Les identifiants dans les URL sont les uuid (jamais le slug, clé interne du seed).
+Les identifiants dans les URL sont les uuid fixés dans les YAML du catalogue.
 """
 
 import uuid

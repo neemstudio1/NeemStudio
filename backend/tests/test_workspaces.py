@@ -257,6 +257,30 @@ async def test_last_admin_is_protected(team_api: Team) -> None:
     assert (await team_api.call(ADMIN, "GET", path)).status_code == 403
 
 
+async def test_personal_workspace_keeps_its_creator(team_api: Team) -> None:
+    me = (await team_api.call(ADMIN, "GET", "/me")).json()
+    personal = next(w["id"] for w in me["workspaces"] if w["kind"] == "personal")
+    aicha = await team_api.join(personal, AICHA, "admin")
+    path = f"/workspaces/{personal}/members"
+
+    members = {m["user_id"]: m for m in (await team_api.call(ADMIN, "GET", path)).json()}
+    assert (members[me["id"]]["is_owner"], members[aicha]["is_owner"]) == (True, False)
+
+    # Même un autre administrateur ne peut ni retirer ni rétrograder le créateur.
+    for who, method, json in [
+        (AICHA, "DELETE", None),
+        (AICHA, "PATCH", {"role": "client_viewer"}),
+        (ADMIN, "DELETE", None),
+    ]:
+        response = await team_api.call(who, method, f"{path}/{me['id']}", json)
+        assert (response.status_code, response.json()["error"]["code"]) == (409, "personal_owner")
+    unchanged = await team_api.call(AICHA, "PATCH", f"{path}/{me['id']}", {"role": "admin"})
+    assert unchanged.status_code == 200
+
+    # Les autres membres restent libres de partir.
+    assert (await team_api.call(AICHA, "DELETE", f"{path}/{aicha}")).status_code == 204
+
+
 async def test_two_admins_removing_each_other_leaves_one(team_api: Team) -> None:
     for _ in range(5):
         workspace = await team_api.create(ADMIN)

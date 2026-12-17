@@ -16,7 +16,7 @@ from app.core.errors import AppError
 from app.modules.catalog.models import AdFormat, AiModel, Studio
 from app.modules.catalog.profile import Profile
 from app.modules.catalog.rules import (
-    DEFAULT_PROFILE_STUDIO,
+    DEFAULT_PROFILE_STUDIO_ID,
     PROJECT_STEPS,
     FormatChannel,
     ModelKind,
@@ -60,7 +60,7 @@ def studio_profile(studio: Studio, default: dict[str, Any] | None) -> tuple[Prof
     if studio.profile is not None:
         return Profile.model_validate(studio.profile), False
     if default is None:
-        raise RuntimeError(f"profil du Studio {DEFAULT_PROFILE_STUDIO} absent : lancer le seed")
+        raise RuntimeError(f"profil du Studio {DEFAULT_PROFILE_STUDIO_ID} absent : lancer le seed")
     return Profile.model_validate(default), True
 
 
@@ -72,7 +72,7 @@ def _studio_out(
     studio: Studio, default: dict[str, Any] | None, storage: StorageBackend
 ) -> StudioOut:
     profile, inherited = studio_profile(studio, default)
-    steps = effective_steps(studio.slug, studio.steps, profile.casting)
+    steps = effective_steps(studio.steps, profile.casting)
     return StudioOut(
         id=studio.id,
         name=studio.name,
@@ -108,7 +108,7 @@ def _studio_out(
 async def _all_studios(db: AsyncSession, storage: StorageBackend) -> list[StudioOut]:
     async def load() -> list[StudioOut]:
         rows = (await db.scalars(select(Studio).order_by(Studio.sort_order, Studio.name))).all()
-        default = next((row.profile for row in rows if row.slug == DEFAULT_PROFILE_STUDIO), None)
+        default = next((row.profile for row in rows if row.id == DEFAULT_PROFILE_STUDIO_ID), None)
         return [_studio_out(row, default, storage) for row in rows if row.is_active]
 
     return await _cached("studios", load)

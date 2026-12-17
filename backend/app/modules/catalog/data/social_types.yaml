@@ -1,195 +1,197 @@
 # Les 24 types de vidéos TikTok, Reels et Shorts (SOCIAL_TYPES du prototype V19).
+# id : uuid fixe, clé du seed : ne jamais le modifier.
+# studio : uuid du Studio qui produit le format (voir studios.yaml), null : « Bientôt ».
 
 formats:
-- slug: pov
+- id: ecaade03-d798-436b-a0f8-5b45aefbb6f3
   category: trend
   name: POV
   description: Mise en situation à la première personne
   media_kind: video
   image: sb_1
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 10–20 s
-- slug: madebuy
+- id: d7f09603-6ec5-454c-8502-91bbb9ee5f6b
   category: trend
   name: « TikTok m’a fait acheter »
   description: Le produit viral qui tient ses promesses
   media_kind: video
   image: sb_6
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 15–30 s
-- slug: trendaudio
+- id: 50b29ba6-e22c-4423-8107-32e00de51541
   category: trend
   name: Trend audio
   description: Un son tendance, le produit en chute
   media_kind: video
   image: st_fashion
-  studio: fashion
+  studio: fd8f4657-7173-4ccd-b228-323677ed1049  # Fashion & Lifestyle
   duration_hint: 8–15 s
-- slug: stitch
+- id: 5081ba17-d83d-47ca-92e0-582856db9cf4
   category: trend
   name: Réaction / Stitch
   description: Réagir à une question ou une idée reçue
   media_kind: video
   image: pc_2
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 15–30 s
-- slug: greenscreen
+- id: 30763ca9-3c4b-4de4-a1f8-c8a7ed85a683
   category: trend
   name: Green screen
   description: Commenter un visuel affiché derrière soi
   media_kind: video
   image: st_influencer
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 15–40 s
-- slug: slideshow
+- id: 87dc38d8-8fb0-47b8-862d-56ecd0bf838f
   category: trend
   name: Carrousel photo
   description: Slideshow de 5 à 8 images + musique
   media_kind: video
   image: st_fashion
-  studio: fashion
+  studio: fd8f4657-7173-4ccd-b228-323677ed1049  # Fashion & Lifestyle
   duration_hint: 8 images
-- slug: grwm
+- id: c58b942a-3c48-42fc-a6a9-69521d1eb083
   category: story
   name: Get Ready With Me
   description: Routine du matin, produit intégré naturellement
   media_kind: video
   image: sb_4
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 20–40 s
-- slug: storytime
+- id: a19dcb65-1679-47d1-b4eb-4c1269e85294
   category: story
   name: Storytime
   description: Une histoire vraie racontée en facecam
   media_kind: video
   image: st_storytime
-  studio: storytime
+  studio: 3e9d8c96-caed-4e24-8eae-b71533a0778e  # Storytime Studio
   duration_hint: 30–60 s
-- slug: confession
+- id: c66b35f7-6e7e-4120-ad46-b7076ef59ff7
   category: story
   name: Confession
   description: « Je ne l’ai jamais dit mais… »
   media_kind: video
   image: dr_1
-  studio: storytime
+  studio: 3e9d8c96-caed-4e24-8eae-b71533a0778e  # Storytime Studio
   duration_hint: 20–45 s
-- slug: dayinlife
+- id: 5f49486e-ad76-4512-940e-026f0c548b9b
   category: story
   name: Day in my life
   description: Une journée, le produit à un moment clé
   media_kind: video
   image: sb_4
-  studio: influencer
+  studio: ba52b6e9-164f-4b28-8d41-d4686af401c0  # AI Influencer Shorts
   duration_hint: 30–60 s
-- slug: series
+- id: 1639f187-8982-4253-989f-2be5597c787b
   category: story
   name: Mini-série
   description: Épisodes courts avec personnages récurrents
   media_kind: video
   image: dr_3
-  studio: drama
+  studio: c52198e3-a4e0-4071-8f37-56d39ab6b978  # Drama Studio
   duration_hint: 30–60 s
-- slug: talent
+- id: 5c33a627-b7f1-4222-9f3c-418c43104841
   category: story
   name: Talent IA récurrent
   description: Un même personnage, une série de contenus
   media_kind: video
   image: cs_front
-  studio: influencer
+  studio: ba52b6e9-164f-4b28-8d41-d4686af401c0  # AI Influencer Shorts
   duration_hint: 15–30 s
-- slug: unboxing
+- id: 54e5ad72-9afb-46e1-84ba-94b22df48611
   category: product
   name: Unboxing
   description: Ouverture du colis, premières impressions
   media_kind: video
   image: sb_3
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   duration_hint: 15–30 s
-- slug: tuto
+- id: cc7d3205-7e03-42da-927e-aa62b5bcdb39
   category: product
   name: Tutoriel en 3 étapes
   description: Pédagogique, texte à l’écran
   media_kind: video
   image: sb_2
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   duration_hint: 20–45 s
-- slug: asmr
+- id: 0fa5d236-0e86-4514-bdee-bab07de05d17
   category: product
   name: ASMR
   description: Textures, sons et gros plans
   media_kind: video
   image: sb_5
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   duration_hint: 10–20 s
-- slug: beforeafter
+- id: 66363e8c-0d83-4ec1-9e89-9adccb944f0a
   category: product
   name: Avant / Après
   description: Transition sur le beat
   media_kind: video
   image: sb_1
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 8–15 s
-- slug: honest
+- id: fae33c73-f326-4483-a584-ab1711e5915b
   category: product
   name: Review honnête
   description: Les points forts… et les limites
   media_kind: video
   image: tal_kofi
-  studio: ugc
+  studio: 7488fd1e-ede7-4405-956d-76c5a7c8529f  # UGC Studio
   duration_hint: 30–60 s
-- slug: packing
+- id: 7daf9109-da31-42c6-bb60-4bb0f598067b
   category: product
   name: Préparation de commandes
   description: 'Les coulisses : on emballe vos colis'
   media_kind: video
   image: prd_bag
-  studio: demo
+  studio: 82a78c81-50a8-44ab-89bf-7e84b12f7d54  # Product Demo
   duration_hint: 15–30 s
-- slug: podcast
+- id: bfe49962-af93-4f3a-8634-ee030ae340f3
   category: format
   name: Extrait de podcast
   description: Clip à deux voix, sous-titres dynamiques
   media_kind: video
   image: pc_3
-  studio: podcast
+  studio: 1e46c44e-bfd9-4294-b6f6-42468188d39c  # Podcast Studio
   duration_hint: 20–45 s
-- slug: interview
+- id: 2d66bc9f-9cf8-406c-852d-422313c7d9ee
   category: format
   name: Micro-trottoir
   description: Questions dans la rue, réactions
   media_kind: video
   image: iv_3
-  studio: interview
+  studio: 6bd4e784-1019-4359-80fb-a233365e2d04  # Street Interview
   duration_hint: 20–40 s
-- slug: skit
+- id: bc78eb48-bfe0-4734-9e62-a82413cef0d7
   category: format
   name: Skit comique
   description: Situation du quotidien, chute produit
   media_kind: video
   image: st_skit
-  studio: skit
+  studio: cc4b297e-80ed-44db-b0ad-7a03c4b589fc  # Skits & Comedy
   duration_hint: 15–40 s
-- slug: voice
+- id: fa76ddec-f890-406b-9a90-ea4b11dfd742
   category: format
   name: Vocal WhatsApp
   description: Conversation simulée, audio-first
   media_kind: video
   image: st_voice
-  studio: voice
+  studio: 24849056-9496-4610-afc3-d50988ab704d  # Voice / WhatsApp
   duration_hint: 15–30 s
-- slug: anim
+- id: 5adc6794-bce3-4b55-ba60-386acace5e1e
   category: format
   name: Animation 3D
   description: Personnages animés originaux
   media_kind: video
   image: st_anim
-  studio: anim
+  studio: af3c0928-1ef2-4e2a-b5d2-4c23bc07ee52  # Animation Studio
   duration_hint: 20–45 s
-- slug: explainer
+- id: 6f8abe48-658b-484f-aa54-24b40d4dc1de
   category: format
   name: Explication 3D
   description: Vue éclatée, fonctionnement produit
   media_kind: video
   image: st_3d
-  studio: explainer
+  studio: 2dce18be-4c30-45a0-82b1-dcfe327341e7  # 3D Explainer
   duration_hint: 20–40 s

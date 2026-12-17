@@ -36,6 +36,7 @@ const member = (name: string, role: Member['role']): Member => ({
   avatar_url: null,
   role,
   joined_at: '2026-12-01T00:00:00Z',
+  is_owner: false,
 })
 
 interface Call {
@@ -158,6 +159,18 @@ describe('équipe', () => {
       email: 'a@b.co',
       role: 'media_buyer',
     })
+  })
+
+  it('ne propose ni rôle ni retrait pour le créateur d’un espace personnel', async () => {
+    routes[`GET /api/workspaces/${LUMI}/members`] = [
+      200,
+      [{ ...member('Aicha', 'admin'), is_owner: true }, member('Kofi', 'creative')],
+    ]
+    renderApp('/parametres/equipe')
+    expect(await screen.findByText('Propriétaire')).toBeVisible()
+    expect(screen.queryByRole('combobox', { name: 'Rôle de Aicha' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Retirer Aicha|Quitter/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Rôle de Kofi' })).toBeVisible()
   })
 
   it('affiche le refus de l’API quand on rétrograde le dernier admin', async () => {

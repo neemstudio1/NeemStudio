@@ -21,7 +21,6 @@ def upgrade() -> None:
     op.create_table(
         "ai_models",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
-        sa.Column("slug", sa.String(length=60), nullable=False),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("provider", sa.String(length=60), nullable=False),
         sa.Column("provider_ref", sa.String(length=200), nullable=True),
@@ -57,12 +56,10 @@ def upgrade() -> None:
             name=op.f("ck_ai_models_durations_positive"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ai_models")),
-        sa.UniqueConstraint("slug", name=op.f("uq_ai_models_slug")),
     )
     op.create_table(
         "studios",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
-        sa.Column("slug", sa.String(length=60), nullable=False),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("format_code", sa.String(length=10), nullable=True),
@@ -96,13 +93,11 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("cardinality(steps) > 0", name=op.f("ck_studios_steps_not_empty")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_studios")),
-        sa.UniqueConstraint("slug", name=op.f("uq_studios_slug")),
     )
     op.create_table(
         "ad_formats",
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("channel", sa.String(length=10), nullable=False),
-        sa.Column("slug", sa.String(length=60), nullable=False),
         sa.Column("category", sa.String(length=40), nullable=False),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
@@ -141,7 +136,6 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ad_formats")),
-        sa.UniqueConstraint("channel", "slug", name="uq_ad_formats_channel_slug"),
     )
     op.create_index(op.f("ix_ad_formats_studio_id"), "ad_formats", ["studio_id"], unique=False)
     # Lu uniquement par l'API (rôle serveur) : aucun accès direct depuis le navigateur.

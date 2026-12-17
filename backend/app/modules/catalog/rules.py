@@ -1,5 +1,6 @@
 """Vocabulaire du catalogue et étapes effectives d'un Studio : seul endroit où on les décide."""
 
+import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -112,18 +113,15 @@ SCRIPT_KIND_LABEL: dict[ScriptKind, str] = {
     ScriptKind.VOICEOVER: "Voix off + textes à l'écran",
 }
 
-# Studio dont le profil sert aux Studios sans profil dédié.
-DEFAULT_PROFILE_STUDIO = "ugc"
-# Studios audio-first : pas de références visuelles de personnage.
-NO_REFS_STUDIOS = frozenset({"voice"})
+# Studio (UGC Studio, id fixe de data/studios.yaml) dont le profil sert aux Studios sans profil.
+DEFAULT_PROFILE_STUDIO_ID = uuid.UUID("7488fd1e-ede7-4405-956d-76c5a7c8529f")
 
 
-def effective_steps(slug: str, steps: list[str], casting: Casting) -> list[ProjectStep]:
+def effective_steps(steps: list[str], casting: Casting) -> list[ProjectStep]:
     """Étapes parcourues par un projet de ce Studio (règle stepsOf() du prototype).
 
     - strategy disparaît : le hook se choisit dans le Script ;
     - cast disparaît si le Studio n'a pas de casting ;
-    - refs disparaît pour les Studios audio-first sans casting (Voice / WhatsApp) ;
     - edit devient preview (« Aperçu & Export »).
     """
     result: list[ProjectStep] = []
@@ -132,8 +130,6 @@ def effective_steps(slug: str, steps: list[str], casting: Casting) -> list[Proje
         if step is StudioStep.STRATEGY:
             continue
         if step is StudioStep.CAST and casting is Casting.NONE:
-            continue
-        if step is StudioStep.REFS and casting is Casting.NONE and slug in NO_REFS_STUDIOS:
             continue
         result.append(ProjectStep.PREVIEW if step is StudioStep.EDIT else ProjectStep(step.value))
     return result

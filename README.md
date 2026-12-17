@@ -208,7 +208,8 @@ supprimé). L’API garde le catalogue 5 min en mémoire.
 
 - **Étapes d’un Studio** : `effective_steps()` dans `backend/app/modules/catalog/rules.py`
   (5 à 7 étapes selon le casting).
-- **URL** : toujours l’uuid (`/studios/{id}`), jamais un nom lisible.
+- **Identifiants** : chaque ligne des YAML porte son `id` (uuid) fixe, clé du seed et des URL
+  (`/studios/{id}`) ; il n’y a aucun slug. Pour une nouvelle ligne, générer un uuid neuf.
 - **Interface** : `/studios`, `/studios/:id`, `/meta-ads`, `/tiktok-reels` et
   `<ModelPicker kind="video">` dans `frontend/src/features/catalog/`.
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { Avatar } from '@/components/ui/Avatar'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
@@ -70,10 +71,11 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
                   <p className="truncate font-medium">
                     {name}
                     {isMe && <span className="font-normal text-t2"> (vous)</span>}
+                    {member.is_owner && <Badge className="ml-2 align-middle">Propriétaire</Badge>}
                   </p>
                   <p className="truncate text-sm text-t2">{member.email}</p>
                 </div>
-                {isAdmin ? (
+                {isAdmin && !member.is_owner ? (
                   <>
                     <Select
                       aria-label={`Rôle de ${name}`}

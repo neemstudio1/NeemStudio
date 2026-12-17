@@ -66,6 +66,8 @@ class MemberOut(BaseModel):
     avatar_url: str | None
     role: MembershipRole
     joined_at: datetime
+    # Créateur d'un espace personnel : ni retiré, ni changé de rôle.
+    is_owner: bool
 
 
 class MemberUpdate(BaseModel):

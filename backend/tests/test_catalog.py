@@ -12,7 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.main import create_app
 from app.modules.catalog import service
 from app.modules.catalog.models import AdFormat, AiModel, Studio
-from app.modules.catalog.rules import Casting, FormatChannel, ProjectStep, effective_steps
+from app.modules.catalog.rules import (
+    DEFAULT_PROFILE_STUDIO_ID,
+    Casting,
+    FormatChannel,
+    ProjectStep,
+    effective_steps,
+)
 from app.modules.catalog.seed import (
     IMAGES_DIR,
     image_key,
@@ -25,7 +31,7 @@ from tests.conftest import TokenFactory
 
 P = ProjectStep
 CATALOG = load_catalog()
-STUDIOS = {studio.slug: studio for studio in CATALOG.studios}
+STUDIOS = {studio.name: studio for studio in CATALOG.studios}
 
 
 class PublicStorage:
@@ -41,53 +47,52 @@ class PublicStorage:
         return f"https://cdn.test/catalog/{key}"
 
 
-def steps_of(slug: str) -> list[ProjectStep]:
-    studio = STUDIOS[slug]
-    profile = studio.profile or STUDIOS["ugc"].profile
+def steps_of(name: str) -> list[ProjectStep]:
+    studio = STUDIOS[name]
+    profile = studio.profile or STUDIOS["UGC Studio"].profile
     assert profile is not None
-    return effective_steps(slug, [step.value for step in studio.steps], profile.casting)
+    return effective_steps([step.value for step in studio.steps], profile.casting)
 
 
 # ── Étapes effectives : un test par Studio ───────────────────────────────────
 
 EXPECTED_STEPS = {
-    "ugc": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "interview": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "podcast": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "drama": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "skit": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "anim": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "demo": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "explainer": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "influencer": [P.PRODUCT, P.SCRIPT, P.CAST, P.BOARD, P.GEN, P.PREVIEW],
-    "storytime": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "voice": [P.PRODUCT, P.SCRIPT, P.BOARD, P.GEN, P.PREVIEW],
-    "fashion": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "UGC Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Street Interview": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Podcast Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Drama Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Skits & Comedy": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Animation Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Product Demo": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "3D Explainer": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "AI Influencer Shorts": [P.PRODUCT, P.SCRIPT, P.CAST, P.BOARD, P.GEN, P.PREVIEW],
+    "Storytime Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Voice / WhatsApp": [P.PRODUCT, P.SCRIPT, P.BOARD, P.GEN, P.PREVIEW],
+    "Fashion & Lifestyle": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
 }
 
 
-@pytest.mark.parametrize("slug", sorted(EXPECTED_STEPS))
-def test_etapes_effectives_de_chaque_studio(slug: str) -> None:
-    assert steps_of(slug) == EXPECTED_STEPS[slug]
+@pytest.mark.parametrize("name", sorted(EXPECTED_STEPS))
+def test_etapes_effectives_de_chaque_studio(name: str) -> None:
+    assert steps_of(name) == EXPECTED_STEPS[name]
 
 
 def test_ugc_7_etapes_demo_6_voice_5() -> None:
-    assert len(steps_of("ugc")) == 7
-    assert P.CAST not in steps_of("demo") and len(steps_of("demo")) == 6
-    assert len(steps_of("voice")) == 5
-    assert {P.CAST, P.REFS}.isdisjoint(steps_of("voice"))
+    assert len(steps_of("UGC Studio")) == 7
+    assert P.CAST not in steps_of("Product Demo") and len(steps_of("Product Demo")) == 6
+    assert len(steps_of("Voice / WhatsApp")) == 5
+    assert {P.CAST, P.REFS}.isdisjoint(steps_of("Voice / WhatsApp"))
 
 
 def test_regles_independantes_des_donnees() -> None:
     raw = ["product", "strategy", "script", "cast", "refs", "board", "gen", "edit"]
     # strategy disparaît toujours, edit devient preview.
-    assert effective_steps("x", raw, Casting.SINGLE) == [
+    assert effective_steps(raw, Casting.SINGLE) == [
         P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW,
     ]  # fmt: skip
-    # Sans casting : plus d'étape Casting, mais les références restent (sauf Voice).
-    assert P.CAST not in effective_steps("x", raw, Casting.NONE)
-    assert P.REFS in effective_steps("x", raw, Casting.NONE)
-    assert P.REFS not in effective_steps("voice", raw, Casting.NONE)
+    # Sans casting : plus d'étape Casting ; les références restent si le Studio les prévoit.
+    assert P.CAST not in effective_steps(raw, Casting.NONE)
+    assert P.REFS in effective_steps(raw, Casting.NONE)
 
 
 # ── Données YAML ─────────────────────────────────────────────────────────────
@@ -100,9 +105,12 @@ def test_contenu_des_yaml() -> None:
     kinds = {model.kind.value for model in CATALOG.models}
     assert {"image", "video", "tts"} <= kinds
     # Studios sans profil dédié : ils héritent du profil UGC.
-    assert {slug for slug, studio in STUDIOS.items() if studio.profile is None} == {
-        "skit", "anim", "influencer", "storytime", "fashion",
+    assert {name for name, studio in STUDIOS.items() if studio.profile is None} == {
+        "Skits & Comedy", "Animation Studio", "AI Influencer Shorts", "Storytime Studio",
+        "Fashion & Lifestyle",
     }  # fmt: skip
+    # Les id sont fixés dans les YAML : ce sont eux qui vont dans les URL.
+    assert STUDIOS["UGC Studio"].id == DEFAULT_PROFILE_STUDIO_ID
     # Chaque visuel cité existe.
     cited = {studio.image for studio in CATALOG.studios} | {
         entry.image for entries in CATALOG.formats.values() for entry in entries
@@ -143,7 +151,7 @@ async def test_seed_met_a_jour_un_cout_et_desactive_ce_qui_a_disparu(
 ) -> None:
     await seed_catalog(db_session, CATALOG)
     models = [m.model_copy() for m in CATALOG.models]
-    seedance = next(m for m in models if m.slug == "sd25")
+    seedance = next(m for m in models if m.name == "Seedance 2.5")
     seedance.credit_cost = Decimal("7.5")
     changed = type(CATALOG)(
         studios=CATALOG.studios,
@@ -153,23 +161,23 @@ async def test_seed_met_a_jour_un_cout_et_desactive_ce_qui_a_disparu(
 
     report = await seed_catalog(db_session, changed)
     assert (report.models.updated, report.models.deactivated) == (1, 1)
-    rows = {m.slug: m for m in await db_session.scalars(select(AiModel))}
-    assert rows["sd25"].credit_cost == Decimal("7.50")
-    assert rows[CATALOG.models[-1].slug].is_active is False
+    rows = {m.id: m for m in await db_session.scalars(select(AiModel))}
+    assert rows[seedance.id].credit_cost == Decimal("7.50")
+    assert rows[CATALOG.models[-1].id].is_active is False
 
 
 async def test_les_formats_pointent_vers_leur_studio(db_session: AsyncSession) -> None:
     await seed_catalog(db_session, CATALOG)
     row = (
         await db_session.execute(
-            select(AdFormat, Studio.slug)
+            select(AdFormat, Studio.name)
             .join(Studio, Studio.id == AdFormat.studio_id)
-            .where(AdFormat.channel == "meta", AdFormat.slug == "podcast")
+            .where(AdFormat.channel == "meta", AdFormat.name == "Extrait de podcast")
         )
     ).one()
-    assert row.slug == "podcast"
+    assert row.name == "Podcast Studio"
     remix = await db_session.scalar(
-        select(AdFormat).where(AdFormat.channel == "meta", AdFormat.slug == "remix")
+        select(AdFormat).where(AdFormat.channel == "meta", AdFormat.name == "Remix de vos créas")
     )
     assert remix is not None and remix.studio_id is None
 
@@ -292,7 +300,7 @@ async def test_cache_de_5_minutes_et_invalidation(
 ) -> None:
     before = (await client.get("/api/catalog/models?kind=video")).json()[0]["credit_cost"]
     async with sessions() as db, db.begin():
-        model = await db.scalar(select(AiModel).where(AiModel.slug == "sd25"))
+        model = await db.scalar(select(AiModel).where(AiModel.name == "Seedance 2.5"))
         assert model is not None
         model.credit_cost = Decimal("9")
 
@@ -306,7 +314,7 @@ async def test_un_studio_desactive_rend_ses_formats_bientot(
     client: AsyncClient, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     async with sessions() as db, db.begin():
-        studio = await db.scalar(select(Studio).where(Studio.slug == "podcast"))
+        studio = await db.scalar(select(Studio).where(Studio.name == "Podcast Studio"))
         assert studio is not None
         studio.is_active = False
     service.invalidate_cache()
