@@ -75,3 +75,66 @@ def test_models_match_migrations(migrated_db: str) -> None:
         return list(diff)
 
     assert asyncio.run(_diff()) == []
+
+
+def test_owner_migration_keeps_existing_data(migrated_db: str) -> None:
+    """0006 : le créateur devient propriétaire, sinon l'administrateur le plus ancien."""
+    config = alembic_config(migrated_db)
+    dsn = make_url(migrated_db).set(drivername="postgresql").render_as_string(hide_password=False)
+
+    def sql(query: str) -> list[tuple[Any, ...]]:
+        async def run() -> list[tuple[Any, ...]]:
+            conn = await asyncpg.connect(dsn)
+            try:
+                if not query.lstrip().startswith("SELECT"):
+                    await conn.execute(query)
+                    return []
+                return [tuple(row) for row in await conn.fetch(query)]
+            finally:
+                await conn.close()
+
+        return asyncio.run(run())
+
+    roles = (
+        "SELECT w.name, u.email, m.role FROM memberships m "
+        "JOIN workspaces w ON w.id = m.workspace_id JOIN users u ON u.id = m.user_id ORDER BY 1, 2"
+    )
+    command.downgrade(config, "0005")
+    try:
+        sql("""
+            INSERT INTO users (email) VALUES ('a'), ('b'), ('c');
+            INSERT INTO workspaces (name, kind, created_by)
+                SELECT 'createur', 'brand', id FROM users WHERE email = 'b';
+            INSERT INTO workspaces (name, kind, created_by)
+                SELECT 'parti', 'brand', id FROM users WHERE email = 'c';
+            INSERT INTO workspaces (name, kind) VALUES ('sans-createur', 'brand');
+            INSERT INTO memberships (workspace_id, user_id, role, created_at)
+                SELECT w.id, u.id, 'admin', now() - CASE u.email WHEN 'a' THEN interval '1 day'
+                                                                ELSE interval '0' END
+                FROM workspaces w, users u WHERE u.email IN ('a', 'b');
+            INSERT INTO invitations (workspace_id, email, role, token_hash, expires_at, invited_by)
+                SELECT w.id, u.email, 'creative', u.email, now(), u.id
+                FROM workspaces w, users u WHERE w.name = 'parti' AND u.email IN ('a', 'c');
+        """)
+        command.upgrade(config, "head")
+        assert sql(roles) == [
+            ("createur", "a", "admin"),
+            ("createur", "b", "owner"),
+            ("parti", "a", "owner"),
+            ("parti", "b", "admin"),
+            ("sans-createur", "a", "owner"),
+            ("sans-createur", "b", "admin"),
+        ]
+        # L'invitation d'une personne partie reste, sans auteur.
+        assert sql("SELECT email, invited_by IS NULL FROM invitations ORDER BY 1") == [
+            ("a", False),
+            ("c", True),
+        ]
+        command.downgrade(config, "0005")
+        assert {role for _, _, role in sql(roles)} == {"admin"}
+        assert sql(
+            "SELECT u.email FROM workspaces w JOIN users u ON u.id = w.created_by ORDER BY w.name"
+        ) == [("b",), ("a",), ("a",)]
+    finally:
+        sql("TRUNCATE users, workspaces, memberships, invitations CASCADE")
+        command.upgrade(config, "head")

@@ -1,11 +1,11 @@
-import type { Role } from './api'
+import type { AssignableRole, Role } from './api'
 
-/** Les droits eux-mêmes sont vérifiés par l'API (accounts/permissions.py). */
-export const ROLES: readonly { value: Role; label: string; description: string }[] = [
+/** Rôles que l'on peut donner. Les droits eux-mêmes sont vérifiés par l'API (accounts/permissions.py). */
+export const ROLES: readonly { value: AssignableRole; label: string; description: string }[] = [
   {
     value: 'admin',
     label: 'Administrateur',
-    description: 'Gère l’équipe et la facturation, crée et génère.',
+    description: 'Gère l’équipe, renomme l’espace, crée et génère.',
   },
   {
     value: 'creative',
@@ -24,15 +24,27 @@ export const ROLES: readonly { value: Role; label: string; description: string }
   },
 ]
 
+export const OWNER = {
+  label: 'Propriétaire',
+  description:
+    'A créé l’espace. Tous les droits, dont la facturation et la suppression de l’espace.',
+}
+
+/** Inviter, changer un rôle, retirer un membre (droit « members:manage »). */
+export function canManageTeam(role: Role): boolean {
+  return role === 'owner' || role === 'admin'
+}
+
 /** Créer et modifier des projets (droit « projects:write »). */
 export function canWriteProjects(role: Role): boolean {
   return role !== 'client_viewer'
 }
 
-export function isRole(value: string): value is Role {
+export function isRole(value: string): value is AssignableRole {
   return ROLES.some((role) => role.value === value)
 }
 
 export function roleLabel(role: Role): string {
+  if (role === 'owner') return OWNER.label
   return ROLES.find(({ value }) => value === role)?.label ?? role
 }

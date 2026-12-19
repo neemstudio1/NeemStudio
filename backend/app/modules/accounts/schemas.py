@@ -12,11 +12,20 @@ from pydantic import (
     UrlConstraints,
 )
 
-from app.modules.accounts.models import MembershipRole, WorkspaceKind
+from app.modules.accounts.models import ASSIGNABLE_ROLES, MembershipRole, WorkspaceKind
 
 ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 HttpsUrl = Annotated[AnyUrl, UrlConstraints(max_length=2048, allowed_schemes=["https"])]
+
+
+def _assignable(role: MembershipRole) -> MembershipRole:
+    if role not in ASSIGNABLE_ROLES:
+        raise ValueError("le rôle de propriétaire ne s'attribue pas")
+    return role
+
+
+AssignableRole = Annotated[MembershipRole, AfterValidator(_assignable)]
 
 
 class WorkspaceSummary(BaseModel):
@@ -66,21 +75,19 @@ class MemberOut(BaseModel):
     avatar_url: str | None
     role: MembershipRole
     joined_at: datetime
-    # Créateur d'un espace personnel : ni retiré, ni changé de rôle.
-    is_owner: bool
 
 
 class MemberUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    role: MembershipRole
+    role: AssignableRole
 
 
 class InvitationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: LowerEmail
-    role: MembershipRole
+    role: AssignableRole
 
 
 class InvitationOut(BaseModel):

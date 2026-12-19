@@ -88,7 +88,7 @@ async def test_first_call_creates_user_and_personal_workspace(
     assert (workspace["name"], workspace["kind"], workspace["role"]) == (
         "Mon espace",
         "personal",
-        "admin",
+        "owner",
     )
     assert (await api.get("/api/me", headers=headers)).json() == first
 

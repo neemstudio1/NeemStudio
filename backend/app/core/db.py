@@ -3,7 +3,7 @@
 import importlib
 import pkgutil
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
@@ -51,7 +51,7 @@ class Timestamps:
     )
 
 
-def enum_check(column: str, enum: type[StrEnum]) -> CheckConstraint:
+def enum_check(column: str, enum: Iterable[StrEnum]) -> CheckConstraint:
     """Contrainte CHECK « colonne IN (valeurs de l'énumération) », nommée ck_<table>_<colonne>."""
     values = ", ".join(f"'{member.value}'" for member in enum)
     return CheckConstraint(f"{column} IN ({values})", name=column)

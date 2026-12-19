@@ -1,9 +1,10 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from app.core.db import DbSession
-from app.modules.accounts import service, team
+from app.modules.accounts import deletion, service, team
 from app.modules.accounts.context import PathWorkspace
 from app.modules.accounts.dependencies import Account
 from app.modules.accounts.models import MembershipRole
@@ -20,8 +21,11 @@ from app.modules.accounts.schemas import (
     WorkspaceSummary,
     WorkspaceUpdate,
 )
+from app.modules.media.storage import StorageBackend, get_storage
 
 router = APIRouter(tags=["accounts"])
+
+Storage = Annotated[StorageBackend, Depends(get_storage)]
 
 
 # ── Profil ────────────────────────────────────────────────────────────────────
@@ -38,6 +42,16 @@ async def update_me(payload: MeUpdate, user: Account, db: DbSession) -> MeRespon
     return await service.read_me(db, user)
 
 
+@router.delete("/me", status_code=204)
+async def delete_me(
+    user: Account, db: DbSession, storage: Storage, background: BackgroundTasks
+) -> None:
+    """Supprime le compte et tous les espaces dont il est propriétaire."""
+    keys = await deletion.delete_account(db, user)
+    # Après la réponse, donc après le commit : un échec ne laisse jamais d'espace sans fichiers.
+    background.add_task(deletion.delete_files, storage, keys)
+
+
 # ── Espaces ───────────────────────────────────────────────────────────────────
 
 
@@ -51,7 +65,7 @@ async def create_workspace(
     payload: WorkspaceCreate, user: Account, db: DbSession
 ) -> WorkspaceSummary:
     workspace = await service.create_workspace(db, owner=user, name=payload.name, kind=payload.kind)
-    return service.workspace_summary(workspace, MembershipRole.ADMIN)
+    return service.workspace_summary(workspace, MembershipRole.OWNER)
 
 
 @router.patch("/workspaces/{workspace_id}")
@@ -62,6 +76,15 @@ async def rename_workspace(
     ctx.workspace.name = payload.name
     await db.flush()
     return service.workspace_summary(ctx.workspace, ctx.role)
+
+
+@router.delete("/workspaces/{workspace_id}", status_code=204)
+async def delete_workspace(
+    ctx: PathWorkspace, db: DbSession, storage: Storage, background: BackgroundTasks
+) -> None:
+    ctx.require("workspace:delete")
+    keys = await deletion.delete_workspace(db, ctx)
+    background.add_task(deletion.delete_files, storage, keys)
 
 
 # ── Membres ───────────────────────────────────────────────────────────────────

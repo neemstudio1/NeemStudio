@@ -136,6 +136,7 @@ async def list_projects(
 ```
 
 - `require_permission(...)` répond 403 si l’utilisateur n’est pas membre de l’espace ou si son rôle ne suffit pas. La matrice des droits est dans `app/modules/accounts/permissions.py`, et nulle part ailleurs.
+- **Propriétaire** (`owner`) : le créateur de l’espace. Il a tous les droits, dont la facturation et la suppression de l’espace ; il ne peut ni partir, ni être retiré, ni transmettre son rôle. Supprimer son compte (`DELETE /api/me`) supprime aussi ses espaces, fichiers compris (`accounts/deletion.py`). Un espace personnel ne se supprime qu’avec le compte.
 - `scoped(query, ctx)` est **obligatoire** sur chaque `select`, `update` et `delete`. Il filtre les modèles sélectionnés ; un modèle seulement joint (`join`) doit l’être sur `workspace_id` ou sur une clé de l’espace. À la création, écrire `workspace_id=ctx.workspace.id`, jamais une valeur reçue du client.
 - Frontend : les clés TanStack Query des données d’un espace passent par `workspaceKey(workspaceId, …)`, pour que changer d’espace change les données affichées.
 

@@ -18,7 +18,6 @@ from app.modules.accounts.models import (
     MembershipRole,
     User,
     Workspace,
-    WorkspaceKind,
 )
 from app.modules.accounts.schemas import (
     InvitationCreate,
@@ -46,12 +45,7 @@ ROLE_LABELS = {
 # ── Membres ───────────────────────────────────────────────────────────────────
 
 
-def _is_owner(workspace: Workspace, user_id: uuid.UUID) -> bool:
-    """Le créateur d'un espace personnel en reste membre et administrateur."""
-    return workspace.kind == WorkspaceKind.PERSONAL and workspace.created_by == user_id
-
-
-def _member_out(user: User, membership: Membership, workspace: Workspace) -> MemberOut:
+def _member_out(user: User, membership: Membership) -> MemberOut:
     return MemberOut(
         user_id=user.id,
         email=user.email,
@@ -59,7 +53,6 @@ def _member_out(user: User, membership: Membership, workspace: Workspace) -> Mem
         avatar_url=user.avatar_url,
         role=MembershipRole(membership.role),
         joined_at=membership.created_at,
-        is_owner=_is_owner(workspace, user.id),
     )
 
 
@@ -72,23 +65,21 @@ async def list_members(db: AsyncSession, ctx: WorkspaceContext) -> list[MemberOu
             ctx,
         )
     )
-    return [_member_out(user, membership, ctx.workspace) for user, membership in rows]
+    return [_member_out(user, membership) for user, membership in rows]
 
 
 async def _get_member(
     db: AsyncSession, ctx: WorkspaceContext, user_id: uuid.UUID
 ) -> tuple[User, Membership]:
-    # Verrou sur l'espace : deux admins qui se retirent l'un l'autre au même moment
-    # passent l'un après l'autre, et le second voit qu'il ne reste qu'un admin.
-    await db.execute(select(Workspace.id).where(Workspace.id == ctx.workspace.id).with_for_update())
     row = (
         await db.execute(
             scoped(
                 select(User, Membership)
                 .join(Membership, Membership.user_id == User.id)
-                .where(User.id == user_id),
+                .where(User.id == user_id)
+                .with_for_update(of=Membership),
                 ctx,
-            ).execution_options(populate_existing=True)
+            )
         )
     ).one_or_none()
     if row is None:
@@ -96,26 +87,11 @@ async def _get_member(
     return row[0], row[1]
 
 
-async def _ensure_not_last_admin(
-    db: AsyncSession, ctx: WorkspaceContext, membership: Membership
-) -> None:
-    if membership.role != MembershipRole.ADMIN:
-        return
-    admins = await db.scalar(
-        scoped(
-            select(func.count(Membership.user_id)).where(Membership.role == MembershipRole.ADMIN),
-            ctx,
-        )
-    )
-    if admins == 1:
-        raise AppError("last_admin", "L'espace doit garder au moins un administrateur.", 409)
-
-
-def _ensure_not_owner(ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
-    if _is_owner(ctx.workspace, user_id):
+def _ensure_not_owner(membership: Membership) -> None:
+    if membership.role == MembershipRole.OWNER:
         raise AppError(
-            "personal_owner",
-            "Le créateur d'un espace personnel ne peut pas en être retiré ni changer de rôle.",
+            "owner_protected",
+            "Le propriétaire ne peut ni quitter l'espace, ni en être retiré, ni changer de rôle.",
             409,
         )
 
@@ -124,19 +100,16 @@ async def change_role(
     db: AsyncSession, ctx: WorkspaceContext, user_id: uuid.UUID, role: MembershipRole
 ) -> MemberOut:
     user, membership = await _get_member(db, ctx, user_id)
-    if role != membership.role:
-        _ensure_not_owner(ctx, user_id)
-    if role != MembershipRole.ADMIN:
-        await _ensure_not_last_admin(db, ctx, membership)
+    _ensure_not_owner(membership)
     membership.role = role
     await db.flush()
-    return _member_out(user, membership, ctx.workspace)
+    return _member_out(user, membership)
 
 
 async def remove_member(db: AsyncSession, ctx: WorkspaceContext, user_id: uuid.UUID) -> None:
+    """Retire un membre. Les invitations qu'il a envoyées restent valables."""
     _, membership = await _get_member(db, ctx, user_id)
-    _ensure_not_owner(ctx, user_id)
-    await _ensure_not_last_admin(db, ctx, membership)
+    _ensure_not_owner(membership)
     await db.delete(membership)
     await db.flush()
 

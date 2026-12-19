@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
 import { Select } from '@/components/ui/Select'
 
-import { useInvite, type Role, type WorkspaceSummary } from './api'
+import { useInvite, type AssignableRole, type WorkspaceSummary } from './api'
 import { emailSentMessage } from './messages'
 import { isRole, ROLES } from './roles'
 
@@ -18,7 +18,7 @@ interface InviteModalProps {
 export function InviteModal({ workspace, onClose }: InviteModalProps) {
   const invite = useInvite(workspace.id)
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<Role>('creative')
+  const [role, setRole] = useState<AssignableRole>('creative')
 
   function submit(event: SyntheticEvent) {
     event.preventDefault()

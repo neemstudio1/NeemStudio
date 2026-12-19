@@ -1,7 +1,6 @@
 import { useState } from 'react'
 
 import { Avatar } from '@/components/ui/Avatar'
-import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
@@ -16,9 +15,10 @@ import {
   type Member,
   type WorkspaceSummary,
 } from './api'
+import { DeleteWorkspace } from './DeleteWorkspace'
 import { InviteModal } from './InviteModal'
 import { PendingInvitations } from './PendingInvitations'
-import { isRole, roleLabel, ROLES } from './roles'
+import { canManageTeam, isRole, OWNER, roleLabel, ROLES } from './roles'
 
 export function TeamPage() {
   const workspace = useActiveWorkspace()
@@ -32,7 +32,7 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
   const changeRole = useChangeRole(workspace.id)
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<Member | null>(null)
-  const isAdmin = workspace.role === 'admin'
+  const canManage = canManageTeam(workspace.role)
   const error = members.error ?? changeRole.error
 
   return (
@@ -42,7 +42,7 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
           <p className="text-sm text-t2">Paramètres › {workspace.name}</p>
           <h1 className="text-3xl font-semibold tracking-tight">Équipe et rôles</h1>
         </div>
-        {isAdmin && (
+        {canManage && (
           <Button
             onClick={() => {
               setInviting(true)
@@ -71,11 +71,10 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
                   <p className="truncate font-medium">
                     {name}
                     {isMe && <span className="font-normal text-t2"> (vous)</span>}
-                    {member.is_owner && <Badge className="ml-2 align-middle">Propriétaire</Badge>}
                   </p>
                   <p className="truncate text-sm text-t2">{member.email}</p>
                 </div>
-                {isAdmin && !member.is_owner ? (
+                {canManage && member.role !== 'owner' ? (
                   <>
                     <Select
                       aria-label={`Rôle de ${name}`}
@@ -107,21 +106,26 @@ function Team({ workspace }: { workspace: WorkspaceSummary }) {
         </ul>
       </section>
 
-      {isAdmin && <PendingInvitations workspaceId={workspace.id} />}
+      {canManage && <PendingInvitations workspaceId={workspace.id} />}
 
       <section aria-labelledby="roles-title" className="flex flex-col gap-3">
         <h2 id="roles-title" className="text-sm font-medium text-t2">
           Ce que chaque rôle peut faire
         </h2>
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-          {ROLES.map((role) => (
-            <div key={role.value}>
+          {[OWNER, ...ROLES].map((role) => (
+            <div key={role.label}>
               <dt className="font-medium">{role.label}</dt>
               <dd className="text-t2">{role.description}</dd>
             </div>
           ))}
         </dl>
       </section>
+
+      {/* L’espace personnel ne se supprime qu’avec le compte (Paramètres). */}
+      {workspace.role === 'owner' && workspace.kind !== 'personal' && (
+        <DeleteWorkspace workspace={workspace} />
+      )}
 
       {inviting && (
         <InviteModal

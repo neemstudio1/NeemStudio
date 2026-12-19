@@ -1,6 +1,7 @@
 """Tables du module accounts : création, relecture et contraintes."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -8,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.accounts.models import (
+    Invitation,
     Membership,
     MembershipRole,
     User,
@@ -20,10 +22,10 @@ async def _seed(session: AsyncSession) -> tuple[User, Workspace]:
     user = User(email="aicha@neem.studio", display_name="Aïcha")
     session.add(user)
     await session.flush()
-    workspace = Workspace(name="Lumi Skin", kind=WorkspaceKind.BRAND, created_by=user.id)
+    workspace = Workspace(name="Lumi Skin", kind=WorkspaceKind.BRAND)
     session.add(workspace)
     await session.flush()
-    session.add(Membership(workspace_id=workspace.id, user_id=user.id, role=MembershipRole.ADMIN))
+    session.add(Membership(workspace_id=workspace.id, user_id=user.id, role=MembershipRole.OWNER))
     await session.commit()
     return user, workspace
 
@@ -40,13 +42,12 @@ async def test_create_and_read_back_user_workspace_membership(db_session: AsyncS
 
     stored_workspace = await db_session.get_one(Workspace, workspace.id)
     assert stored_workspace.kind == WorkspaceKind.BRAND
-    assert stored_workspace.created_by == user.id
 
     membership = (
         await db_session.execute(select(Membership).where(Membership.user_id == user.id))
     ).scalar_one()
     assert membership.workspace_id == workspace.id
-    assert membership.role == MembershipRole.ADMIN
+    assert membership.role == MembershipRole.OWNER
 
 
 async def test_user_id_can_come_from_supabase(db_session: AsyncSession) -> None:
@@ -93,7 +94,7 @@ async def test_unknown_role_is_rejected(db_session: AsyncSession) -> None:
     other = User(email="other@neem.studio")
     db_session.add(other)
     await db_session.flush()
-    db_session.add(Membership(workspace_id=workspace.id, user_id=other.id, role="owner"))
+    db_session.add(Membership(workspace_id=workspace.id, user_id=other.id, role="boss"))
     with pytest.raises(IntegrityError, match="ck_memberships_role"):
         await db_session.flush()
 
@@ -105,3 +106,44 @@ async def test_deleting_workspace_deletes_memberships(db_session: AsyncSession) 
     db_session.expunge_all()
     remaining = await db_session.scalars(select(Membership).where(Membership.user_id == user.id))
     assert remaining.all() == []
+
+
+async def test_a_workspace_has_only_one_owner(db_session: AsyncSession) -> None:
+    _, workspace = await _seed(db_session)
+    other = User(email="other@neem.studio")
+    db_session.add(other)
+    await db_session.flush()
+    db_session.add(
+        Membership(workspace_id=workspace.id, user_id=other.id, role=MembershipRole.OWNER)
+    )
+    with pytest.raises(IntegrityError, match="uq_memberships_owner"):
+        await db_session.flush()
+
+
+@pytest.mark.parametrize(
+    ("role", "member", "constraint"),
+    [
+        ("owner", True, "ck_invitations_role"),
+        ("creative", False, "fk_invitations_workspace_id_memberships"),
+    ],
+)
+async def test_invitation_constraints(
+    db_session: AsyncSession, role: str, member: bool, constraint: str
+) -> None:
+    """On n'invite ni un propriétaire, ni sans être membre de l'espace."""
+    user, workspace = await _seed(db_session)
+    stranger = User(email="stranger@neem.studio")
+    db_session.add(stranger)
+    await db_session.flush()
+    db_session.add(
+        Invitation(
+            workspace_id=workspace.id,
+            email="new@neem.studio",
+            role=role,
+            token_hash="a" * 64,
+            invited_by=user.id if member else stranger.id,
+            expires_at=datetime.now(UTC),
+        )
+    )
+    with pytest.raises(IntegrityError, match=constraint):
+        await db_session.flush()

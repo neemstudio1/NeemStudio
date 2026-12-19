@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 import { apiFetch } from '@/lib/api/client'
 
-export type Role = 'admin' | 'creative' | 'media_buyer' | 'client_viewer'
+/** Rôles que l'on peut donner ; « owner » est réservé au créateur de l'espace. */
+export type AssignableRole = 'admin' | 'creative' | 'media_buyer' | 'client_viewer'
+export type Role = 'owner' | AssignableRole
 export type WorkspaceKind = 'personal' | 'brand' | 'agency'
 
 export interface WorkspaceSummary {
@@ -29,8 +31,6 @@ export interface Member {
   avatar_url: string | null
   role: Role
   joined_at: string
-  /** Créateur d'un espace personnel : ni retiré, ni changé de rôle. */
-  is_owner: boolean
 }
 
 export interface Invitation {
@@ -85,6 +85,22 @@ export function useCreateWorkspace() {
   })
 }
 
+/** Réservé au propriétaire. L'espace disparaît de la liste : un autre devient actif. */
+export function useDeleteWorkspace(workspaceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiFetch<undefined>(`/workspaces/${workspaceId}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: meQueryKey })
+      queryClient.removeQueries({ queryKey: workspaceKey(workspaceId) })
+    },
+  })
+}
+
+export function useDeleteAccount() {
+  return useMutation({ mutationFn: () => apiFetch<undefined>('/me', { method: 'DELETE' }) })
+}
+
 export function useMembers(workspaceId: string) {
   return useQuery({
     queryKey: workspaceKey(workspaceId, 'members'),
@@ -118,11 +134,13 @@ function useTeamMutation<Input, Output>(
 }
 
 export function useChangeRole(workspaceId: string) {
-  return useTeamMutation(workspaceId, ({ userId, role }: { userId: string; role: Role }) =>
-    apiFetch<Member>(`/workspaces/${workspaceId}/members/${userId}`, {
-      method: 'PATCH',
-      json: { role },
-    }),
+  return useTeamMutation(
+    workspaceId,
+    ({ userId, role }: { userId: string; role: AssignableRole }) =>
+      apiFetch<Member>(`/workspaces/${workspaceId}/members/${userId}`, {
+        method: 'PATCH',
+        json: { role },
+      }),
   )
 }
 
@@ -133,7 +151,7 @@ export function useRemoveMember(workspaceId: string) {
 }
 
 export function useInvite(workspaceId: string) {
-  return useTeamMutation(workspaceId, (json: { email: string; role: Role }) =>
+  return useTeamMutation(workspaceId, (json: { email: string; role: AssignableRole }) =>
     apiFetch<SentInvitation>(`/workspaces/${workspaceId}/invitations`, { method: 'POST', json }),
   )
 }

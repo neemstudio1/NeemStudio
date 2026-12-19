@@ -95,9 +95,9 @@ async def test_invite_and_join(team_api: Team) -> None:
     names = {
         w["name"]: w["role"] for w in (await team_api.call(AICHA, "GET", "/workspaces")).json()
     }
-    assert names == {"Mon espace": "admin", "Lumi Skin": "creative"}
+    assert names == {"Mon espace": "owner", "Lumi Skin": "creative"}
     members = (await team_api.call(AICHA, "GET", f"/workspaces/{workspace}/members")).json()
-    assert {m["email"]: m["role"] for m in members} == {ADMIN: "admin", AICHA: "creative"}
+    assert {m["email"]: m["role"] for m in members} == {ADMIN: "owner", AICHA: "creative"}
 
 
 async def test_rename_workspace_is_admin_only(team_api: Team) -> None:
@@ -186,8 +186,9 @@ async def test_scoped_filters_select_update_and_delete(db_session: AsyncSession)
 
 def test_permission_matrix() -> None:
     create = {"projects:read", "projects:write", "generations:create"}
-    manage = {"workspace:manage", "members:manage", "billing:manage"}
+    manage = {"workspace:manage", "members:manage"}
     assert {
+        MembershipRole.OWNER: create | manage | {"workspace:delete", "billing:manage"},
         MembershipRole.ADMIN: create | manage,
         MembershipRole.CREATIVE: create,
         MembershipRole.MEDIA_BUYER: create,
@@ -241,57 +242,46 @@ async def test_active_workspace_header_decides_rights(project_api: Team) -> None
 # ── Membres ───────────────────────────────────────────────────────────────────
 
 
-async def test_last_admin_is_protected(team_api: Team) -> None:
+async def test_owner_is_protected(team_api: Team) -> None:
+    """Même un administrateur ne peut ni retirer ni rétrograder le propriétaire."""
     workspace = await team_api.create(ADMIN)
-    aicha = await team_api.join(workspace, AICHA, "creative")
-    admin = (await team_api.call(ADMIN, "GET", "/me")).json()["id"]
+    aicha = await team_api.join(workspace, AICHA, "admin")
+    owner = (await team_api.call(ADMIN, "GET", "/me")).json()["id"]
     path = f"/workspaces/{workspace}/members"
 
-    for method, json in [("DELETE", None), ("PATCH", {"role": "creative"})]:
-        response = await team_api.call(ADMIN, method, f"{path}/{admin}", json)
-        assert (response.status_code, response.json()["error"]["code"]) == (409, "last_admin")
+    for who in (ADMIN, AICHA):
+        for method, json in [("DELETE", None), ("PATCH", {"role": "admin"})]:
+            response = await team_api.call(who, method, f"{path}/{owner}", json)
+            assert code(response) == (409, "owner_protected")
+    # Le rôle ne se transmet pas, ni par changement de rôle ni par invitation.
+    assert (
+        await team_api.call(ADMIN, "PATCH", f"{path}/{aicha}", {"role": "owner"})
+    ).status_code == 422
+    assert (
+        await team_api.call(
+            ADMIN, "POST", f"/workspaces/{workspace}/invitations", {"email": KOFI, "role": "owner"}
+        )
+    ).status_code == 422
 
-    promoted = await team_api.call(ADMIN, "PATCH", f"{path}/{aicha}", {"role": "admin"})
-    assert promoted.json()["role"] == "admin"
-    assert (await team_api.call(ADMIN, "DELETE", f"{path}/{admin}")).status_code == 204
-    assert (await team_api.call(ADMIN, "GET", path)).status_code == 403
-
-
-async def test_personal_workspace_keeps_its_creator(team_api: Team) -> None:
-    me = (await team_api.call(ADMIN, "GET", "/me")).json()
-    personal = next(w["id"] for w in me["workspaces"] if w["kind"] == "personal")
-    aicha = await team_api.join(personal, AICHA, "admin")
-    path = f"/workspaces/{personal}/members"
-
-    members = {m["user_id"]: m for m in (await team_api.call(ADMIN, "GET", path)).json()}
-    assert (members[me["id"]]["is_owner"], members[aicha]["is_owner"]) == (True, False)
-
-    # Même un autre administrateur ne peut ni retirer ni rétrograder le créateur.
-    for who, method, json in [
-        (AICHA, "DELETE", None),
-        (AICHA, "PATCH", {"role": "client_viewer"}),
-        (ADMIN, "DELETE", None),
-    ]:
-        response = await team_api.call(who, method, f"{path}/{me['id']}", json)
-        assert (response.status_code, response.json()["error"]["code"]) == (409, "personal_owner")
-    unchanged = await team_api.call(AICHA, "PATCH", f"{path}/{me['id']}", {"role": "admin"})
-    assert unchanged.status_code == 200
-
-    # Les autres membres restent libres de partir.
+    # Un administrateur reste libre de partir, même s'il est le seul.
     assert (await team_api.call(AICHA, "DELETE", f"{path}/{aicha}")).status_code == 204
 
 
-async def test_two_admins_removing_each_other_leaves_one(team_api: Team) -> None:
-    for _ in range(5):
-        workspace = await team_api.create(ADMIN)
-        aicha = await team_api.join(workspace, AICHA, "admin")
-        admin = (await team_api.call(ADMIN, "GET", "/me")).json()["id"]
-        path = f"/workspaces/{workspace}/members"
-        results = await asyncio.gather(
-            team_api.call(ADMIN, "DELETE", f"{path}/{aicha}"),
-            team_api.call(AICHA, "DELETE", f"{path}/{admin}"),
-        )
-        assert sorted(r.status_code for r in results) in ([204, 403], [204, 409])
+async def test_invitations_survive_their_author(
+    team_api: Team, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    workspace = await team_api.create(ADMIN)
+    aicha = await team_api.join(workspace, AICHA, "admin")
+    invited = await team_api.call(
+        AICHA, "POST", f"/workspaces/{workspace}/invitations", {"email": KOFI, "role": "creative"}
+    )
+    assert invited.status_code == 201
+    removed = await team_api.call(ADMIN, "DELETE", f"/workspaces/{workspace}/members/{aicha}")
+    assert removed.status_code == 204
+
+    path = f"/invitations/{token_of(team_api.outbox[-1])}"
+    assert (await team_api.call(KOFI, "GET", path)).json()["inviter_name"] is None
+    assert (await team_api.call(KOFI, "POST", f"{path}/accept")).json()["role"] == "creative"
 
 
 async def test_non_admin_cannot_manage_members(team_api: Team) -> None:

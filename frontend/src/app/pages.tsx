@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import { Icon } from '@/components/ui/Icon'
+import { DeleteAccount } from '@/features/accounts/DeleteAccount'
 
 import { PlaceholderPage } from './PlaceholderPage'
 
@@ -48,6 +49,7 @@ export function SettingsPage() {
           </Link>
         </li>
       </ul>
+      <DeleteAccount />
     </PlaceholderPage>
   )
 }

@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, unauthorized
+from app.core.supabase_auth import auth_user_exists
 from app.modules.accounts.models import Membership, MembershipRole, User, Workspace, WorkspaceKind
 from app.modules.accounts.schemas import HttpsUrl, MeResponse, MeUpdate, WorkspaceSummary
 
@@ -39,6 +40,10 @@ async def get_or_create_user(db: AsyncSession, current: CurrentUser) -> User:
     """Renvoie la ligne users ; au premier appel, la crée avec un espace personnel."""
     user = await db.get(User, current.id)
     if user is None:
+        # Le jeton d'un compte supprimé reste valide jusqu'à une heure : sans cette vérification,
+        # un onglet resté ouvert recréerait le compte.
+        if not await auth_user_exists(current.id):
+            raise unauthorized("Ce compte n'existe plus.")
         # ON CONFLICT : deux premiers appels simultanés ne créent qu'un compte et qu'un espace.
         created = await db.scalar(
             insert(User)
@@ -66,11 +71,11 @@ async def get_or_create_user(db: AsyncSession, current: CurrentUser) -> User:
 async def create_workspace(
     db: AsyncSession, *, owner: User, name: str, kind: WorkspaceKind
 ) -> Workspace:
-    """Crée un espace dont `owner` est administrateur."""
-    workspace = Workspace(name=name, kind=kind, created_by=owner.id)
+    """Crée un espace dont `owner` est propriétaire."""
+    workspace = Workspace(name=name, kind=kind)
     db.add(workspace)
     await db.flush()
-    db.add(Membership(workspace_id=workspace.id, user_id=owner.id, role=MembershipRole.ADMIN))
+    db.add(Membership(workspace_id=workspace.id, user_id=owner.id, role=MembershipRole.OWNER))
     await db.flush()
     return workspace
 

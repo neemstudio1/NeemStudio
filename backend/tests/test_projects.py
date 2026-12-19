@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.main import create_app
-from app.modules.accounts.models import Membership, MembershipRole
+from app.modules.accounts.models import ASSIGNABLE_ROLES, Membership, MembershipRole
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
@@ -336,7 +336,7 @@ def writes(project: Json) -> list[tuple[str, str, Any]]:
     ]
 
 
-@pytest.mark.parametrize("role", list(MembershipRole))
+@pytest.mark.parametrize("role", ASSIGNABLE_ROLES)
 async def test_droits_par_role(
     aicha: User, kofi: User, sessions: Sessions, role: MembershipRole
 ) -> None:
