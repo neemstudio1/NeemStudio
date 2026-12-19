@@ -2,7 +2,7 @@
 # Un Studio = un type de vidéo.
 # id : uuid fixe, clé du seed : ne jamais le modifier (nouveau Studio : python -c "import uuid; print(uuid.uuid4())").
 # video_prompt : notre prompt qui guide l'IA vidéo pour ce type de vidéo (interne, jamais montré au
-# client). null : pas encore rédigé. Sur plusieurs lignes : "video_prompt: |" puis le texte indenté.
+# client). Première version, à ajuster par l'équipe NEEM ; null : pas encore rédigé.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
 # image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
 
@@ -10,7 +10,13 @@ studios:
 - id: 7488fd1e-ede7-4405-956d-76c5a7c8529f
   name: UGC Studio
   description: Témoignages, avis produit, selfie et démos avec personnages IA réalistes.
-  video_prompt: null
+  video_prompt: |
+    Vidéo UGC : une vraie cliente filme son avis avec son téléphone.
+    Image : selfie à bout de bras ou téléphone posé, cadre vertical légèrement instable, lumière naturelle, décor de vie ordinaire. Peau et textures réelles, aucun rendu de studio.
+    Jeu : une seule personne, regard dans l'objectif, ton spontané, petites hésitations, gestes naturels. Elle parle à une amie, elle ne récite pas une publicité.
+    Déroulé : accroche dès la première seconde, problème vécu, découverte du produit, utilisation à l'écran, résultat ressenti, recommandation.
+    Produit : tenu en main, étiquette lisible, montré en utilisation au moins une fois.
+    À éviter : sourire figé, mouvements de caméra de cinéma, promesse exagérée.
   format_code: F20
   image: st_ugc
   categories: [paid, ugc]
@@ -32,7 +38,13 @@ studios:
 - id: 6bd4e784-1019-4359-80fb-a233365e2d04
   name: Street Interview
   description: 'Micro-trottoirs : présentateur, micro, passants, réactions et raccords.'
-  video_prompt: null
+  video_prompt: |
+    Vidéo micro-trottoir : une présentatrice interroge des passants dans la rue.
+    Image : caméra à l'épaule, plan taille à deux, micro à main visible, vraie rue animée en arrière-plan, lumière du jour, ambiance sonore de la ville.
+    Jeu : la présentatrice pose une question courte et tend le micro ; chaque passant réagit à sa manière (surprise, humour, doute). Réponses brèves, rires et silences naturels.
+    Déroulé : question qui accroche, deux ou trois réponses contrastées, le produit est montré ou essayé, le sceptique change d'avis, mot de la fin.
+    Raccords : coupes franches entre passants ; garder la même présentatrice, la même tenue et le même micro d'un plan à l'autre.
+    À éviter : figurants qui regardent la caméra, réponses récitées, plusieurs personnes qui parlent en même temps.
   format_code: F03
   image: st_interview
   categories: [paid, organic, story]
@@ -62,7 +74,14 @@ studios:
 - id: 1e46c44e-bfd9-4294-b6f6-42468188d39c
   name: Podcast Studio
   description: Conversations à deux voix, plans caméra, micros et extraits courts.
-  video_prompt: null
+  video_prompt: |
+    Extrait de podcast : deux personnes discutent autour d'une table, avec micros.
+    Image : plateau sobre et chaleureux, micros sur pied visibles, profondeur de champ courte. Alterner plan large à deux, plan serré de celui qui parle et plan de réaction.
+    Jeu : vraie conversation, regards entre les deux personnes et non vers la caméra, relances, rires, hochements de tête.
+    Déroulé : commencer au milieu d'une phrase forte, question, anecdote, révélation liée au produit, conclusion à retenir.
+    Produit : posé sur la table ou pris en main au moment où il est cité, jamais présenté comme une coupure publicitaire.
+    Raccords : garder les places, les tenues, les micros et la lumière identiques dans tous les plans.
+    À éviter : deux voix superposées, ton de présentateur télé.
   format_code: F18
   image: st_podcast
   categories: [organic, story]
@@ -88,7 +107,14 @@ studios:
 - id: c52198e3-a4e0-4071-8f37-56d39ab6b978
   name: Drama Studio
   description: 'Mini-dramas : personnages récurrents, tension, retournement, produit héros.'
-  video_prompt: null
+  video_prompt: |
+    Mini-drama : une scène de famille ou de couple sous tension, où le produit dénoue la situation.
+    Image : style de série télévisée, lumière contrastée, plans serrés sur les visages, champ-contrechamp, mouvements lents vers le personnage.
+    Jeu : émotions lisibles et sincères, silences, regards lourds. Une seule intention par plan.
+    Déroulé : conflit dès la première seconde, montée de la tension, révélation, retournement apporté par le produit, apaisement ou fin ouverte qui donne envie de voir la suite.
+    Produit : il a un rôle dans l'histoire ; il apparaît au moment du retournement, en gros plan.
+    Raccords : mêmes visages, tenues, décor et heure du jour dans toute la scène.
+    À éviter : violence physique, humiliation, surjeu permanent, produit plaqué sans lien avec l'intrigue.
   format_code: F16
   image: st_drama
   categories: [paid, story]
@@ -118,7 +144,13 @@ studios:
 - id: cc4b297e-80ed-44db-b0ad-7a03c4b589fc
   name: Skits & Comedy
   description: Humour du quotidien, situations familiales et chutes produit.
-  video_prompt: null
+  video_prompt: |
+    Sketch comique : une situation du quotidien qui dérape, avec le produit dans la chute.
+    Image : décor familier et bien éclairé, plans fixes ou légèrement mobiles, cadre assez large pour voir les gestes, gros plan réservé aux réactions.
+    Jeu : expressions franches, rythme rapide, une pause juste avant la chute.
+    Déroulé : situation comprise en deux secondes, quiproquo ou exagération, escalade, chute amenée par le produit, dernière réaction muette.
+    Produit : il provoque ou résout le gag, visible clairement au moment de la chute.
+    À éviter : moquerie d'une ethnie, d'une religion, d'un accent ou d'un physique ; blague qui demande une longue explication.
   format_code: F02
   image: st_skit
   categories: [paid, organic, story]
@@ -128,7 +160,14 @@ studios:
 - id: af3c0928-1ef2-4e2a-b5d2-4c23bc07ee52
   name: Animation Studio
   description: Publicités animées 3D et récits stylisés, personnages originaux.
-  video_prompt: null
+  video_prompt: |
+    Publicité animée en 3D stylisée, avec des personnages originaux.
+    Image : formes rondes, matières douces, couleurs vives et chaudes, lumière de film d'animation, décors inspirés de la vie africaine d'aujourd'hui.
+    Animation : mouvements fluides et expressifs, anticipation et rebond, expressions du visage très lisibles, une action claire par plan.
+    Déroulé : présenter le héros et son envie, l'obstacle, l'arrivée du produit, la transformation, une fin joyeuse.
+    Produit : même forme, mêmes couleurs et même étiquette que le vrai, intégré au style de l'univers.
+    Raccords : garder le même modèle de personnage, les mêmes proportions et les mêmes vêtements partout.
+    À éviter : personnage ou style d'une œuvre existante, mélange de prise de vue réelle et d'animation.
   format_code: F17
   image: st_anim
   categories: [anim, story]
@@ -138,7 +177,14 @@ studios:
 - id: 82a78c81-50a8-44ab-89bf-7e84b12f7d54
   name: Product Demo
   description: Fonctionnement, bénéfices et gestes produit, sans personnage obligatoire.
-  video_prompt: null
+  video_prompt: |
+    Démonstration produit : montrer comment il s'utilise et ce qu'il apporte.
+    Image : gros plans et plans macro nets, fond épuré, lumière douce, caméra stable avec de lents mouvements d'approche. Plan au-dessus pour les gestes.
+    Action : des mains exécutent chaque geste entièrement et dans le bon ordre ; montrer la texture, l'ouverture, le dosage, l'application.
+    Déroulé : produit en situation, étape 1, étape 2, étape 3, bénéfice visible, plan final du produit seul.
+    Voix : narration hors champ, une idée par plan, l'image montre exactement ce qui est dit.
+    Produit : toujours au centre, proportions exactes, étiquette lisible.
+    À éviter : visage au premier plan, mains déformées, effet impossible dans la réalité.
   format_code: F05
   image: st_demo
   categories: [paid, product]
@@ -154,7 +200,14 @@ studios:
 - id: 2dce18be-4c30-45a0-82b1-dcfe327341e7
   name: 3D Explainer
   description: Vues éclatées, simulations et visual storytelling 3D façon Zack D.
-  video_prompt: null
+  video_prompt: |
+    Explication en 3D : rendre visible ce que l'on ne voit pas à l'œil nu.
+    Image : rendu 3D propre et précis, fond uni, éclairage de studio, couleurs qui distinguent chaque élément.
+    Animation : vue éclatée, coupe transversale, zoom vers l'intérieur, trajectoire des ingrédients ou du mécanisme. Caméra fluide et continue, une seule information par plan.
+    Déroulé : question ou problème, plongée à l'intérieur, cause expliquée, action du produit, retour au résultat.
+    Voix : narration hors champ claire et simple, sans jargon, synchronisée avec le mouvement.
+    Produit : volumes et proportions exacts ; il se démonte et se remonte sans changer de forme.
+    À éviter : schéma surchargé, image médicale choquante, mécanisme inventé qui ne figure pas dans les informations du produit.
   format_code: F04
   image: st_3d
   categories: [product, anim]
@@ -170,7 +223,13 @@ studios:
 - id: ba52b6e9-164f-4b28-8d41-d4686af401c0
   name: AI Influencer Shorts
   description: Shorts réguliers avec un talent virtuel réutilisable.
-  video_prompt: null
+  video_prompt: |
+    Short d'influenceur virtuel : le même talent revient de vidéo en vidéo.
+    Image : vertical, cadrage poitrine ou plan taille, lumière flatteuse mais naturelle, décor soigné qui reflète sa vie quotidienne.
+    Jeu : énergie positive, regard caméra, débit rapide, gestes expressifs, formule d'ouverture reconnaissable.
+    Déroulé : accroche en une phrase, astuce ou tendance du jour, produit utilisé naturellement, question finale pour faire réagir.
+    Identité : visage, coiffure, voix et attitude strictement identiques à la fiche du talent ; seuls la tenue et le décor peuvent changer d'un épisode à l'autre.
+    À éviter : ressemblance avec une personnalité réelle, ton de vendeur, plans trop longs.
   format_code: F20
   image: st_influencer
   categories: [organic, ugc]
@@ -180,7 +239,14 @@ studios:
 - id: 3e9d8c96-caed-4e24-8eae-b71533a0778e
   name: Storytime Studio
   description: Confessions, GRWM et histoires à la première personne en facecam.
-  video_prompt: null
+  video_prompt: |
+    Storytime : une personne raconte à la caméra une histoire qui lui est arrivée.
+    Image : facecam proche, téléphone posé, lumière de chambre ou de salle de bain, décor intime. La personne peut se coiffer, se maquiller ou se préparer pendant le récit.
+    Jeu : ton de confidence, regard qui quitte puis retrouve l'objectif, émotions qui évoluent avec l'histoire, pauses pour créer l'attente.
+    Déroulé : première phrase qui intrigue, contexte très court, complication, moment clé où le produit intervient, dénouement, leçon personnelle.
+    Produit : utilisé pendant le récit, de façon naturelle, sans interrompre l'histoire.
+    Raccords : l'avancement de la coiffure ou du maquillage suit l'ordre de l'histoire.
+    À éviter : ton publicitaire, fin annoncée dès le début, changement de décor inutile.
   format_code: F01
   image: st_storytime
   categories: [organic, ugc, story]
@@ -190,7 +256,13 @@ studios:
 - id: 24849056-9496-4610-afc3-d50988ab704d
   name: Voice / WhatsApp
   description: 'Audio-first : vocaux, conversations simulées, visuels synchronisés.'
-  video_prompt: null
+  video_prompt: |
+    Vidéo portée par le son : un vocal ou une conversation par messages raconte l'histoire.
+    Son : voix proche et naturelle, comme un vrai vocal enregistré au téléphone, avec respirations et légère ambiance de fond.
+    Image : écran de messagerie neutre et lisible, bulles qui apparaissent au rythme de la voix, onde sonore animée, courts plans d'illustration entre deux messages.
+    Déroulé : message qui intrigue, questions et réponses rapides, conseil ou découverte du produit, photo du produit envoyée dans la conversation, dernière réaction.
+    Rythme : chaque visuel arrive exactement sur la phrase qu'il illustre ; laisser le temps de lire chaque bulle.
+    À éviter : logo ou interface copiée d'une application réelle, vrai nom ou numéro de téléphone, longs blocs de texte.
   format_code: F08
   image: st_voice
   categories: [paid, organic]
@@ -204,7 +276,14 @@ studios:
 - id: fd8f4657-7173-4ccd-b228-323677ed1049
   name: Fashion & Lifestyle
   description: 'Mode, beauté et lifestyle : lookbooks, try-on et éditos.'
-  video_prompt: null
+  video_prompt: |
+    Vidéo mode et lifestyle : lookbook, essayage ou édito.
+    Image : esthétique de magazine, lumière dorée ou studio doux, palette de couleurs cohérente, plans en pied puis détails des matières, des coutures et des accessoires.
+    Jeu : démarche assurée, poses fluides, tissu en mouvement, attitude naturelle. Peu ou pas de paroles.
+    Déroulé : première silhouette forte, changements de tenue sur le rythme de la musique, détails, tenue portée dans la vie réelle, image finale signature.
+    Produit : coupe, motif, couleur et matière identiques à la référence dans tous les plans, y compris en mouvement.
+    Transitions : raccord dans le mouvement (tour sur soi, main devant l'objectif, pas vers la caméra).
+    À éviter : pose suggestive, corps irréaliste, motif du tissu qui change, décor plus visible que la tenue.
   format_code: F13
   image: st_fashion
   categories: [paid, product]
@@ -214,7 +293,14 @@ studios:
 - id: 899657d6-090c-48b1-967d-0026918f28b9
   name: VSL
   description: 'Vidéo de vente : problème, solution, preuves, offre et appel à l’action.'
-  video_prompt: null
+  video_prompt: |
+    Vidéo de vente (VSL) : un présentateur convainc étape par étape jusqu'à l'achat.
+    Image : plan poitrine stable, regard caméra, fond simple, lumière nette. Alterner avec des plans d'illustration et des gros plans du produit pour relancer l'attention.
+    Jeu : ton posé et convaincu, articulation claire, gestes qui soulignent les mots importants.
+    Déroulé : accroche sur le problème, conséquences vécues, solution, fonctionnement du produit, preuves, offre, réponse à l'objection principale, appel à l'action unique.
+    Rythme : une idée par plan, un changement de cadre toutes les trois à cinq secondes.
+    Preuves : uniquement les chiffres, avis et garanties fournis dans la fiche du produit.
+    À éviter : fausse urgence, faux témoignage, promesse de résultat garanti, plusieurs appels à l'action.
   format_code: F14
   image: hero
   categories: [paid]
@@ -234,7 +320,14 @@ studios:
 - id: d852009f-1b19-4cf0-9325-d54b96d783f0
   name: Comparaison
   description: Le produit face à une alternative, critère par critère, sans dénigrer de marque.
-  video_prompt: null
+  video_prompt: |
+    Vidéo de comparaison : le produit face à une alternative, critère par critère.
+    Image : écran partagé ou plans successifs strictement symétriques ; même cadrage, même lumière, même décor et même geste des deux côtés.
+    Déroulé : question de départ, critère 1, critère 2, critère 3, bilan, plan final du produit seul.
+    Action : effectuer le même test en même temps des deux côtés, avec un résultat visible à l'image.
+    Voix : narration hors champ factuelle et calme, une phrase par critère.
+    Alternative : produit générique sans marque, ou ancienne méthode ; aucun logo ni emballage reconnaissable d'un concurrent.
+    À éviter : dénigrement, test truqué, côté adverse volontairement enlaidi, avantage qui ne figure pas dans la fiche du produit.
   format_code: null
   image: prd_serum
   categories: [paid, product]
