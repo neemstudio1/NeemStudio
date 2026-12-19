@@ -11,18 +11,12 @@ import { SignupPage } from '@/features/auth/SignupPage'
 import { FormatsPage } from '@/features/catalog/FormatsPage'
 import { StudioPage } from '@/features/catalog/StudioPage'
 import { StudiosPage } from '@/features/catalog/StudiosPage'
+import { ProjectsPage } from '@/features/projects/ProjectsPage'
+import { ProjectStepPage } from '@/features/projects/ProjectStepPage'
 
 import { AppLayout } from './AppLayout'
 import { HomePage } from './HomePage'
-import {
-  AdminPage,
-  AudioPage,
-  CreditsPage,
-  ProjectStepPage,
-  ProjectsPage,
-  SettingsPage,
-  TalentsPage,
-} from './pages'
+import { AdminPage, AudioPage, CreditsPage, SettingsPage, TalentsPage } from './pages'
 
 // Vitrine des composants : chargée à la demande et absente du build de production.
 const DesignPage = import.meta.env.DEV ? lazy(() => import('@/features/design/DesignPage')) : null
@@ -49,6 +43,7 @@ export const routes: RouteObject[] = [
           { path: '/meta-ads', element: <FormatsPage channel="meta" /> },
           { path: '/tiktok-reels', element: <FormatsPage channel="social" /> },
           { path: '/projets', element: <ProjectsPage /> },
+          { path: '/projets/:id', element: <ProjectStepPage /> },
           { path: '/projets/:id/:etape', element: <ProjectStepPage /> },
           { path: '/talents', element: <TalentsPage /> },
           { path: '/audio', element: <AudioPage /> },

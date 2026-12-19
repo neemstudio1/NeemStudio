@@ -1,0 +1,367 @@
+"""Projets : création, lecture, étapes, instantanés, duplication, suppression."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.catalog import service as catalog
+from app.modules.catalog.models import Studio
+from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
+from app.modules.media import service as media_service
+from app.modules.media.storage import StorageBackend
+from app.modules.projects import workflow
+from app.modules.projects.models import Project, ProjectStepRow, ProjectVersion
+from app.modules.projects.rules import ProjectStatus, StepStatus, VersionReason
+from app.modules.projects.schemas import (
+    ProjectOut,
+    ProjectPage,
+    ProjectStepOut,
+    ProjectSummary,
+    ProjectUpdate,
+    StudioRef,
+)
+
+COPY_SUFFIX = " (copie)"
+NAME_MAX = 120
+
+
+# ── Chargement ──────────────────────────────────────────────────────────────
+
+
+async def _get(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, lock: bool = False
+) -> Project:
+    """Projet de l'espace actif. lock : deux écritures simultanées passent l'une après l'autre."""
+    query = scoped(
+        select(Project).where(Project.id == project_id, Project.deleted_at.is_(None)), ctx
+    )
+    project = await db.scalar(query.with_for_update() if lock else query)
+    if project is None:
+        raise AppError("project_not_found", "Projet introuvable.", 404)
+    return project
+
+
+async def _steps(db: AsyncSession, project: Project) -> list[ProjectStepRow]:
+    rows = await db.scalars(
+        select(ProjectStepRow)
+        .where(ProjectStepRow.project_id == project.id)
+        .order_by(ProjectStepRow.position)
+    )
+    return list(rows)
+
+
+# ── Réponses ────────────────────────────────────────────────────────────────
+
+
+async def _covers(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, projects: Sequence[Project]
+) -> dict[uuid.UUID, str | None]:
+    ids = [p.cover_media_id for p in projects if p.cover_media_id is not None]
+    medias = await media_service.list_media(db, ctx, ids)
+    signed = await media_service.sign(storage, medias)
+    return {s.media.id: s.thumbnail_url or s.url for s in signed}
+
+
+def _summary(
+    project: Project,
+    studio: Studio,
+    storage: StorageBackend,
+    covers: dict[uuid.UUID, str | None],
+    *,
+    done: int,
+    total: int,
+) -> ProjectSummary:
+    return ProjectSummary(
+        id=project.id,
+        name=project.name,
+        status=project.status,
+        studio=StudioRef(
+            id=studio.id,
+            name=studio.name,
+            image_url=storage.public_url(studio.image_key) if studio.image_key else None,
+        ),
+        current_step=project.current_step,
+        current_step_label=PROJECT_STEPS[ProjectStep(project.current_step)].label,
+        progress=workflow.progress(done, total),
+        version=project.version,
+        cover_url=covers.get(project.cover_media_id) if project.cover_media_id else None,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+    )
+
+
+async def _detail(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project: Project,
+    steps: list[ProjectStepRow],
+) -> ProjectOut:
+    studio = await db.get_one(Studio, project.studio_id)
+    covers = await _covers(db, ctx, storage, [project])
+    done = sum(step.status == StepStatus.DONE for step in steps)
+    summary = _summary(project, studio, storage, covers, done=done, total=len(steps))
+    return ProjectOut(
+        **dict(summary),
+        ratio=project.ratio,
+        target_duration_s=project.target_duration_s,
+        steps=[
+            ProjectStepOut(
+                key=row.step,
+                label=PROJECT_STEPS[ProjectStep(row.step)].label,
+                description=PROJECT_STEPS[ProjectStep(row.step)].description,
+                status=row.status,
+                is_open=workflow.is_open(steps, row),
+                data=row.data,
+                validated_at=row.validated_at,
+                updated_at=row.updated_at,
+            )
+            for row in steps
+        ],
+    )
+
+
+# ── Projets ─────────────────────────────────────────────────────────────────
+
+
+async def create_project(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    *,
+    studio_id: uuid.UUID,
+    name: str | None,
+) -> ProjectOut:
+    """Crée le projet et fige ses étapes : celles du Studio aujourd'hui."""
+    studio = await catalog.get_studio(db, storage, studio_id)
+    project = Project(
+        workspace_id=ctx.workspace.id,
+        studio_id=studio.id,
+        name=name or f"Nouveau projet · {studio.name}"[:NAME_MAX],
+        current_step=studio.steps[0].key,
+        created_by=ctx.user.id,
+    )
+    db.add(project)
+    await db.flush()
+    steps = [
+        ProjectStepRow(project_id=project.id, step=step.key, position=position)
+        for position, step in enumerate(studio.steps)
+    ]
+    db.add_all(steps)
+    await db.flush()
+    return await _detail(db, ctx, storage, project, steps)
+
+
+async def list_projects(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    *,
+    statuses: Sequence[ProjectStatus],
+    q: str,
+    limit: int,
+    offset: int,
+) -> ProjectPage:
+    filters: list[ColumnElement[bool]] = [Project.deleted_at.is_(None)]
+    if statuses:
+        filters.append(Project.status.in_(statuses))
+    if q.strip():
+        filters.append(Project.name.icontains(q.strip(), autoescape=True))
+
+    matching = scoped(select(Project.id).where(*filters), ctx).subquery()
+    total = await db.scalar(select(func.count()).select_from(matching)) or 0
+
+    counts = (
+        select(
+            func.count().label("total"),
+            func.count().filter(ProjectStepRow.status == StepStatus.DONE.value).label("done"),
+        )
+        .where(ProjectStepRow.project_id == Project.id)
+        .lateral()
+    )
+    rows = (
+        await db.execute(
+            scoped(
+                select(Project, Studio, counts.c.done, counts.c.total)
+                .join(Studio, Studio.id == Project.studio_id)
+                .join(counts, counts.c.total > 0)
+                .where(*filters)
+                .order_by(Project.updated_at.desc(), Project.id)
+                .limit(limit)
+                .offset(offset),
+                ctx,
+            )
+        )
+    ).all()
+    covers = await _covers(db, ctx, storage, [row[0] for row in rows])
+    return ProjectPage(
+        items=[
+            _summary(project, studio, storage, covers, done=done, total=steps)
+            for project, studio, done, steps in rows
+        ],
+        total=total,
+    )
+
+
+async def get_project(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, project_id: uuid.UUID
+) -> ProjectOut:
+    project = await _get(db, ctx, project_id)
+    return await _detail(db, ctx, storage, project, await _steps(db, project))
+
+
+async def update_project(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project_id: uuid.UUID,
+    changes: ProjectUpdate,
+) -> ProjectOut:
+    project = await _get(db, ctx, project_id, lock=True)
+    for field, value in changes.model_dump(exclude_unset=True).items():
+        # Seule la durée peut être vidée ; nom et ratio sont obligatoires.
+        if value is None and field != "target_duration_s":
+            continue
+        setattr(project, field, value)
+    await db.flush()
+    return await _detail(db, ctx, storage, project, await _steps(db, project))
+
+
+async def delete_project(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> None:
+    project = await _get(db, ctx, project_id, lock=True)
+    project.deleted_at = datetime.now(UTC)
+    await db.flush()
+
+
+async def duplicate_project(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, project_id: uuid.UUID
+) -> ProjectOut:
+    """Copie indépendante : réglages, saisies et validations ; pas l'historique des versions."""
+    source = await _get(db, ctx, project_id)
+    source_steps = await _steps(db, source)
+    copy = Project(
+        workspace_id=source.workspace_id,
+        studio_id=source.studio_id,
+        name=source.name[: NAME_MAX - len(COPY_SUFFIX)] + COPY_SUFFIX,
+        status=workflow.status_of(source_steps),
+        current_step=source.current_step,
+        ratio=source.ratio,
+        target_duration_s=source.target_duration_s,
+        settings=source.settings,
+        cover_media_id=source.cover_media_id,
+        created_by=ctx.user.id,
+    )
+    db.add(copy)
+    await db.flush()
+    steps = [
+        ProjectStepRow(
+            project_id=copy.id,
+            step=row.step,
+            position=row.position,
+            status=row.status,
+            data=row.data,
+            validated_at=row.validated_at,
+            validated_by=row.validated_by,
+        )
+        for row in source_steps
+    ]
+    db.add_all(steps)
+    await db.flush()
+    return await _detail(db, ctx, storage, copy, steps)
+
+
+# ── Étapes ──────────────────────────────────────────────────────────────────
+
+
+async def save_step(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    project_id: uuid.UUID,
+    step: ProjectStep,
+    data: dict[str, Any],
+) -> datetime:
+    """Sauvegarde automatique de la saisie d'une étape."""
+    project = await _get(db, ctx, project_id, lock=True)
+    steps = await _steps(db, project)
+    row = workflow.find(steps, step)
+    workflow.ensure_open(steps, row)
+    if row.status == StepStatus.DONE:
+        raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
+    now = datetime.now(UTC)
+    row.data, row.updated_at = data, now
+    project.current_step, project.updated_at = step, now
+    if project.status == ProjectStatus.DRAFT:
+        project.status = workflow.status_of(steps)
+    await db.flush()
+    return now
+
+
+async def validate_step(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project_id: uuid.UUID,
+    step: ProjectStep,
+) -> ProjectOut:
+    project = await _get(db, ctx, project_id, lock=True)
+    steps = await _steps(db, project)
+    if workflow.validate(project, steps, step, ctx.user.id, datetime.now(UTC)):
+        project.version += 1
+        db.add(
+            ProjectVersion(
+                project_id=project.id,
+                version=project.version,
+                reason=VersionReason.STEP_VALIDATED,
+                step=step,
+                snapshot=_snapshot(project, steps),
+                created_by=ctx.user.id,
+            )
+        )
+        await db.flush()
+    return await _detail(db, ctx, storage, project, steps)
+
+
+async def reopen_step(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project_id: uuid.UUID,
+    step: ProjectStep,
+) -> ProjectOut:
+    project = await _get(db, ctx, project_id, lock=True)
+    steps = await _steps(db, project)
+    if workflow.reopen(project, steps, step):
+        project.updated_at = datetime.now(UTC)
+        await db.flush()
+    return await _detail(db, ctx, storage, project, steps)
+
+
+def _snapshot(project: Project, steps: list[ProjectStepRow]) -> dict[str, Any]:
+    """Tout ce qu'il faut pour revenir à cet état du projet."""
+    return {
+        "name": project.name,
+        "studio_id": str(project.studio_id),
+        "status": project.status,
+        "current_step": project.current_step,
+        "ratio": project.ratio,
+        "target_duration_s": project.target_duration_s,
+        "settings": project.settings,
+        "cover_media_id": str(project.cover_media_id) if project.cover_media_id else None,
+        "steps": [
+            {
+                "step": row.step,
+                "position": row.position,
+                "status": row.status,
+                "data": row.data,
+                "validated_at": row.validated_at.isoformat() if row.validated_at else None,
+                "validated_by": str(row.validated_by) if row.validated_by else None,
+            }
+            for row in steps
+        ],
+    }

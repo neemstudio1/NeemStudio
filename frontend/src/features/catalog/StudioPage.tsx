@@ -2,9 +2,9 @@ import { Link, useParams } from 'react-router-dom'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { CreateProjectButton } from '@/features/projects/CreateProjectButton'
 import { ApiError } from '@/lib/api/client'
 
 import { useStudio, type Studio } from './api'
@@ -75,13 +75,8 @@ function StudioDetail({ studio }: { studio: Studio }) {
           <Badge>{CASTING_LABEL[profile.casting]}</Badge>
           <Badge>{profile.script_label}</Badge>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button size="lg" icon="plus" disabled aria-describedby="creer-projet-aide">
-            Créer un projet
-          </Button>
-          <span id="creer-projet-aide" className="text-[13px] text-t3">
-            Les projets arrivent très bientôt.
-          </span>
+        <div>
+          <CreateProjectButton studioId={studio.id} />
         </div>
 
         <Card>

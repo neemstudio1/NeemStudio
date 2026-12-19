@@ -32,7 +32,9 @@ function renderRoutes(path: string, element: ReactNode, pattern: string) {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', (path: string) =>
-    Promise.resolve(catalogReply(path) ?? new Response('[]', { status: 200 })),
+    Promise.resolve(
+      catalogReply(path) ?? new Response(JSON.stringify({ workspaces: [] }), { status: 200 }),
+    ),
   )
 })
 
@@ -70,13 +72,12 @@ describe('bibliothèque des Studios', () => {
 })
 
 describe('fiche d’un Studio', () => {
-  it('montre le parcours, le casting et les décors ; la création attend les projets', async () => {
+  it('montre le parcours, le casting et les décors', async () => {
     renderRoutes(`/studios/${UGC_ID}`, <StudioPage />, '/x')
     expect(await screen.findByRole('heading', { name: 'Le parcours · 7 étapes' })).toBeVisible()
     expect(screen.getByText('Aperçu & Export')).toBeVisible()
     expect(screen.getByText('Créateur')).toBeVisible()
     expect(screen.getByText('Salon')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Créer un projet' })).toBeDisabled()
   })
 })
 

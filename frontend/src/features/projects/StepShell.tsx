@@ -1,0 +1,229 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Icon } from '@/components/ui/Icon'
+import { toast } from '@/components/ui/toastStore'
+import { useActiveWorkspace } from '@/features/accounts/api'
+import { canWriteProjects } from '@/features/accounts/roles'
+import { CatalogImage } from '@/features/catalog/CatalogImage'
+
+import { useStepAction, type Project, type ProjectStepState } from './api'
+import { checklistOf } from './checklist'
+import { ProjectSettings } from './ProjectSettings'
+import { ProjectStepper } from './ProjectStepper'
+import { ReopenModal } from './ReopenModal'
+import { StepContent } from './StepContent'
+import { projectUrl, STEP_TEXT } from './steps'
+import { useStepDraft, type SaveStatus } from './useStepDraft'
+
+/** Cadre commun à toutes les étapes : stepper, en-tête, zone de travail, réglages, pied. */
+export function StepShell({ project, step }: { project: Project; step: ProjectStepState }) {
+  const workspace = useActiveWorkspace()
+  const canWrite = workspace !== undefined && canWriteProjects(workspace.role)
+  const navigate = useNavigate()
+  const draft = useStepDraft(workspace?.id ?? '', project.id, step)
+  const validate = useStepAction(project.id, 'validate')
+  const [busy, setBusy] = useState(false)
+  const [reopening, setReopening] = useState(false)
+
+  const index = project.steps.indexOf(step)
+  const previous = project.steps[index - 1]
+  const next = project.steps[index + 1]
+  const done = step.status === 'done'
+  const text = STEP_TEXT[step.key]
+
+  const onValidate = async () => {
+    setBusy(true)
+    try {
+      // D'abord la saisie en attente : l'instantané doit la contenir.
+      if (!(await draft.flush())) {
+        toast('Votre saisie n’a pas pu être enregistrée. Réessayez.', 'err')
+        return
+      }
+      await validate.mutateAsync(step.key)
+      toast(`Étape « ${step.label} » validée`, 'ok')
+      if (next) void navigate(projectUrl(project.id, next.key))
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'La validation a échoué.', 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
+        <div className="flex items-center gap-3">
+          <CatalogImage
+            src={project.cover_url ?? project.studio.image_url}
+            className="size-11 shrink-0 rounded-control"
+          />
+          <div className="min-w-0">
+            <b className="line-clamp-2 text-sm font-semibold">{project.name}</b>
+            <span className="text-xs text-t3">{project.studio.name}</span>
+          </div>
+        </div>
+        <ProjectStepper project={project} active={step.key} />
+      </aside>
+
+      {/* Au moins la hauteur de l'écran : le pied reste en bas même si l'étape est courte. */}
+      <section className="flex min-w-0 flex-col gap-5 lg:min-h-[calc(100dvh-5.5rem)]">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <PageHeader
+            title={step.label}
+            eyebrow={`Étape ${String(index + 1)} sur ${String(project.steps.length)} · ${project.studio.name}`}
+            description={text.instruction}
+          />
+          {step.is_open && <Checklist items={checklistOf(draft.data)} />}
+        </div>
+
+        {step.is_open ? (
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <Card className="flex flex-col gap-4">
+              {done && canWrite && (
+                <div className="flex flex-wrap items-center gap-3 rounded-tile bg-panel-2 px-3 py-2.5 text-sm text-t2">
+                  <Icon name="check" size={15} className="text-ok" />
+                  <span className="flex-1">Étape validée.</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="edit"
+                    onClick={() => {
+                      setReopening(true)
+                    }}
+                  >
+                    Modifier cette étape
+                  </Button>
+                </div>
+              )}
+              <StepContent
+                step={step}
+                data={draft.data}
+                onChange={draft.change}
+                readOnly={!canWrite || done}
+              />
+            </Card>
+            <ProjectSettings project={project} readOnly={!canWrite} />
+          </div>
+        ) : (
+          <LockedStep project={project} />
+        )}
+
+        <footer className="sticky bottom-0 z-20 -mx-[clamp(12px,1.6vw,24px)] mt-auto flex flex-wrap items-center gap-3 border-t border-hair bg-bg px-[clamp(12px,1.6vw,24px)] pt-3 lg:ml-0 lg:pl-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <Button
+            variant="ghost"
+            icon="left"
+            onClick={() =>
+              void navigate(previous ? projectUrl(project.id, previous.key) : '/projets')
+            }
+          >
+            Retour
+          </Button>
+          {canWrite && !done && step.is_open && (
+            <SaveIndicator status={draft.status} onRetry={() => void draft.flush()} />
+          )}
+          <span className="ml-auto text-[13px] text-t3 max-sm:hidden">
+            Estimation : <b className="font-mono">—</b> crédits
+          </span>
+          {step.is_open && canWrite && !done ? (
+            <Button disabled={busy} className="max-sm:ml-auto" onClick={() => void onValidate()}>
+              {text.validate}
+              {next && <span className="max-sm:hidden">· {next.label}</span>}
+              <Icon name={next ? 'arrowR' : 'check'} size={15} />
+            </Button>
+          ) : (
+            next?.is_open && (
+              <Button
+                className="max-sm:ml-auto"
+                onClick={() => void navigate(projectUrl(project.id, next.key))}
+              >
+                Continuer · {next.label}
+              </Button>
+            )
+          )}
+        </footer>
+      </section>
+
+      {reopening && (
+        <ReopenModal
+          project={project}
+          step={step}
+          onClose={() => {
+            setReopening(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Checklist({ items }: { items: { label: string; done: boolean }[] }) {
+  return (
+    <ul aria-label="À faire" className="flex flex-wrap gap-1.5">
+      {items.map((item) => (
+        <li
+          key={item.label}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs ${
+            item.done ? 'border-ok/30 bg-ok/10 text-ok' : 'border-(--card-line) bg-panel text-t2'
+          }`}
+        >
+          {item.done ? (
+            <Icon name="check" size={12} />
+          ) : (
+            <span aria-hidden="true" className="size-2.5 rounded-full border border-t3" />
+          )}
+          {item.label}
+          {item.done && <span className="sr-only"> : fait</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const SAVE_LABEL: Record<SaveStatus, string> = {
+  idle: '',
+  dirty: 'Modifications en cours…',
+  saving: 'Enregistrement…',
+  saved: 'Enregistré',
+  error: 'Non enregistré',
+}
+
+function SaveIndicator({ status, onRetry }: { status: SaveStatus; onRetry: () => void }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        role="status"
+        aria-label="Sauvegarde"
+        className={`inline-flex items-center gap-1.5 text-[13px] ${status === 'error' ? 'text-err' : 'text-t3'}`}
+      >
+        {status === 'saved' && <Icon name="check" size={13} className="text-ok" />}
+        {SAVE_LABEL[status]}
+      </span>
+      {status === 'error' && (
+        <Button variant="quiet" size="sm" onClick={onRetry}>
+          Réessayer
+        </Button>
+      )}
+    </span>
+  )
+}
+
+function LockedStep({ project }: { project: Project }) {
+  const blocking = project.steps.find((item) => item.status === 'todo')
+  return (
+    <Card className="flex flex-wrap items-center gap-3 text-t2">
+      <Icon name="lock" size={18} className="text-t3" />
+      <p className="flex-1">
+        Cette étape est verrouillée. Validez d’abord « {blocking?.label ?? ''} ».
+      </p>
+      {blocking && (
+        <Link to={projectUrl(project.id, blocking.key)} className="font-semibold text-acc">
+          Ouvrir « {blocking.label} »
+        </Link>
+      )}
+    </Card>
+  )
+}

@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/Toast'
 import type { Me } from '@/features/accounts/api'
 import { AuthContext } from '@/features/auth/useAuth'
 import { catalogReply, DRAMA_ID, UGC_ID, UNKNOWN_ID } from '@/features/catalog/fixtures'
+import { FakeProjects, makeProject, PROJECT_ID } from '@/features/projects/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 import { useApplyTheme, useThemeStore } from '@/lib/theme'
 
@@ -63,8 +64,8 @@ beforeEach(() => {
   window.scrollTo = () => undefined
   consoleError = vi.spyOn(console, 'error')
   vi.stubGlobal('fetch', (path: string) => {
-    const catalog = catalogReply(path)
-    if (catalog) return Promise.resolve(catalog)
+    const known = catalogReply(path) ?? new FakeProjects([makeProject(1)]).reply(path)
+    if (known) return Promise.resolve(known)
     const replies: Record<string, unknown> = {
       '/api/me': ME,
       '/api/health': { status: 'ok', version: '0.1.0' },
@@ -89,7 +90,8 @@ describe('routes du shell', () => {
     ['/meta-ads', 'Meta Ads'],
     ['/tiktok-reels', 'TikTok & Reels'],
     ['/projets', 'Projets'],
-    ['/projets/abc/script', 'Étape « script »'],
+    [`/projets/${PROJECT_ID}/script`, 'Script'],
+    ['/projets/abc/script', 'Projet introuvable'],
     ['/talents', 'AI Talent'],
     ['/audio', 'Audio'],
     ['/credits', 'Crédits & abonnement'],

@@ -21,6 +21,7 @@ export function AppLayout() {
   const { workspaceId, setWorkspaceId } = useActiveWorkspaceStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
+  const inProject = pathname.startsWith('/projets/')
 
   // Première visite, ou espace mémorisé devenu inaccessible.
   useEffect(() => {
@@ -51,11 +52,11 @@ export function AppLayout() {
           icon="menu"
           label="Ouvrir le menu"
           tone="quiet"
-          className="max-[760px]:hidden min-[1180px]:hidden"
+          className="max-[760px]:hidden min-[1400px]:hidden"
           onClick={openMenu}
         />
         <Brand />
-        <div className="ml-3 hidden min-[1180px]:block">
+        <div className="ml-3 hidden min-[1400px]:block">
           <NavLinks />
         </div>
         <div className="ml-auto flex min-w-0 items-center gap-2">
@@ -74,7 +75,7 @@ export function AppLayout() {
 
       <main
         id="contenu"
-        className="mx-auto w-full max-w-[1720px] px-[clamp(12px,1.6vw,24px)] pt-8 pb-16 max-[760px]:pb-28"
+        className={`mx-auto w-full max-w-[1720px] px-[clamp(12px,1.6vw,24px)] pt-8 ${inProject ? '' : 'pb-16 max-[760px]:pb-28'}`}
       >
         {error && !me && (
           <div className="flex flex-col items-start gap-4">
@@ -93,7 +94,8 @@ export function AppLayout() {
         {workspace && workspace.id === workspaceId && <Outlet />}
       </main>
 
-      <MobileTabBar onMore={openMenu} />
+      {/* Dans un projet, la barre « Retour / Valider » de l'étape prend sa place. */}
+      {!inProject && <MobileTabBar onMore={openMenu} />}
       {menuOpen && (
         <MobileMenu
           onClose={() => {

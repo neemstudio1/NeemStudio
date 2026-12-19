@@ -1,0 +1,189 @@
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
+
+import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
+import type { ProjectStep } from '@/features/catalog/api'
+import { apiFetch } from '@/lib/api/client'
+
+export type ProjectStatus =
+  'draft' | 'in_progress' | 'generating' | 'ready' | 'exported' | 'archived'
+export type ProjectRatio = '9:16' | '1:1' | '4:5' | '16:9'
+export type StepData = Record<string, unknown>
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  status: ProjectStatus
+  studio: { id: string; name: string; image_url: string | null }
+  current_step: ProjectStep
+  current_step_label: string
+  /** Étapes validées, de 0 à 100. */
+  progress: number
+  version: number
+  cover_url: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ProjectStepState {
+  key: ProjectStep
+  label: string
+  description: string
+  status: 'todo' | 'done'
+  /** Toutes les étapes précédentes sont validées. */
+  is_open: boolean
+  data: StepData
+  validated_at: string | null
+  updated_at: string
+}
+
+export interface Project extends ProjectSummary {
+  ratio: ProjectRatio
+  target_duration_s: number | null
+  steps: ProjectStepState[]
+}
+
+export interface ProjectPage {
+  items: ProjectSummary[]
+  total: number
+}
+
+export type ProjectChanges = Partial<Pick<Project, 'name' | 'ratio' | 'target_duration_s'>>
+
+export const IN_PROGRESS: readonly ProjectStatus[] = ['draft', 'in_progress', 'generating', 'ready']
+const PAGE_SIZE = 24
+
+function useWorkspaceId() {
+  return useActiveWorkspace()?.id ?? ''
+}
+
+const listKey = (workspaceId: string) => workspaceKey(workspaceId, 'projects')
+export const projectKey = (workspaceId: string, id: string) =>
+  workspaceKey(workspaceId, 'project', id)
+
+function listPath(statuses: readonly ProjectStatus[], q: string, limit: number, offset: number) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  for (const status of statuses) params.append('status', status)
+  if (q) params.set('q', q)
+  return `/projects?${params.toString()}`
+}
+
+export function useProjects(statuses: readonly ProjectStatus[], q: string) {
+  const workspaceId = useWorkspaceId()
+  return useInfiniteQuery({
+    queryKey: [...listKey(workspaceId), 'all', statuses, q],
+    queryFn: ({ pageParam }) => apiFetch<ProjectPage>(listPath(statuses, q, PAGE_SIZE, pageParam)),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined
+    },
+    // La grille reste affichée pendant la frappe d'une recherche.
+    placeholderData: keepPreviousData,
+    enabled: workspaceId !== '',
+  })
+}
+
+/** Les derniers projets en cours, pour « Reprendre ». */
+export function useRecentProjects(limit: number) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: [...listKey(workspaceId), 'recent', limit],
+    queryFn: () => apiFetch<ProjectPage>(listPath(IN_PROGRESS, '', limit, 0)),
+    enabled: workspaceId !== '',
+  })
+}
+
+export function useProject(id: string) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: projectKey(workspaceId, id),
+    queryFn: () => apiFetch<Project>(`/projects/${id}`),
+    enabled: id !== '' && workspaceId !== '',
+  })
+}
+
+function refreshLists(queryClient: QueryClient, workspaceId: string) {
+  return queryClient.invalidateQueries({ queryKey: listKey(workspaceId) })
+}
+
+export function useCreateProject() {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (studioId: string) =>
+      apiFetch<Project>('/projects', { method: 'POST', json: { studio_id: studioId } }),
+    onSuccess: (project) => {
+      queryClient.setQueryData(projectKey(workspaceId, project.id), project)
+      void refreshLists(queryClient, workspaceId)
+    },
+  })
+}
+
+export function useDuplicateProject() {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<Project>(`/projects/${id}/duplicate`, { method: 'POST' }),
+    onSuccess: () => refreshLists(queryClient, workspaceId),
+  })
+}
+
+export function useDeleteProject() {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<undefined>(`/projects/${id}`, { method: 'DELETE' }),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: projectKey(workspaceId, id) })
+      return refreshLists(queryClient, workspaceId)
+    },
+  })
+}
+
+export function useUpdateProject(id: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (json: ProjectChanges) =>
+      apiFetch<Project>(`/projects/${id}`, { method: 'PATCH', json }),
+    onSuccess: (project) => {
+      // Les étapes en mémoire peuvent être plus récentes (saisie en cours d'envoi) : on les garde.
+      queryClient.setQueryData<Project>(projectKey(workspaceId, id), (old) =>
+        old ? { ...project, steps: old.steps } : project,
+      )
+      void refreshLists(queryClient, workspaceId)
+    },
+  })
+}
+
+/** Valide ou rouvre une étape ; la réponse remplace le projet en mémoire. */
+export function useStepAction(id: string, action: 'validate' | 'reopen') {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (step: ProjectStep) =>
+      apiFetch<Project>(`/projects/${id}/steps/${step}/${action}`, { method: 'POST' }),
+    onSuccess: (project) => {
+      queryClient.setQueryData(projectKey(workspaceId, id), project)
+      void refreshLists(queryClient, workspaceId)
+    },
+    // L'état affiché n'était peut-être plus à jour (autre onglet, autre membre).
+    onError: () => queryClient.invalidateQueries({ queryKey: projectKey(workspaceId, id) }),
+  })
+}
+
+/** Enregistre la saisie d'une étape dans son espace, même si l'espace actif change entre-temps. */
+export function saveStep(workspaceId: string, id: string, step: ProjectStep, data: StepData) {
+  return apiFetch<{ updated_at: string }>(`/projects/${id}/steps/${step}`, {
+    method: 'PUT',
+    json: { data },
+    headers: { 'X-Workspace-Id': workspaceId },
+  })
+}

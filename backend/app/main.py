@@ -11,6 +11,7 @@ from app.modules.accounts.router import router as accounts_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.health.router import router as health_router
 from app.modules.media.router import router as media_router
+from app.modules.projects.router import router as projects_router
 
 API_PREFIX = "/api"
 
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     api.include_router(accounts_router)
     api.include_router(media_router)
     api.include_router(catalog_router)
+    api.include_router(projects_router)
     # Un module par service : api.include_router(<module>_router, prefix="/<module>")
     app.include_router(api)
 

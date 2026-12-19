@@ -33,7 +33,7 @@ export async function apiFetch<T>(path: string, { json, ...init }: ApiOptions = 
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
   const { workspaceId } = useActiveWorkspaceStore.getState()
-  if (workspaceId) headers.set('X-Workspace-Id', workspaceId)
+  if (workspaceId && !headers.has('X-Workspace-Id')) headers.set('X-Workspace-Id', workspaceId)
 
   const request: RequestInit = { ...init, headers }
   if (json !== undefined) {

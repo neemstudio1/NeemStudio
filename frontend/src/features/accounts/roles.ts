@@ -24,6 +24,11 @@ export const ROLES: readonly { value: Role; label: string; description: string }
   },
 ]
 
+/** Créer et modifier des projets (droit « projects:write »). */
+export function canWriteProjects(role: Role): boolean {
+  return role !== 'client_viewer'
+}
+
 export function isRole(value: string): value is Role {
   return ROLES.some((role) => role.value === value)
 }

@@ -215,6 +215,22 @@ supprimé). L’API garde le catalogue 5 min en mémoire.
 - **Interface** : `/studios`, `/studios/:id`, `/meta-ads`, `/tiktok-reels` et
   `<ModelPicker kind="video">` dans `frontend/src/features/catalog/`.
 
+### Projets et étapes
+
+Une vidéo est un projet qui avance étape par étape. Les règles sont dans
+`backend/app/modules/projects/workflow.py` :
+
+- **Étapes figées** à la création : celles du Studio ce jour-là (`effective_steps()`).
+- **Ouverture** : une étape s’ouvre quand toutes les précédentes sont validées.
+- **Validation** : `can_validate()` dit si l’étape est complète (chaque étape y ajoute sa règle) ;
+  chaque validation crée un instantané dans `project_versions`.
+- **Retour en arrière** : rouvrir une étape remet **toutes** les suivantes à faire ; les saisies
+  sont gardées.
+
+Dans le frontend (`src/features/projects/`), `StepShell` est le cadre commun et `useStepDraft`
+enregistre la saisie 800 ms après la dernière frappe. Pour ajouter l’écran d’une étape, remplacer
+son contenu dans `StepContent` et sa liste « À faire » dans `checklist.ts`.
+
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.

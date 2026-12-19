@@ -22,6 +22,9 @@ EXPECTED_TABLES = {
     "studios",
     "ai_models",
     "ad_formats",
+    "projects",
+    "project_steps",
+    "project_versions",
 }
 
 

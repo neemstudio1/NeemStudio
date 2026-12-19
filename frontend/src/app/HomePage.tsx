@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useActiveWorkspace, useMe } from '@/features/accounts/api'
 import { roleLabel } from '@/features/accounts/roles'
 import { HealthStatus } from '@/features/health/HealthStatus'
+import { ResumeSection } from '@/features/projects/ResumeSection'
 
 export function HomePage() {
   const { data: me } = useMe()
@@ -20,6 +21,7 @@ export function HomePage() {
           </p>
         )}
       </div>
+      <ResumeSection />
       <Link to="/parametres/equipe" className="font-semibold text-acc">
         Voir l’équipe
       </Link>

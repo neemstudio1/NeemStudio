@@ -20,18 +20,18 @@ export function SearchButton() {
       }}
       aria-label="Rechercher"
       aria-keyshortcuts="Meta+K Control+K"
-      className={`flex h-9 shrink-0 items-center gap-2 rounded-control px-2.5 text-[13px] text-t3 transition-colors hover:bg-(--ctl-h) hover:text-t1 max-xl:w-9 max-xl:justify-center max-xl:px-0 ${framed}`}
+      className={`flex h-9 shrink-0 items-center gap-2 rounded-control px-2.5 text-[13px] text-t3 transition-colors hover:bg-(--ctl-h) hover:text-t1 max-[1640px]:w-9 max-[1640px]:justify-center max-[1640px]:px-0 ${framed}`}
     >
       <Icon name="search" size={15} />
-      <span className="max-xl:hidden">Rechercher</span>
-      <kbd className="rounded-md border border-hair px-1.5 font-mono text-[11px] text-t3 max-xl:hidden">
+      <span className="max-[1640px]:hidden">Rechercher</span>
+      <kbd className="rounded-md border border-hair px-1.5 font-mono text-[11px] text-t3 max-[1640px]:hidden">
         ⌘K
       </kbd>
     </button>
   )
 }
 
-/** compact : dans la barre du haut, le badge « Démo » cède la place sous 1280 px. */
+/** compact : dans la barre du haut, le badge « Démo » cède la place quand la navigation est serrée. */
 export function CreditsPill({ compact = false }: { compact?: boolean }) {
   const value = DEMO_CREDITS.toLocaleString('fr-FR')
   return (
@@ -45,7 +45,7 @@ export function CreditsPill({ compact = false }: { compact?: boolean }) {
       >
         {value}
       </span>
-      <Badge variant="demo" className={compact ? 'max-xl:hidden' : ''}>
+      <Badge variant="demo" className={compact ? 'min-[1400px]:max-[1640px]:hidden' : ''}>
         Démo
       </Badge>
       <Link

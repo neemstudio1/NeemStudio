@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 
 import { Icon } from '@/components/ui/Icon'
 
@@ -6,26 +6,6 @@ import { PlaceholderPage } from './PlaceholderPage'
 
 const linkCard =
   'flex items-center gap-3 rounded-tile border border-(--card-line) bg-panel px-4 py-3 text-sm font-medium transition-colors hover:bg-(--ctl-h)'
-
-export function ProjectsPage() {
-  return (
-    <PlaceholderPage
-      title="Projets"
-      upcoming="La liste de vos projets arrive dans une prochaine tâche."
-    />
-  )
-}
-
-export function ProjectStepPage() {
-  const { id = '', etape = '' } = useParams()
-  return (
-    <PlaceholderPage
-      title={`Étape « ${etape} »`}
-      eyebrow={`Projets › ${id}`}
-      upcoming="Les étapes du parcours (produit, script, casting, storyboard…) arrivent avec le moteur de projets."
-    />
-  )
-}
 
 export function TalentsPage() {
   return (

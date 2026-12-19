@@ -89,8 +89,9 @@ describe('renouvellement des URL', () => {
   })
 
   it('renouvelle 5 min avant l’expiration, et pas du tout sans URL', () => {
-    const now = Date.now()
-    const delay = nextRefreshIn([media('a')], now)
+    // Le média d'abord : son expiration ne doit pas dépasser « now » + 1 h, même d'1 ms.
+    const medias = [media('a')]
+    const delay = nextRefreshIn(medias, Date.now())
     expect(delay).toBeGreaterThan(54 * 60_000)
     expect(delay).toBeLessThanOrEqual(55 * 60_000)
     expect(nextRefreshIn([media('a', { status: 'failed', url: null, urls_expire_at: null })])).toBe(
