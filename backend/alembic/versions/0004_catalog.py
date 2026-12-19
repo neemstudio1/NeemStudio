@@ -62,6 +62,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column("name", sa.String(length=120), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
+        sa.Column("video_prompt", sa.Text(), nullable=True),
         sa.Column("format_code", sa.String(length=10), nullable=True),
         sa.Column("image_key", sa.String(length=512), nullable=True),
         sa.Column("categories", postgresql.ARRAY(sa.Text()), nullable=False),

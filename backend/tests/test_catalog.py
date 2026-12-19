@@ -99,7 +99,7 @@ def test_regles_independantes_des_donnees() -> None:
 
 
 def test_contenu_des_yaml() -> None:
-    assert len(CATALOG.studios) == 12
+    assert len(CATALOG.studios) == 14
     assert len(CATALOG.formats[FormatChannel.META]) == 37
     assert len(CATALOG.formats[FormatChannel.SOCIAL]) == 24
     kinds = {model.kind.value for model in CATALOG.models}
@@ -136,14 +136,39 @@ async def _count(db: AsyncSession, table: type[Studio] | type[AiModel] | type[Ad
 
 async def test_seed_relance_sans_doublon(db_session: AsyncSession) -> None:
     first = await seed_catalog(db_session, CATALOG)
-    assert (first.studios.created, first.models.created, first.formats.created) == (12, 13, 61)
+    assert (first.studios.created, first.models.created, first.formats.created) == (14, 13, 61)
 
     second = await seed_catalog(db_session, CATALOG)
-    assert (second.studios.created, second.studios.updated, second.studios.unchanged) == (0, 0, 12)
+    assert (second.studios.created, second.studios.updated, second.studios.unchanged) == (0, 0, 14)
     assert second.formats.unchanged == 61
-    assert await _count(db_session, Studio) == 12
+    assert await _count(db_session, Studio) == 14
     assert await _count(db_session, AiModel) == 13
     assert await _count(db_session, AdFormat) == 61
+
+
+async def test_prompt_video_d_un_studio(db_session: AsyncSession) -> None:
+    await seed_catalog(db_session, CATALOG)
+    vsl = STUDIOS["VSL"].model_copy(update={"video_prompt": "Vidéo de vente, plan serré."})
+    changed = type(CATALOG)(
+        studios=[vsl if s.id == vsl.id else s for s in CATALOG.studios],
+        models=CATALOG.models,
+        formats=CATALOG.formats,
+    )
+
+    report = await seed_catalog(db_session, changed)
+    assert (report.studios.updated, report.studios.unchanged) == (1, 13)
+    prompts = {s.id: s.video_prompt for s in await db_session.scalars(select(Studio))}
+    assert prompts[vsl.id] == "Vidéo de vente, plan serré."
+
+
+def test_un_prompt_video_vide_est_refuse() -> None:
+    from pydantic import ValidationError
+
+    from app.modules.catalog.seed import StudioEntry
+
+    row = STUDIOS["VSL"].model_dump(mode="json", exclude={"profile"})
+    with pytest.raises(ValidationError, match="video_prompt"):
+        StudioEntry.model_validate({**row, "video_prompt": "  "})
 
 
 async def test_seed_met_a_jour_un_cout_et_desactive_ce_qui_a_disparu(
@@ -216,7 +241,7 @@ async def test_lecture_reservee_aux_utilisateurs_connectes(client: AsyncClient) 
 
 async def test_liste_des_studios_et_filtres(client: AsyncClient) -> None:
     studios = (await client.get("/api/catalog/studios")).json()
-    assert len(studios) == 12
+    assert len(studios) == 14
     assert [s["name"] for s in studios][:2] == ["UGC Studio", "Street Interview"]
     ugc = studios[0]
     assert ugc["image_url"] == "https://cdn.test/catalog/img/st_ugc.webp"
@@ -225,6 +250,7 @@ async def test_liste_des_studios_et_filtres(client: AsyncClient) -> None:
         "Produit", "Script", "Casting", "Références", "Storyboard", "Génération", "Aperçu & Export",
     ]  # fmt: skip
     assert "slug" not in ugc
+    assert all("video_prompt" not in studio for studio in studios)  # prompt interne
     assert ugc["profile"]["casting"] == "single"
 
     for category in ("paid", "organic", "ugc", "product", "story", "anim"):
@@ -319,6 +345,6 @@ async def test_un_studio_desactive_rend_ses_formats_bientot(
         studio.is_active = False
     service.invalidate_cache()
 
-    assert len((await client.get("/api/catalog/studios")).json()) == 11
+    assert len((await client.get("/api/catalog/studios")).json()) == 13
     meta = {f["name"]: f for f in (await client.get("/api/catalog/formats/meta")).json()}
     assert meta["Extrait de podcast"]["studio_id"] is None

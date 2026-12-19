@@ -1,5 +1,8 @@
-# Les 12 Studios (STUDIOS et PROFILES du prototype V19).
+# Les 14 Studios : les 12 du prototype V19 (STUDIOS et PROFILES), puis VSL et Comparaison.
+# Un Studio = un type de vidéo.
 # id : uuid fixe, clé du seed : ne jamais le modifier (nouveau Studio : python -c "import uuid; print(uuid.uuid4())").
+# video_prompt : notre prompt qui guide l'IA vidéo pour ce type de vidéo (interne, jamais montré au
+# client). null : pas encore rédigé. Sur plusieurs lignes : "video_prompt: |" puis le texte indenté.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
 # image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
 
@@ -7,6 +10,7 @@ studios:
 - id: 7488fd1e-ede7-4405-956d-76c5a7c8529f
   name: UGC Studio
   description: Témoignages, avis produit, selfie et démos avec personnages IA réalistes.
+  video_prompt: null
   format_code: F20
   image: st_ugc
   categories: [paid, ugc]
@@ -28,6 +32,7 @@ studios:
 - id: 6bd4e784-1019-4359-80fb-a233365e2d04
   name: Street Interview
   description: 'Micro-trottoirs : présentateur, micro, passants, réactions et raccords.'
+  video_prompt: null
   format_code: F03
   image: st_interview
   categories: [paid, organic, story]
@@ -57,6 +62,7 @@ studios:
 - id: 1e46c44e-bfd9-4294-b6f6-42468188d39c
   name: Podcast Studio
   description: Conversations à deux voix, plans caméra, micros et extraits courts.
+  video_prompt: null
   format_code: F18
   image: st_podcast
   categories: [organic, story]
@@ -82,6 +88,7 @@ studios:
 - id: c52198e3-a4e0-4071-8f37-56d39ab6b978
   name: Drama Studio
   description: 'Mini-dramas : personnages récurrents, tension, retournement, produit héros.'
+  video_prompt: null
   format_code: F16
   image: st_drama
   categories: [paid, story]
@@ -111,6 +118,7 @@ studios:
 - id: cc4b297e-80ed-44db-b0ad-7a03c4b589fc
   name: Skits & Comedy
   description: Humour du quotidien, situations familiales et chutes produit.
+  video_prompt: null
   format_code: F02
   image: st_skit
   categories: [paid, organic, story]
@@ -120,6 +128,7 @@ studios:
 - id: af3c0928-1ef2-4e2a-b5d2-4c23bc07ee52
   name: Animation Studio
   description: Publicités animées 3D et récits stylisés, personnages originaux.
+  video_prompt: null
   format_code: F17
   image: st_anim
   categories: [anim, story]
@@ -129,6 +138,7 @@ studios:
 - id: 82a78c81-50a8-44ab-89bf-7e84b12f7d54
   name: Product Demo
   description: Fonctionnement, bénéfices et gestes produit, sans personnage obligatoire.
+  video_prompt: null
   format_code: F05
   image: st_demo
   categories: [paid, product]
@@ -144,6 +154,7 @@ studios:
 - id: 2dce18be-4c30-45a0-82b1-dcfe327341e7
   name: 3D Explainer
   description: Vues éclatées, simulations et visual storytelling 3D façon Zack D.
+  video_prompt: null
   format_code: F04
   image: st_3d
   categories: [product, anim]
@@ -159,6 +170,7 @@ studios:
 - id: ba52b6e9-164f-4b28-8d41-d4686af401c0
   name: AI Influencer Shorts
   description: Shorts réguliers avec un talent virtuel réutilisable.
+  video_prompt: null
   format_code: F20
   image: st_influencer
   categories: [organic, ugc]
@@ -168,6 +180,7 @@ studios:
 - id: 3e9d8c96-caed-4e24-8eae-b71533a0778e
   name: Storytime Studio
   description: Confessions, GRWM et histoires à la première personne en facecam.
+  video_prompt: null
   format_code: F01
   image: st_storytime
   categories: [organic, ugc, story]
@@ -177,6 +190,7 @@ studios:
 - id: 24849056-9496-4610-afc3-d50988ab704d
   name: Voice / WhatsApp
   description: 'Audio-first : vocaux, conversations simulées, visuels synchronisés.'
+  video_prompt: null
   format_code: F08
   image: st_voice
   categories: [paid, organic]
@@ -190,9 +204,46 @@ studios:
 - id: fd8f4657-7173-4ccd-b228-323677ed1049
   name: Fashion & Lifestyle
   description: 'Mode, beauté et lifestyle : lookbooks, try-on et éditos.'
+  video_prompt: null
   format_code: F13
   image: st_fashion
   categories: [paid, product]
   steps: [product, strategy, script, cast, refs, board, gen, edit]
   hot: false
   profile: null
+- id: 899657d6-090c-48b1-967d-0026918f28b9
+  name: VSL
+  description: 'Vidéo de vente : problème, solution, preuves, offre et appel à l’action.'
+  video_prompt: null
+  format_code: F14
+  image: hero
+  categories: [paid]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: single
+    roles:
+    - key: host
+      label: Présentateur
+      description: Face caméra, ton convaincant
+      default_talent: null
+    script_kind: monologue
+    settings:
+    - image: env_living
+      label: Séjour — golden hour
+- id: d852009f-1b19-4cf0-9325-d54b96d783f0
+  name: Comparaison
+  description: Le produit face à une alternative, critère par critère, sans dénigrer de marque.
+  video_prompt: null
+  format_code: null
+  image: prd_serum
+  categories: [paid, product]
+  steps: [product, strategy, script, refs, board, gen, edit]
+  hot: false
+  profile:
+    casting: none
+    roles: []
+    script_kind: voiceover
+    settings:
+    - image: env_bath
+      label: Salle de bain — matin

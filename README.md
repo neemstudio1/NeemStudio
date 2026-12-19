@@ -206,6 +206,8 @@ Le script est idempotent : il crée, met à jour (un coût modifié dans le YAML
 ne touche pas à ce qui n’a pas changé et désactive ce qui a disparu du fichier (rien n’est
 supprimé). L’API garde le catalogue 5 min en mémoire.
 
+- **Prompt vidéo d’un Studio** : `video_prompt` dans `studios.yaml`, un par type de vidéo ; interne,
+  jamais renvoyé par l’API. `null` tant qu’il n’est pas rédigé.
 - **Étapes d’un Studio** : `effective_steps()` dans `backend/app/modules/catalog/rules.py`
   (5 à 7 étapes selon le casting).
 - **Identifiants** : chaque ligne des YAML porte son `id` (uuid) fixe, clé du seed et des URL

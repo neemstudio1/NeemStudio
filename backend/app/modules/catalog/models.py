@@ -43,6 +43,9 @@ class Studio(UUIDPrimaryKey, Timestamps, Base):
 
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text)
+    # Notre prompt qui guide l'IA vidéo pour ce type de vidéo. NULL : pas encore rédigé.
+    # Interne : jamais renvoyé par l'API.
+    video_prompt: Mapped[str | None] = mapped_column(Text)
     # Format étudié du référentiel Creative Strategist (F20, F03…).
     format_code: Mapped[str | None] = mapped_column(String(10))
     image_key: Mapped[str | None] = mapped_column(String(512))
