@@ -24,7 +24,11 @@ interface ApiOptions extends Omit<RequestInit, 'body'> {
   json?: unknown
 }
 
-export async function apiFetch<T>(path: string, { json, ...init }: ApiOptions = {}): Promise<T> {
+/** Requête authentifiée, dans l'espace actif. Lève une ApiError si l'API refuse. */
+export async function apiRequest(
+  path: string,
+  { json, ...init }: ApiOptions = {},
+): Promise<Response> {
   const headers = new Headers(init.headers)
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
 
@@ -53,6 +57,11 @@ export async function apiFetch<T>(path: string, { json, ...init }: ApiOptions = 
     )
   }
 
+  return response
+}
+
+export async function apiFetch<T>(path: string, options?: ApiOptions): Promise<T> {
+  const response = await apiRequest(path, options)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }

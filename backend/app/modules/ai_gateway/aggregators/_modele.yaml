@@ -36,6 +36,8 @@ errors:
 jobs:
   url: "https://api.exemple.com/v1/{model}/generate"
   headers: {}
+  # Facultatif, avec la section webhook : où donner notre adresse de rappel
+  query: {callback_url: "{webhook_url}"}
   images_as: url                 # url | base64 | data_uri
   # Suivi de la demande. Supprimer id et status si la réponse contient déjà le fichier.
   id: data.task_id
@@ -55,6 +57,18 @@ jobs:
   cost:
     path: data.credits_used
     unit_price: 0.005
+
+# ── Fin de génération annoncée par l'agrégateur (facultatif) ────────────────
+# Sans cette section, la demande est suivie toutes les 10 s. Avec elle, il faut aussi, dans
+# backend/.env : AI_WEBHOOK_SECRETS__<NOM>=… et API_PUBLIC_URL (adresse publique en https).
+webhook:
+  id: data.task_id               # où lire l'identifiant de la demande
+  signature: X-Signature         # en-tête de la signature HMAC-SHA256
+  prefix: "sha256="              # texte devant la signature
+  encoding: hex                  # hex | base64
+  headers: {timestamp: X-Timestamp}  # en-têtes repris dans message
+  message: "{timestamp}.{body}"  # ce qui est signé
+  secret_base64: false
 
 # ── Textes ──────────────────────────────────────────────────────────────────
 # Variables : model, messages, system, max_tokens, temperature, schema
@@ -113,4 +127,5 @@ models:
 
 # API impossible à décrire ainsi (signature particulière, envoi de fichiers…) : écrire une classe
 # Python qui hérite de ImageProvider, VideoProvider ou LLMProvider (interfaces.py).
+# Signature de webhook autre que HMAC-SHA256 : adapters.webhook, une fonction.
 # adapters: {video: "app.modules.ai_gateway.adapters.exemple:ExempleVideo"}

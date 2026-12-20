@@ -55,6 +55,15 @@ class Settings(BaseSettings):
     # Modèle de texte : « <agrégateur>:<modèle chez lui> ».
     AI_LLM: str = ""
 
+    # Secret de signature des webhooks de chaque agrégateur : AI_WEBHOOK_SECRETS__<NOM>=…
+    AI_WEBHOOK_SECRETS: dict[str, SecretStr] = {}
+    # Adresse publique de l'API, donnée aux agrégateurs. Vide : pas de webhook, on les interroge.
+    API_PUBLIC_URL: str = ""
+
+    # Tâches de fond : jobs traités en même temps par un worker, et montages FFmpeg simultanés
+    # tous workers confondus.
+    WORKER_CONCURRENCY: int = Field(default=8, ge=1)
+    FFMPEG_CONCURRENCY: int = Field(default=2, ge=1)
     # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
     CELERY_TASK_ALWAYS_EAGER: bool = False
 

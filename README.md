@@ -43,7 +43,10 @@ Prérequis : [uv](https://docs.astral.sh/uv/) et Node.js ≥ 22. PostgreSQL et R
 # API — http://localhost:8000
 cd backend
 uv sync
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --timeout-graceful-shutdown 5
+
+# Worker (tâches de fond ; Redis nécessaire). Sous Windows, ajouter --pool=threads
+uv run celery -A app.workers.celery_app worker --loglevel=info
 
 # Web — http://localhost:5173 (le proxy Vite redirige /api vers localhost:8000)
 cd frontend
@@ -115,9 +118,9 @@ infra/docker-compose.yml
 
 ### Ajouter un module
 
-1. Backend : créer `backend/app/modules/<module>/` (`router.py`, `schemas.py`, `service.py`, puis `models.py` et `tasks.py` si besoin) et monter le router dans `app/main.py`.
+1. Backend : créer `backend/app/modules/<module>/` (`router.py`, `schemas.py`, `service.py`, puis `models.py`, et `handlers.py` pour une opération longue) et monter le router dans `app/main.py`.
 2. Modèles : dans `models.py`, hériter de `Base` (+ `UUIDPrimaryKey`, `Timestamps`) depuis `app.core.db`. Alembic les détecte tout seul. Créer la migration (voir « Base de données et migrations »).
-3. Tâches Celery : déclarer `app.modules.<module>.tasks` dans `TASK_MODULES` (`app/workers/celery_app.py`).
+3. Tâches Celery courtes, sans suivi (miniature, nettoyage) : `tasks.py`, et déclarer `app.modules.<module>.tasks` dans `TASK_MODULES` (`app/workers/celery_app.py`).
 4. Frontend : créer `frontend/src/features/<module>/` et brancher ses pages dans `src/app/App.tsx`.
 
 ### Espaces et droits (obligatoire dans chaque module)
@@ -222,6 +225,29 @@ script = (await get_llm().complete(messages, schema=Script)).output   # objet Py
 - **Format de la vidéo** : plusieurs modèles suivent l’image de départ, sans tenir compte de
   `ratio`. Cette image doit donc déjà être au bon format.
 - **Essayer** : `uv run python scripts/try_provider.py --help`.
+
+### Tâches de fond et suivi en direct
+
+Toute opération longue (génération, montage) est un **job** : une ligne de la table `jobs`, exécutée
+par le worker et suivie en direct dans le navigateur. Le module est `backend/app/modules/jobs/`.
+
+Pour ajouter une nature de job, créer `handlers.py` dans son module (chargé tout seul) ; modèle à
+suivre : `jobs/handlers.py`. Le job se crée dans la requête avec `create_job()`.
+
+- **Statuts** : `pending` → `running` → `succeeded`, `failed` ou `cancelled` ; un échec peut être
+  relancé à la main. Ils ne changent que par `change_status()` (`service.py`).
+- **Erreur passagère** (`retryable`) : 3 nouveaux essais, après 30 s, 2 min puis 5 min. Une demande
+  refusée échoue tout de suite.
+- **Redémarrage du worker** : tout l’état est en base. Un job interrompu est repris en une
+  minute environ, et une demande déjà envoyée à l’agrégateur n’est jamais payée deux fois.
+- **Montages FFmpeg** (`ffmpeg=True`) : `FFMPEG_CONCURRENCY` à la fois (2 par défaut), les autres
+  attendent. `WORKER_CONCURRENCY` (8) limite l’ensemble des jobs.
+- **Fin d’une génération** : annoncée par l’agrégateur sur `POST /api/webhooks/providers/{provider}`
+  (signature vérifiée), sinon demandée toutes les 10 s.
+- **En direct** : `GET /api/events` (SSE) ne transmet que les événements de l’espace actif.
+  `useLiveEvents()`, appelé une seule fois dans `AppLayout`, met à jour le cache de `useJobs()`.
+- **Interface** : `<JobRow job={job} />`. Banc d’essai : http://localhost:5173/design/taches
+  (développement uniquement).
 
 ### Catalogue (Studios, modèles IA, formats)
 

@@ -25,6 +25,7 @@ EXPECTED_TABLES = {
     "projects",
     "project_steps",
     "project_versions",
+    "jobs",
 }
 
 

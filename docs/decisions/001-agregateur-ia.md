@@ -33,8 +33,9 @@ la marque affichée au client.
 - Textes : réponse JSON garantie par l'agrégateur, sinon demandée dans la consigne et contrôlée.
 
 Une API impossible à décrire ainsi (signature particulière, envoi de fichiers en plusieurs parties)
-demande une petite classe Python, déclarée dans `adapters`. Les webhooks arrivent avec la table
-`jobs` (J10) ; d'ici là, la passerelle interroge l'agrégateur.
+demande une petite classe Python, déclarée dans `adapters`. Les webhooks signés en
+HMAC-SHA256 se décrivent dans la section `webhook` ; sans elle, l'agrégateur est interrogé toutes
+les 10 s.
 
 ## Pour choisir
 

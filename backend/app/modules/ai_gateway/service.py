@@ -74,7 +74,15 @@ def _connect(kind: ModelKind, ref: str, settings: Settings) -> Any:
     http = {ModelKind.IMAGE: HttpImageProvider, ModelKind.VIDEO: HttpVideoProvider}.get(kind)
     if http is None or aggregator.jobs is None or model not in aggregator.models:
         raise unavailable(f"{name} : {model} n'est pas décrit")
-    return http(aggregator, model, key)
+    return http(aggregator, model, key, webhook_url(aggregator, settings))
+
+
+def webhook_url(aggregator: Aggregator, settings: Settings) -> str | None:
+    """Adresse où l'agrégateur nous prévient ; None s'il faut l'interroger."""
+    ready = aggregator.name in settings.AI_WEBHOOK_SECRETS or "webhook" in aggregator.adapters
+    if not (settings.API_PUBLIC_URL and ready and (aggregator.webhook or aggregator.adapters)):
+        return None
+    return f"{settings.API_PUBLIC_URL.rstrip('/')}/api/webhooks/providers/{aggregator.name}"
 
 
 def needs_key(aggregator: Aggregator) -> bool:

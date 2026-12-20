@@ -31,9 +31,10 @@ Pas de type `ENUM` PostgreSQL (difficile à faire évoluer). Une `StrEnum` Pytho
 
 ```python
 class JobStatus(StrEnum):
-    QUEUED = "queued"
+    PENDING = "pending"
     RUNNING = "running"
-    DONE = "done"
+    SUCCEEDED = "succeeded"
+    ...
 
 __table_args__ = (enum_check("status", JobStatus),)   # → ck_<table>_status
 status: Mapped[JobStatus] = mapped_column(String(20))
@@ -85,3 +86,4 @@ async def create_workspace(payload: WorkspaceIn, db: DbSession) -> WorkspaceOut:
 | `0004_catalog` | `studios`, `ai_models`, `ad_formats` (catalogue de référence, sans `workspace_id` : commun à tous ; rempli par `scripts/seed_catalog.py`, jamais à la main ; désactivation par `is_active` au lieu de suppression ; coûts en `numeric(10,2)` ; un format pointe vers le Studio qui le produit, `SET NULL` si le Studio disparaît ; `studios.video_prompt` : prompt interne qui guide l’IA vidéo, un par Studio, jamais renvoyé par l’API) |
 | `0005_projects` | `projects` (une vidéo en cours : Studio, statut, étape où reprendre, ratio, durée, numéro de version ; suppression douce ; `RESTRICT` sur le Studio), `project_steps` (étapes figées à la création, saisie en `jsonb`, `done` ⇔ `validated_at`), `project_versions` (instantané JSON complet à chaque validation). Les deux dernières n’ont pas de `workspace_id` : elles se lisent toujours via leur projet, lui-même filtré par `scoped()` |
 | `0006_workspace_owner` | Rôle `owner` dans `memberships` : le créateur de l’espace, un seul par espace (index unique partiel) ; remplace `workspaces.created_by`. `invitations.(workspace_id, invited_by)` pointe vers `memberships` : seul un membre invite ; s’il part, l’invitation reste (`invited_by` passe à `NULL`) |
+| `0007_jobs` | `jobs` (tâches de fond d’un espace : nature, statut `pending` / `running` / `succeeded` / `failed` / `cancelled`, progression, essais, crédits et coût réel ; projet facultatif, `SET NULL` s’il disparaît ; modèle d’IA facultatif, `RESTRICT` ; `next_run_at` : date du prochain passage d’un worker, pour le suivi, les relances et la reprise après un arrêt) |

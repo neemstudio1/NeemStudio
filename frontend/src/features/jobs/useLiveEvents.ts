@@ -1,0 +1,84 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+
+import { toast } from '@/components/ui/toastStore'
+import { apiRequest } from '@/lib/api/client'
+import { readEvents } from '@/lib/api/events'
+
+import { refreshJobs, storeJob, type Job } from './api'
+import { isShown, useLiveStore } from './liveStore'
+
+const MIN_RETRY_MS = 1000
+const MAX_RETRY_MS = 30_000
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms)
+    signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
+}
+
+/** Prévient de la fin d'un job, sauf s'il est déjà sous les yeux. */
+function announce(type: string, job: Job) {
+  if (isShown(job.id)) return
+  if (type === 'job.succeeded') toast(`Génération terminée : ${job.title}`, 'ok')
+  if (type === 'job.failed') toast(`Génération échouée : ${job.title}`, 'err')
+}
+
+/**
+ * Suit en direct les jobs de l'espace et met à jour le cache. À appeler une seule fois, dans
+ * AppLayout. La connexion se rétablit seule ; à chaque fois, les jobs sont relus pour rattraper ce
+ * qui a pu être manqué.
+ */
+export function useLiveEvents(workspaceId: string | undefined) {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (!workspaceId) return
+    const stop = new AbortController()
+    const stopped = () => stop.signal.aborted
+
+    const listen = async () => {
+      let retry = MIN_RETRY_MS
+      while (!stopped()) {
+        try {
+          const response = await apiRequest('/events', {
+            signal: stop.signal,
+            headers: { Accept: 'text/event-stream', 'X-Workspace-Id': workspaceId },
+          })
+          await readEvents(response, ({ type, data }) => {
+            if (stopped()) return
+            if (type === 'ready') {
+              retry = MIN_RETRY_MS
+              useLiveStore.setState({ connected: true })
+              void refreshJobs(queryClient, workspaceId)
+            } else if (type.startsWith('job.')) {
+              const job = JSON.parse(data) as Job
+              storeJob(queryClient, job)
+              announce(type, job)
+            }
+          })
+        } catch {
+          // Coupure, API en redémarrage ou session expirée : on réessaie plus tard.
+        }
+        if (stopped()) return
+        useLiveStore.setState({ connected: false })
+        await wait(retry, stop.signal)
+        retry = Math.min(retry * 2, MAX_RETRY_MS)
+      }
+    }
+    void listen()
+
+    return () => {
+      stop.abort()
+      useLiveStore.setState({ connected: false })
+    }
+  }, [queryClient, workspaceId])
+}
