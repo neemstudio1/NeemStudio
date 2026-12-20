@@ -25,4 +25,7 @@ os.environ.update(
     AI_FAKE_DELAY_S="0",
     AI_FAKE_FAIL_RATE="0",
     AI_LLM="",
+    API_PUBLIC_URL="",
+    REDIS_URL="redis://redis.invalid:6379/0",
+    CELERY_TASK_ALWAYS_EAGER="false",
 )

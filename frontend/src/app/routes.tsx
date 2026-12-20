@@ -23,6 +23,7 @@ const DesignPage = import.meta.env.DEV ? lazy(() => import('@/features/design/De
 const MediaLabPage = import.meta.env.DEV
   ? lazy(() => import('@/features/media/MediaLabPage'))
   : null
+const JobLabPage = import.meta.env.DEV ? lazy(() => import('@/features/jobs/JobLabPage')) : null
 
 // Un module = un dossier dans src/features/ ; ses pages se branchent ici, sous ProtectedRoute.
 export const routes: RouteObject[] = [
@@ -59,6 +60,18 @@ export const routes: RouteObject[] = [
                   element: (
                     <Suspense>
                       <MediaLabPage />
+                    </Suspense>
+                  ),
+                },
+              ]
+            : []),
+          ...(JobLabPage
+            ? [
+                {
+                  path: '/design/taches',
+                  element: (
+                    <Suspense>
+                      <JobLabPage />
                     </Suspense>
                   ),
                 },

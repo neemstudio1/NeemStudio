@@ -91,6 +91,8 @@ class JobProvider(ABC):
     """Base des fournisseurs de médias : suivi, téléchargement et journal, communs à tous."""
 
     name: str
+    # Délai entre deux vérifications ; plus long si l'agrégateur nous prévient (webhook).
+    poll_s: float = 10
 
     @abstractmethod
     async def _refresh(self, job: ProviderJob) -> ProviderJob: ...

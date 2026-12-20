@@ -32,6 +32,7 @@ dev = [
     "moto[s3,server]>=5.2.7",
     "types-pyyaml>=6.0.12.20261217",
     "respx>=0.23.1",
+    "fakeredis>=2.41.0",
 ]
 
 [tool.uv]

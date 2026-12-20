@@ -7,6 +7,7 @@ import { Notice } from '@/components/ui/Notice'
 import { useActiveWorkspace, useMe } from '@/features/accounts/api'
 import { ProfileMenu } from '@/features/accounts/ProfileMenu'
 import { WorkspaceSwitcher } from '@/features/accounts/WorkspaceSwitcher'
+import { useLiveEvents } from '@/features/jobs/useLiveEvents'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 
 import { MobileMenu } from './shell/MobileMenu'
@@ -27,6 +28,8 @@ export function AppLayout() {
   useEffect(() => {
     if (workspace && workspace.id !== workspaceId) setWorkspaceId(workspace.id)
   }, [workspace, workspaceId, setWorkspaceId])
+
+  useLiveEvents(workspace?.id)
 
   // Nouvelle page : on repart du haut.
   useEffect(() => {

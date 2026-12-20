@@ -21,7 +21,7 @@ Scalar = str | int | float | bool | None
 
 MEDIA_VARIABLES = {
     *("prompt", "image", "images", "end_image", "n", "seed"),
-    *("ratio", "duration", "resolution", "audio"),
+    *("ratio", "duration", "resolution", "audio", "webhook_url"),
 }
 LLM_VARIABLES = {"model", "messages", "system", "max_tokens", "temperature", "schema"}
 
@@ -86,10 +86,35 @@ class Cost(Section):
     unit_price: Decimal = Decimal(1)
 
 
+class Webhook(Section):
+    """Appel de l'agrégateur à la fin d'une génération, signé en HMAC-SHA256. Autre signature :
+    adapters.webhook."""
+
+    id: str  # chemin de l'identifiant de la demande dans le corps
+    signature: str  # en-tête de la signature (plusieurs possibles, séparées par des espaces)
+    prefix: str = ""  # devant la signature, ex. « sha256= »
+    encoding: Literal["hex", "base64"] = "hex"
+    # En-têtes utilisables dans `message`, ex. {timestamp: X-Timestamp}. « timestamp » (secondes)
+    # est aussi contrôlé : un appel de plus de 5 min est refusé.
+    headers: dict[str, str] = {}
+    message: str = "{body}"
+    secret_base64: bool = False  # secret encodé en base64, préfixe « whsec_ » accepté
+
+    @model_validator(mode="after")
+    def _check(self) -> "Webhook":
+        if "body" not in placeholders(self.message):
+            raise ValueError("message : {body} est obligatoire")
+        if unknown := {*placeholders(self.message)} - {"body", *self.headers}:
+            raise ValueError(f"variables inconnues : {', '.join(sorted(unknown))}")
+        return self
+
+
 class Jobs(Section):
     """Génération d'images, de vidéos, de voix. Sans `status`, la réponse est immédiate."""
 
     url: str
+    # Paramètres ajoutés à l'adresse, ex. {callback: "{webhook_url}"}
+    query: dict[str, str] = {}
     headers: dict[str, str] = {}
     id: str | None = None
     status: Status | None = None
@@ -179,11 +204,13 @@ class Aggregator(Section):
     success: Success | None = None
     errors: Errors = Errors()
     jobs: Jobs | None = None
+    webhook: Webhook | None = None
     llm: Llm | None = None
     models: dict[str, ModelSpec] = {}
     # Échappatoire pour une API impossible à décrire : « module:Classe » par capacité (image,
-    # video, llm), appelée avec (aggregator, model, key). Voir interfaces.py.
-    adapters: dict[Literal["image", "video", "tts", "lipsync", "llm"], str] = {}
+    # video, llm), appelée avec (aggregator, model, key). Voir interfaces.py. « webhook » :
+    # fonction async (aggregator, secret, headers, body) -> identifiant de la demande.
+    adapters: dict[Literal["image", "video", "tts", "lipsync", "llm", "webhook"], str] = {}
 
     @model_validator(mode="after")
     def _check_addresses(self) -> "Aggregator":
@@ -199,7 +226,8 @@ class Aggregator(Section):
         for model, spec in self.models.items():
             if self.jobs is None or not spec.body:
                 continue
-            check(f"jobs.url ({model})", self.jobs.url, {"model", *MEDIA_VARIABLES, *spec.vars})
+            known = {"model", *MEDIA_VARIABLES, *spec.vars}
+            check(f"jobs.url ({model})", [self.jobs.url, self.jobs.query], known)
             if status := self.jobs.status:
                 # Au suivi, les réglages de la demande ne sont plus connus.
                 fixed = {name for name, value in spec.vars.items() if not [*placeholders(value)]}

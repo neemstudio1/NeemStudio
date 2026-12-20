@@ -59,7 +59,9 @@ def choose(spec: ModelSpec, variables: dict[str, Any]) -> dict[str, Any]:
 
 
 class HttpMediaProvider(JobProvider):
-    def __init__(self, aggregator: Aggregator, model: str, key: str) -> None:
+    def __init__(
+        self, aggregator: Aggregator, model: str, key: str, webhook_url: str | None = None
+    ) -> None:
         if aggregator.jobs is None:
             raise ValueError(f"{aggregator.name} : section jobs absente")
         self.name = aggregator.name
@@ -67,6 +69,9 @@ class HttpMediaProvider(JobProvider):
         self.spec = aggregator.models[model]
         self.jobs: Jobs = aggregator.jobs
         self.client = AggregatorClient(aggregator, key)
+        self.webhook_url = webhook_url
+        if webhook_url:
+            self.poll_s = 60
 
     # ── Dépôt ──
 
@@ -84,11 +89,13 @@ class HttpMediaProvider(JobProvider):
                 values[name] = await self._image(values[name])
             if values["images"]:
                 values["images"] = [await self._image(url) for url in values["images"]]
-            values |= {"model": self.model} | render(extra, values)
+            values |= {"model": self.model, "webhook_url": self.webhook_url}
+            values |= render(extra, values)
             response = await self.client.send(
                 "POST",
                 render(self.jobs.url, values),
                 json=render(body, values),
+                query=render(self.jobs.query, values),
                 headers=self.jobs.headers,
                 repeatable=False,
             )

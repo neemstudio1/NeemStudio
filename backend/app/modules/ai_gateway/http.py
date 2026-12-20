@@ -117,14 +117,16 @@ class AggregatorClient:
         *,
         json: Any = None,
         headers: Mapping[str, str] | None = None,
+        query: Mapping[str, str] | None = None,
         repeatable: bool = True,
     ) -> httpx.Response:
         """`repeatable` False : restée sans réponse, la demande a peut-être été acceptée ; la
         refaire pourrait payer deux fois."""
+        address = httpx.URL(url).copy_merge_params(query or {})
         try:
             async with httpx.AsyncClient(timeout=self.aggregator.timeout_s) as client:
                 return await client.request(
-                    method, url, json=json, headers={**self.auth, **(headers or {})}
+                    method, address, json=json, headers={**self.auth, **(headers or {})}
                 )
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             raise ProviderFailed(detail=type(exc).__name__) from exc
