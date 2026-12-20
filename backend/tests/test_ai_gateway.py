@@ -1,35 +1,34 @@
-"""Passerelle IA : aucun test n'appelle un vrai fournisseur.
+"""Passerelle IA : aucun test n'appelle un vrai agrégateur.
 
-fal est simulé avec respx. Le SDK d'Anthropic utilise httpx2, que respx ne voit pas : ses
-réponses passent par le transport de test de httpx2.
+Les agrégateurs d'ici sont inventés, chacun avec sa façon de faire ; respx joue leur rôle.
 """
 
-import hashlib
+import base64
 import json
-import time
 import uuid
-from base64 import urlsafe_b64encode
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-import anthropic
 import httpx
-import httpx2
 import pytest
 import respx
 import structlog
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from httpx import Headers
-from pydantic import BaseModel, Field, SecretStr
+import yaml
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.modules.accounts.models import Workspace, WorkspaceKind
-from app.modules.ai_gateway import fal
-from app.modules.ai_gateway.anthropic_llm import AnthropicLLM
+from app.modules.ai_gateway import http_llm, http_media, service
+from app.modules.ai_gateway.aggregators import (
+    AGGREGATORS_DIR,
+    Aggregator,
+    load_aggregators,
+    read_aggregator,
+)
 from app.modules.ai_gateway.errors import (
     ProviderError,
     ProviderFailed,
@@ -37,15 +36,9 @@ from app.modules.ai_gateway.errors import (
     ProviderRateLimited,
     ProviderTimeout,
 )
-from app.modules.ai_gateway.fake import FakeLLM
-from app.modules.ai_gateway.fal import (
-    FalClient,
-    FalImageProvider,
-    FalProvider,
-    FalVideoProvider,
-    FalWebhook,
-)
-from app.modules.ai_gateway.fal_models import IMAGE_MODELS, SIZES, VIDEO_MODELS
+from app.modules.ai_gateway.fake import FakeLLM, FakeVideoProvider
+from app.modules.ai_gateway.http_llm import HttpLLM
+from app.modules.ai_gateway.http_media import HttpImageProvider, HttpVideoProvider
 from app.modules.ai_gateway.interfaces import (
     JobStatus,
     LLMMessage,
@@ -62,6 +55,7 @@ from app.modules.ai_gateway.service import (
     save_outputs,
     wait,
 )
+from app.modules.catalog.models import AiModel
 from app.modules.catalog.rules import ModelKind
 from app.modules.catalog.seed import load_catalog, seed_catalog
 from app.modules.media.rules import MediaKind, MediaSource, MediaStatus
@@ -69,32 +63,167 @@ from app.modules.media.storage import StorageBackend
 
 CATALOG = load_catalog()
 MODELS = {model.name: model for model in CATALOG.models}
-SEEDANCE = "bytedance/seedance-2.5/image-to-video"
-SUBMIT = f"https://queue.fal.run/{SEEDANCE}"
-REQUEST = "https://queue.fal.run/bytedance/seedance-2.5/requests/req-1"
 IMAGE = MediaRef("https://stockage.test/image.png?token=secret")
 PROMPT = "Aïcha montre le flacon"
+MESSAGES = [LLMMessage("system", "Tu écris des scripts."), LLMMessage("user", PROMPT)]
 
 
-def real_settings(**values: Any) -> Settings:
-    return get_settings().model_copy(update={"AI_PROVIDER_MODE": "real", **values})
+def describe(name: str, text: str) -> Aggregator:
+    return Aggregator.model_validate({"name": name, **yaml.safe_load(text)})
+
+
+# File d'attente, résultat à une autre adresse, coût dans un en-tête.
+BAOBAB = describe(
+    "baobab",
+    """
+auth: {Authorization: "Key {key}"}
+errors:
+  paths: [error_type, detail.*.type]
+  refused: [content_policy]
+  timeout: [startup_timeout]
+jobs:
+  url: "https://baobab.test/{route}"
+  id: request_id
+  status:
+    url: "https://baobab.test/{app}/requests/{id}/status"
+    path: status
+    queued: [IN_QUEUE]
+    running: [IN_PROGRESS]
+    succeeded: [COMPLETED]
+    result_url: "https://baobab.test/{app}/requests/{id}"
+  outputs: {paths: [video.url, "images.*.url"]}
+  cost: {header: x-units}
+models:
+  studio/film:
+    vars: {app: studio/film, route: "studio/film/{resolution}"}
+    body:
+      prompt: "{prompt}"
+      image_url: "{image}"
+      duration: "{duration}"
+      audio: "{audio}"
+    values: {duration: {5: "5", 8: "8"}, resolution: {720p: standard, 1080p: pro}}
+    unit_price: 0.02
+    price: {per: second, amount: {720p: 0.08, 1080p: 0.12}}
+  studio/photo:
+    vars: {app: studio/photo, route: studio/photo}
+    body: {prompt: "{prompt}", aspect_ratio: "{ratio}", num: "{n}", seed: "{seed}"}
+    with_images:
+      vars: {route: studio/photo/edit}
+      body: {prompt: "{prompt}", aspect_ratio: "{ratio}", num: "{n}", image_urls: "{images}"}
+    max_images: 2
+    price: {per: image, amount: 0.04}
+""",
+)
+
+# Adresse unique, HTTP 200 même en cas d'erreur, coût en crédits.
+KARITE = describe(
+    "karite",
+    """
+auth: {X-Api-Key: "{key}"}
+success: {path: code, values: [200]}
+errors: {paths: [data.reason], refused: [nsfw]}
+jobs:
+  url: https://karite.test/tasks
+  images_as: data_uri
+  id: data.id
+  status:
+    url: "https://karite.test/tasks/{id}"
+    path: data.state
+    queued: [0]
+    running: [1]
+    succeeded: [2]
+    failed: [3]
+  outputs: {paths: [data.files.*], needs_key: true}
+  cost: {path: data.credits, unit_price: 0.005}
+models:
+  film-x:
+    body:
+      model: "{model}"
+      input: {text: "{prompt}", first: "{image}", last: "{end_image}", size: "{ratio}"}
+    values: {ratio: {"9:16": portrait}}
+""",
+)
+
+# Réponse immédiate, fichier dans la réponse, aucun coût annoncé.
+MORINGA = describe(
+    "moringa",
+    """
+jobs:
+  url: "https://moringa.test/{model}"
+  outputs: {paths: [images.*.data], encoding: base64, mime: image/png}
+models:
+  photo: {body: {prompt: "{prompt}", n: "{n}"}, price: {per: image, amount: 0.04}}
+""",
+)
+
+# Textes : consigne système dans les messages, JSON garanti par l'agrégateur.
+NERE = describe(
+    "nere",
+    """
+auth: {Authorization: "Bearer {key}"}
+llm:
+  url: https://nere.test/chat
+  body: {model: "{model}", messages: "{messages}", temperature: "{temperature}"}
+  schema_body: {response_format: {type: json_schema, schema: "{schema}"}}
+  text: choices.0.message.content
+  stop: choices.0.finish_reason
+  truncated: [length]
+  refused: [content_filter]
+  tokens_in: usage.in
+  tokens_out: usage.out
+models:
+  plume: {price_in: 4, price_out: 20}
+""",
+)
+
+# Textes : consigne à part, rôles et messages différents, schéma décrit dans la consigne.
+FONIO = describe(
+    "fonio",
+    """
+auth: {x-key: "{key}"}
+llm:
+  url: "https://fonio.test/{model}:generate"
+  body: {system: "{system}", contents: "{messages}", max: "{max_tokens}"}
+  message: {role: "{role}", parts: [{text: "{content}"}]}
+  roles: {assistant: model}
+  system: field
+  text: parts.*.text
+""",
+)
+
+PLUGGED = {item.name: item for item in (BAOBAB, KARITE, MORINGA, NERE, FONIO)}
+KEYS = {name: SecretStr(f"cle-{name}") for name in PLUGGED}
+SUBMIT = "https://baobab.test/studio/film/standard"
+REQUEST = "https://baobab.test/studio/film/requests/req-1"
+TASK = "https://karite.test/tasks/t1"
+FILE = "https://fichiers.test/v.mp4"
+
+
+@pytest.fixture(autouse=True)
+def _plug(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "load_aggregators", lambda: PLUGGED)
+    monkeypatch.setattr(http_llm, "BACKOFF_S", 0)
 
 
 @pytest.fixture
-def fal_api() -> Iterator[respx.MockRouter]:
+def api() -> Iterator[respx.MockRouter]:
     with respx.mock(assert_all_called=False) as router:
         yield router
 
 
 @pytest.fixture
-def video() -> FalVideoProvider:
-    return FalVideoProvider(FalClient("cle-fal"), SEEDANCE)
+def video() -> HttpVideoProvider:
+    return HttpVideoProvider(BAOBAB, "studio/film", "cle-baobab")
+
+
+def real_settings(**values: Any) -> Settings:
+    return get_settings().model_copy(update={"AI_PROVIDER_MODE": "real", "AI_KEYS": KEYS, **values})
 
 
 def job(**values: Any) -> ProviderJob:
     defaults: dict[str, Any] = {
-        "provider": "fal",
-        "endpoint": SEEDANCE,
+        "provider": "baobab",
+        "endpoint": "studio/film",
         "provider_job_id": "req-1",
         "status": JobStatus.QUEUED,
         "created_at": datetime.now(UTC),
@@ -102,74 +231,142 @@ def job(**values: Any) -> ProviderJob:
     return ProviderJob(**(defaults | values))
 
 
+def sent(route: respx.Route) -> Any:
+    return json.loads(route.calls.last.request.content)
+
+
 async def submit(provider: VideoProvider) -> ProviderJob:
     return await provider.generate(PROMPT, IMAGE, duration_s=5, ratio="9:16")
 
 
-# ── fal : dépôt ──────────────────────────────────────────────────────────────
+# ── Dépôt ────────────────────────────────────────────────────────────────────
 
 
-async def test_depot_envoie_les_parametres_du_modele(
-    fal_api: respx.MockRouter, video: FalVideoProvider
-) -> None:
-    route = fal_api.post(SUBMIT).respond(json={"request_id": "req-1"})
+async def test_depot_suit_la_description(api: respx.MockRouter, video: HttpVideoProvider) -> None:
+    route = api.post(SUBMIT).respond(json={"request_id": "req-1"})
     result = await submit(video)
     assert (result.status, result.provider_job_id) == (JobStatus.QUEUED, "req-1")
-    request = route.calls.last.request
-    assert request.headers["authorization"] == "Key cle-fal"
-    assert json.loads(request.content) == {
+    assert result.planned_cost == Decimal("0.40")  # 5 s en 720p, résolution par défaut
+    assert route.calls.last.request.headers["authorization"] == "Key cle-baobab"
+    assert sent(route) == {
         "prompt": PROMPT,
         "image_url": IMAGE.url,
         "duration": "5",
-        "resolution": "720p",
-        "generate_audio": False,
+        "audio": False,
     }
 
 
-async def test_depot_avec_webhook(fal_api: respx.MockRouter) -> None:
-    route = fal_api.post(SUBMIT).respond(json={"request_id": "req-1"})
-    await submit(FalVideoProvider(FalClient("k"), SEEDANCE, "https://api.test/fal"))
-    assert route.calls.last.request.url.params["fal_webhook"] == "https://api.test/fal"
+async def test_adresse_selon_la_resolution(api: respx.MockRouter, video: HttpVideoProvider) -> None:
+    api.post("https://baobab.test/studio/film/pro").respond(json={"request_id": "r"})
+    result = await video.generate(PROMPT, IMAGE, duration_s=8, ratio="9:16", resolution="1080p")
+    assert result.planned_cost == Decimal("0.96")
+
+
+async def test_image_avec_et_sans_references(api: respx.MockRouter) -> None:
+    plain = api.post("https://baobab.test/studio/photo").respond(json={"request_id": "r"})
+    edit = api.post("https://baobab.test/studio/photo/edit").respond(json={"request_id": "r"})
+    provider = HttpImageProvider(BAOBAB, "studio/photo", "k")
+    await provider.generate(PROMPT, ratio="4:5")
+    assert sent(plain) == {"prompt": PROMPT, "aspect_ratio": "4:5", "num": 1}
+    await provider.generate(PROMPT, [IMAGE], ratio="4:5", n=2)
+    assert sent(edit)["image_urls"] == [IMAGE.url]
+    with pytest.raises(ProviderInvalidInput):
+        await provider.generate(PROMPT, [IMAGE] * 3, ratio="4:5")
+
+
+async def test_images_envoyees_dans_la_demande(
+    api: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pour un agrégateur qui ne lit pas une adresse."""
+
+    async def download(url: str, headers: Any = None) -> tuple[bytes, str]:
+        return b"pixels", "image/png"
+
+    monkeypatch.setattr(http_media, "download_file", download)
+    route = api.post("https://karite.test/tasks").respond(json={"code": 200, "data": {"id": 7}})
+    result = await submit(HttpVideoProvider(KARITE, "film-x", "k"))
+    assert result.provider_job_id == "7"
+    assert sent(route) == {
+        "model": "film-x",
+        "input": {
+            "text": PROMPT,
+            "first": f"data:image/png;base64,{base64.b64encode(b'pixels').decode()}",
+            "size": "portrait",
+        },
+    }
 
 
 @pytest.mark.parametrize(
     ("status", "body", "expected", "retryable"),
     [
         (429, {"detail": "slow down"}, ProviderRateLimited, True),
-        (500, {"detail": "x", "error_type": "internal_error"}, ProviderFailed, True),
+        (500, {"error_type": "internal_error"}, ProviderFailed, True),
         (503, None, ProviderFailed, True),
         (504, {"error_type": "startup_timeout"}, ProviderTimeout, True),
         (422, {"detail": [{"type": "image_too_small"}]}, ProviderInvalidInput, False),
-        (422, {"detail": [{"type": "content_policy_violation"}]}, ProviderInvalidInput, False),
-        (403, {"detail": "Exhausted balance"}, ProviderFailed, False),
+        (422, {"detail": [{"type": "content_policy"}]}, ProviderInvalidInput, False),
+        (403, {"detail": "solde épuisé"}, ProviderFailed, False),
+        (200, {"autre": 1}, ProviderFailed, False),
     ],
 )
 async def test_erreurs_traduites(
-    fal_api: respx.MockRouter,
-    video: FalVideoProvider,
+    api: respx.MockRouter,
+    video: HttpVideoProvider,
     status: int,
     body: Any,
     expected: type[ProviderError],
     retryable: bool,
 ) -> None:
-    route = fal_api.post(SUBMIT).respond(status, json=body)
-    with pytest.raises(expected) as caught:
+    route = api.post(SUBMIT).respond(status, json=body)
+    with pytest.raises(ProviderError) as caught:
         await submit(video)
     assert type(caught.value) is expected
     assert caught.value.retryable is retryable
     assert route.call_count == 1  # la relance appartient à la file de tâches (J10)
 
 
-async def test_depot_sans_reponse_n_est_pas_a_refaire(
-    fal_api: respx.MockRouter, video: FalVideoProvider
+@pytest.mark.parametrize(
+    ("code", "expected"), [(429, ProviderRateLimited), (500, ProviderFailed), (7, ProviderFailed)]
+)
+async def test_erreur_cachee_dans_une_reponse_200(
+    api: respx.MockRouter, code: int, expected: type[ProviderError]
 ) -> None:
-    fal_api.post(SUBMIT).mock(side_effect=httpx.ReadTimeout("trop long"))
-    with pytest.raises(ProviderTimeout) as caught:
+    api.get(TASK).respond(json={"code": code})
+    with pytest.raises(expected):
+        await HttpVideoProvider(KARITE, "film-x", "k").refresh(job(provider_job_id="t1"))
+
+
+@pytest.mark.parametrize(
+    ("failure", "retryable"),
+    [(httpx.ReadTimeout("x"), False), (httpx.ConnectError("x"), True)],
+)
+async def test_depot_sans_reponse_pas_paye_deux_fois(
+    api: respx.MockRouter, video: HttpVideoProvider, failure: Exception, retryable: bool
+) -> None:
+    """Sans réponse, la demande a peut-être été acceptée. Sans connexion, non."""
+    api.post(SUBMIT).mock(side_effect=failure)
+    with pytest.raises(ProviderError) as caught:
         await submit(video)
-    assert caught.value.retryable is False
+    assert caught.value.retryable is retryable
 
 
-# ── fal : suivi ──────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"duration_s": 7},
+        {"duration_s": 5, "resolution": "4k"},
+        {"duration_s": 5, "end_image": IMAGE},
+    ],
+)
+async def test_demande_impossible_refusee_avant_l_appel(
+    api: respx.MockRouter, video: HttpVideoProvider, options: dict[str, Any]
+) -> None:
+    with pytest.raises(ProviderInvalidInput):
+        await video.generate(PROMPT, IMAGE, ratio="9:16", **options)
+    assert not api.calls
+
+
+# ── Suivi ────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -177,175 +374,93 @@ async def test_depot_sans_reponse_n_est_pas_a_refaire(
     [("IN_QUEUE", JobStatus.QUEUED), ("IN_PROGRESS", JobStatus.RUNNING)],
 )
 async def test_suivi_en_cours(
-    fal_api: respx.MockRouter, video: FalVideoProvider, status: str, expected: JobStatus
+    api: respx.MockRouter, video: HttpVideoProvider, status: str, expected: JobStatus
 ) -> None:
-    fal_api.get(f"{REQUEST}/status").respond(202, json={"status": status})
+    api.get(f"{REQUEST}/status").respond(202, json={"status": status})
     assert (await video.refresh(job())).status is expected
 
 
-def price(fal_api: respx.MockRouter, unit_price: float = 0.0214) -> respx.Route:
-    item = {"endpoint_id": SEEDANCE, "unit_price": unit_price, "unit": "x", "currency": "USD"}
-    return fal_api.get(fal.PRICING_URL).respond(json={"prices": [item]})
-
-
-async def test_succes_avec_cout_reel(fal_api: respx.MockRouter, video: FalVideoProvider) -> None:
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
-    fal_api.get(REQUEST).respond(
-        json={"video": {"url": "https://fal.media/v.mp4"}, "seed": 1},
-        headers={"x-fal-billable-units": "110.5"},
-    )
-    prices = price(fal_api)
-    done = await video.refresh(job())
-    assert done.status is JobStatus.SUCCEEDED
-    assert done.output_urls == ("https://fal.media/v.mp4",)
-    assert done.real_cost == Decimal("110.5") * Decimal("0.0214")
-    await video.refresh(job())
-    assert prices.call_count == 1  # tarif gardé en mémoire
+@pytest.mark.parametrize(
+    ("headers", "cost"),
+    [({"x-units": "110.5"}, Decimal("2.21")), ({}, Decimal("0.40"))],
+)
+async def test_succes_avec_cout(
+    api: respx.MockRouter, video: HttpVideoProvider, headers: dict[str, str], cost: Decimal
+) -> None:
+    """Coût annoncé, sinon tarif public."""
+    api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
+    api.get(REQUEST).respond(json={"video": {"url": FILE}}, headers=headers)
+    done = await video.refresh(job(planned_cost=Decimal("0.40")))
+    assert (done.status, done.output_urls, done.real_cost) == (JobStatus.SUCCEEDED, (FILE,), cost)
     assert await video.refresh(done) is done
 
 
-async def test_cout_introuvable_ne_fait_pas_echouer(
-    fal_api: respx.MockRouter, video: FalVideoProvider
+async def test_suivi_a_une_seule_adresse(api: respx.MockRouter) -> None:
+    provider = HttpVideoProvider(KARITE, "film-x", "cle-karite")
+    data = {"state": 2, "files": [FILE], "credits": 80}
+    api.get(TASK).respond(json={"code": 200, "data": data})
+    done = await provider.refresh(job(provider_job_id="t1"))
+    assert (done.output_urls, done.real_cost) == ((FILE,), Decimal("0.400"))
+
+    api.get(TASK).respond(json={"code": 200, "data": {"state": 3, "reason": "nsfw"}})
+    refused = await provider.refresh(job(provider_job_id="t1"))
+    assert refused.status is JobStatus.FAILED
+    assert refused.error is not None
+    assert refused.error.code == "provider_content_refused"
+
+
+async def test_cle_envoyee_au_telechargement_si_exigee(
+    api: respx.MockRouter, video: HttpVideoProvider, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
-    fal_api.get(REQUEST).respond(
-        json={"video": {"url": "https://fal.media/v.mp4"}}, headers={"x-fal-billable-units": "5"}
-    )
-    fal_api.get(fal.PRICING_URL).respond(500)
-    done = await video.refresh(job())
-    assert (done.status, done.real_cost) == (JobStatus.SUCCEEDED, None)
+    seen: list[Any] = []
+
+    async def download(url: str, headers: Any = None) -> tuple[bytes, str]:
+        seen.append(headers)
+        return b"x", "video/mp4"
+
+    monkeypatch.setattr(http_media, "download_file", download)
+    await video.download(FILE, MediaKind.VIDEO)
+    await HttpVideoProvider(KARITE, "film-x", "k").download(FILE, MediaKind.VIDEO)
+    assert seen == [None, {"X-Api-Key": "k"}]
 
 
-async def test_echec_du_modele(fal_api: respx.MockRouter, video: FalVideoProvider) -> None:
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
-    fal_api.get(REQUEST).respond(422, json={"detail": [{"type": "content_policy_violation"}]})
+async def test_reponse_immediate(api: respx.MockRouter) -> None:
+    files = [{"data": base64.b64encode(content).decode()} for content in (b"un", b"deux")]
+    api.post("https://moringa.test/photo").respond(json={"images": files})
+    provider = HttpImageProvider(MORINGA, "photo", "")
+    done = await provider.generate(PROMPT, ratio="1:1", n=2)
+    assert (done.status, done.real_cost) == (JobStatus.SUCCEEDED, Decimal("0.08"))
+    second = await provider.download(done.output_urls[1], MediaKind.IMAGE)
+    assert (second.content, second.mime) == (b"deux", "image/png")
+
+
+async def test_echec_du_modele(api: respx.MockRouter, video: HttpVideoProvider) -> None:
+    api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
+    api.get(REQUEST).respond(422, json={"detail": [{"type": "content_policy"}]})
     done = await video.refresh(job())
     assert done.status is JobStatus.FAILED
     assert done.error is not None
     assert done.error.code == "provider_content_refused"
 
 
-async def test_panne_de_la_file_n_est_pas_un_echec(
-    fal_api: respx.MockRouter, video: FalVideoProvider
+async def test_panne_du_suivi_n_est_pas_un_echec(
+    api: respx.MockRouter, video: HttpVideoProvider
 ) -> None:
     """Résultat momentanément illisible : la vidéo est peut-être prête, on la relira."""
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
-    fal_api.get(REQUEST).mock(
-        side_effect=[
-            httpx.Response(502),
-            httpx.Response(200, json={"video": {"url": "https://fal.media/v.mp4"}}),
-        ]
+    api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
+    api.get(REQUEST).mock(
+        side_effect=[httpx.Response(502), httpx.Response(200, json={"video": {"url": FILE}})]
     )
-    done = await wait(video, job(), every_s=0)
-    assert done.status is JobStatus.SUCCEEDED
+    assert (await wait(video, job(), every_s=0)).status is JobStatus.SUCCEEDED
 
 
-async def test_attente_limitee(fal_api: respx.MockRouter, video: FalVideoProvider) -> None:
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "IN_PROGRESS"})
+async def test_attente_limitee(api: respx.MockRouter, video: HttpVideoProvider) -> None:
+    api.get(f"{REQUEST}/status").respond(json={"status": "IN_PROGRESS"})
     with pytest.raises(ProviderTimeout):
         await wait(video, job(), timeout_s=0, every_s=0)
 
 
-# ── fal : modèles du catalogue ───────────────────────────────────────────────
-
-
-def test_chaque_modele_du_catalogue_est_pret() -> None:
-    for model in CATALOG.models:
-        assert model.provider_ref is not None, model.name
-        endpoint = model.provider_ref.removeprefix("fal:")
-        if model.kind is ModelKind.IMAGE:
-            assert endpoint in IMAGE_MODELS
-        elif model.kind is ModelKind.VIDEO:
-            spec = VIDEO_MODELS[endpoint]
-            assert set(model.durations_s or []) <= set(spec.durations), model.name
-
-
-def test_tailles_en_pixels() -> None:
-    for ratio, (width, height) in SIZES.items():
-        left, right = map(int, ratio.split(":"))
-        assert width * right == height * left
-        assert width % 16 == height % 16 == 0
-        assert 921_600 <= width * height <= 1536 * 1536
-
-
-async def test_image_avec_references(fal_api: respx.MockRouter) -> None:
-    route = fal_api.post("https://queue.fal.run/fal-ai/nano-banana-2/edit").respond(
-        json={"request_id": "r"}
-    )
-    provider = FalImageProvider(FalClient("k"), "fal-ai/nano-banana-2")
-    result = await provider.generate(PROMPT, [IMAGE], ratio="4:5", n=2, seed=7)
-    assert result.endpoint == "fal-ai/nano-banana-2/edit"
-    assert json.loads(route.calls.last.request.content) == {
-        "prompt": PROMPT,
-        "aspect_ratio": "4:5",
-        "num_images": 2,
-        "seed": 7,
-        "image_urls": [IMAGE.url],
-    }
-
-
-async def test_kling_1080p_passe_par_la_version_pro(fal_api: respx.MockRouter) -> None:
-    pro = "fal-ai/kling-video/v3/pro/image-to-video"
-    fal_api.post(f"https://queue.fal.run/{pro}").respond(json={"request_id": "r"})
-    provider = FalVideoProvider(FalClient("k"), "fal-ai/kling-video/v3/standard/image-to-video")
-    result = await provider.generate(
-        PROMPT, IMAGE, IMAGE, duration_s=5, ratio="9:16", resolution="1080p"
-    )
-    assert result.endpoint == pro
-
-
-@pytest.mark.parametrize(
-    "options",
-    [
-        {"duration_s": 5, "ratio": "9:16"},
-        {"duration_s": 8, "ratio": "1:1"},
-        {"duration_s": 8, "ratio": "9:16", "resolution": "4k"},
-        {"duration_s": 8, "ratio": "9:16", "end_image": IMAGE},
-    ],
-)
-async def test_demande_impossible_refusee_avant_l_appel(
-    fal_api: respx.MockRouter, options: dict[str, Any]
-) -> None:
-    veo = FalVideoProvider(FalClient("k"), "fal-ai/veo3/image-to-video")
-    with pytest.raises(ProviderInvalidInput):
-        await veo.generate(PROMPT, IMAGE, **options)
-    assert not fal_api.calls
-
-
-# ── fal : webhook ────────────────────────────────────────────────────────────
-
-
-async def test_signature_du_webhook(fal_api: respx.MockRouter) -> None:
-    key = Ed25519PrivateKey.generate()
-    public = urlsafe_b64encode(key.public_key().public_bytes_raw()).decode().rstrip("=")
-    fal_api.get(fal.JWKS_URL).respond(json={"keys": [{"x": public}]})
-    body = b'{"status": "OK"}'
-
-    def headers(age_s: int = 0) -> Headers:
-        stamp = str(int(time.time()) - age_s)
-        message = "\n".join(("req-1", "u", stamp, hashlib.sha256(body).hexdigest())).encode()
-        return Headers(
-            {
-                "X-Fal-Webhook-Request-Id": "req-1",
-                "X-Fal-Webhook-User-Id": "u",
-                "X-Fal-Webhook-Timestamp": stamp,
-                "X-Fal-Webhook-Signature": key.sign(message).hex(),
-            }
-        )
-
-    webhook = FalWebhook()
-    assert await webhook.verify(headers(), body) == "req-1"
-    for bad_headers, bad_body in (
-        (headers(), b'{"status": "ERROR"}'),
-        (headers(age_s=3600), body),
-        (Headers(), body),
-    ):
-        with pytest.raises(AppError) as caught:
-            await webhook.verify(bad_headers, bad_body)
-        assert caught.value.status_code == 401
-
-
-# ── LLM ──────────────────────────────────────────────────────────────────────
+# ── Textes ───────────────────────────────────────────────────────────────────
 
 
 class Scene(BaseModel):
@@ -360,92 +475,92 @@ class Script(BaseModel):
 
 
 VALID = {"titre": "Éclat", "scenes": [{"texte": "Bonjour", "plan": "large"}], "duree_s": 15}
-MESSAGES = [LLMMessage("system", "Tu écris des scripts."), LLMMessage("user", PROMPT)]
 
 
-def reply(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
-    return httpx2.Response(
-        200,
-        json={
-            "id": "msg_1",
-            "type": "message",
-            "role": "assistant",
-            "model": "claude-opus-5-5",
-            "content": [{"type": "text", "text": text}],
-            "stop_reason": stop_reason,
-            "stop_sequence": None,
-            "usage": {"input_tokens": 1000, "output_tokens": 500},
-        },
-    )
-
-
-def api_error(status: int) -> httpx2.Response:
-    body = {"type": "error", "error": {"type": "api_error", "message": "x"}}
-    return httpx2.Response(status, json=body, headers={"retry-after-ms": "1"})
-
-
-LLMFactory = Callable[..., tuple[AnthropicLLM, list[dict[str, Any]]]]
+def reply(text: str, stop: str = "stop") -> httpx.Response:
+    choice = {"message": {"content": text}, "finish_reason": stop}
+    return httpx.Response(200, json={"choices": [choice], "usage": {"in": 1000, "out": 500}})
 
 
 @pytest.fixture
-def claude() -> LLMFactory:
-    """Claude dont les réponses sont données d'avance ; la dernière se répète."""
-
-    def build(*responses: httpx2.Response) -> tuple[AnthropicLLM, list[dict[str, Any]]]:
-        calls: list[dict[str, Any]] = []
-
-        def handle(request: httpx2.Request) -> httpx2.Response:
-            calls.append(json.loads(request.content))
-            return responses[min(len(calls), len(responses)) - 1]
-
-        client = anthropic.AsyncAnthropic(
-            api_key="k",
-            max_retries=2,
-            http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handle)),
-        )
-        return AnthropicLLM("k", "claude-opus-5-5", client), calls
-
-    return build
+def chat(api: respx.MockRouter) -> respx.Route:
+    return api.post("https://nere.test/chat")
 
 
-async def test_llm_texte(claude: LLMFactory) -> None:
-    llm, calls = claude(reply("Bonjour"))
+@pytest.fixture
+def llm() -> HttpLLM:
+    return HttpLLM(NERE, "plume", "k")
+
+
+async def test_llm_texte(chat: respx.Route, llm: HttpLLM) -> None:
+    chat.mock(return_value=reply("Bonjour"))
     result = await llm.complete(MESSAGES, temperature=0.2)
     assert result.output == "Bonjour"
     assert result.real_cost == Decimal("0.014")  # 1000 x 4 $ + 500 x 20 $ par million
-    assert calls[0]["system"] == "Tu écris des scripts."
-    assert calls[0]["messages"] == [{"role": "user", "content": PROMPT}]
-    assert "temperature" not in calls[0]  # refusée par les modèles actuels
+    assert sent(chat) == {
+        "model": "plume",
+        "messages": [
+            {"role": "system", "content": "Tu écris des scripts."},
+            {"role": "user", "content": PROMPT},
+        ],
+        "temperature": 0.2,
+    }
 
 
-async def test_llm_objet_valide(claude: LLMFactory) -> None:
-    llm, calls = claude(reply(json.dumps(VALID)))
-    result = await llm.complete(MESSAGES, Script)
+async def test_llm_objet_valide(chat: respx.Route, llm: HttpLLM) -> None:
+    chat.mock(return_value=reply(json.dumps(VALID)))
+    assert (await llm.complete(MESSAGES, Script)).output == Script.model_validate(VALID)
+    schema = sent(chat)["response_format"]["schema"]
+    assert schema["required"] == ["titre", "scenes", "duree_s"]
+    assert schema["additionalProperties"] is False
+
+
+async def test_llm_autre_format_d_agregateur(api: respx.MockRouter) -> None:
+    text = f"```json\n{json.dumps(VALID)}\n```"
+    route = api.post("https://fonio.test/mil:generate").respond(json={"parts": [{"text": text}]})
+    messages = [*MESSAGES, LLMMessage("assistant", "D’accord")]
+    result = await HttpLLM(FONIO, "mil", "k").complete(messages, Script, max_tokens=50)
     assert result.output == Script.model_validate(VALID)
-    assert calls[0]["output_config"]["format"]["type"] == "json_schema"
+    assert result.real_cost is None  # tarif non décrit
+    body = sent(route)
+    assert body["system"].startswith("Tu écris des scripts.")
+    assert '"duree_s"' in body["system"]
+    assert body["contents"] == [
+        {"role": "user", "parts": [{"text": PROMPT}]},
+        {"role": "model", "parts": [{"text": "D’accord"}]},
+    ]
+    assert body["max"] == 50
 
 
-async def test_llm_reponse_invalide_redemandee(claude: LLMFactory) -> None:
-    llm, calls = claude(reply(json.dumps(VALID | {"duree_s": 900})), reply(json.dumps(VALID)))
+async def test_llm_reponse_invalide_redemandee(chat: respx.Route, llm: HttpLLM) -> None:
+    bad, good = reply(json.dumps(VALID | {"duree_s": 900})), reply(json.dumps(VALID))
+    chat.mock(side_effect=[bad, good])
     result = await llm.complete(MESSAGES, Script)
     assert result.output.duree_s == 15
-    assert len(calls) == 2
     assert result.real_cost == Decimal("0.028")  # les deux essais sont payés
 
 
-async def test_llm_reponse_toujours_invalide_rejetee(claude: LLMFactory) -> None:
-    llm, calls = claude(reply("pas du JSON"))
+async def test_llm_reponse_toujours_invalide_rejetee(chat: respx.Route, llm: HttpLLM) -> None:
+    chat.mock(return_value=reply("pas du JSON"))
     with pytest.raises(ProviderFailed) as caught:
         await llm.complete(MESSAGES, Script)
     assert caught.value.code == "provider_invalid_output"
-    assert len(calls) == 3
+    assert chat.call_count == 3
 
 
-@pytest.mark.parametrize("status", [429, 500, 529])
-async def test_llm_erreur_temporaire_reessayee(claude: LLMFactory, status: int) -> None:
-    llm, calls = claude(api_error(status), api_error(status), reply("ok"))
+async def test_llm_attente_croissante(
+    chat: respx.Route, llm: HttpLLM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pauses: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        pauses.append(seconds)
+
+    monkeypatch.setattr(http_llm, "BACKOFF_S", 1.0)
+    monkeypatch.setattr("app.modules.ai_gateway.http_llm.asyncio.sleep", sleep)
+    chat.mock(side_effect=[httpx.Response(429), httpx.Response(500), reply("ok")])
     assert (await llm.complete(MESSAGES)).output == "ok"
-    assert len(calls) == 3
+    assert pauses == [1, 2]
 
 
 @pytest.mark.parametrize(
@@ -458,24 +573,26 @@ async def test_llm_erreur_temporaire_reessayee(claude: LLMFactory, status: int) 
     ],
 )
 async def test_llm_erreurs_traduites(
-    claude: LLMFactory, status: int, expected: type[ProviderError], attempts: int
+    chat: respx.Route, llm: HttpLLM, status: int, expected: type[ProviderError], attempts: int
 ) -> None:
-    llm, calls = claude(api_error(status))
+    chat.respond(status)
     with pytest.raises(expected):
         await llm.complete(MESSAGES)
-    assert len(calls) == attempts
+    assert chat.call_count == attempts
 
 
 @pytest.mark.parametrize(
-    ("stop_reason", "code"),
-    [("refusal", "provider_content_refused"), ("max_tokens", "provider_output_truncated")],
+    ("stop", "code"),
+    [("content_filter", "provider_content_refused"), ("length", "provider_output_truncated")],
 )
-async def test_llm_refus_et_reponse_coupee(claude: LLMFactory, stop_reason: str, code: str) -> None:
-    llm, calls = claude(reply("", stop_reason))
+async def test_llm_refus_et_reponse_coupee(
+    chat: respx.Route, llm: HttpLLM, stop: str, code: str
+) -> None:
+    chat.mock(return_value=reply("", stop))
     with pytest.raises(ProviderError) as caught:
         await llm.complete(MESSAGES, Script)
     assert caught.value.code == code
-    assert len(calls) == 1
+    assert chat.call_count == 1
 
 
 # ── Mode factice ─────────────────────────────────────────────────────────────
@@ -487,7 +604,6 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("appel réseau en mode factice")
 
     monkeypatch.setattr(httpx.AsyncClient, "send", refuse)
-    monkeypatch.setattr(httpx2.AsyncClient, "send", refuse)
 
 
 @pytest.mark.usefixtures("no_network")
@@ -500,8 +616,7 @@ async def test_factice_texte_et_objet() -> None:
 
 async def test_factice_echec_simule() -> None:
     settings = get_settings().model_copy(update={"AI_FAKE_FAIL_RATE": 1.0})
-    ref = MODELS["Seedance 2.5"].provider_ref
-    provider = build_provider(ModelKind.VIDEO, ref, settings)
+    provider = build_provider(ModelKind.VIDEO, None, settings)
     assert isinstance(provider, VideoProvider)
     done = await provider.refresh(await submit(provider))
     assert (done.status, done.output_urls) == (JobStatus.FAILED, ())
@@ -511,7 +626,7 @@ async def test_factice_echec_simule() -> None:
 
 async def test_factice_delai_simule() -> None:
     settings = get_settings().model_copy(update={"AI_FAKE_DELAY_S": 60.0})
-    provider = build_provider(ModelKind.VIDEO, "fal:a/b", settings)
+    provider = build_provider(ModelKind.VIDEO, None, settings)
     assert isinstance(provider, VideoProvider)
     assert (await provider.refresh(await submit(provider))).status is JobStatus.RUNNING
 
@@ -550,18 +665,24 @@ async def test_factice_jusqu_au_media(db_session: AsyncSession) -> None:
     assert [(item.width, item.height) for item in medias] == [(720, 720)] * 2
 
 
-# ── Choix du fournisseur ─────────────────────────────────────────────────────
+# ── Brancher un agrégateur ───────────────────────────────────────────────────
 
 
 async def test_get_provider_lit_le_catalogue(db_session: AsyncSession) -> None:
     await seed_catalog(db_session, CATALOG)
-    settings = real_settings(FAL_KEY=SecretStr("k"))
-    provider = await get_provider(db_session, MODELS["Seedance 2.5"].id, settings)
-    assert isinstance(provider, FalProvider)
-    assert provider.endpoint == SEEDANCE
+    model = await db_session.get(AiModel, MODELS["Seedance 2.5"].id)
+    assert model is not None
+    settings = real_settings()
+    for ref, name in (("baobab:studio/film", "baobab"), ("karite:film-x", "karite")):
+        model.provider_ref = ref  # changer d'agrégateur : une donnée, pas du code
+        provider = await get_provider(db_session, model.id, settings)
+        assert isinstance(provider, HttpVideoProvider)
+        assert provider.name == name
+        assert f"cle-{name}" in str(provider.client.auth)
     for model_id, code in (
         (uuid.uuid4(), "model_not_found"),
-        (MODELS["Seedance 2.5"].id, "model_kind_mismatch"),
+        (model.id, "model_kind_mismatch"),
+        (MODELS["FLUX 3"].id, "model_unavailable"),
         (MODELS["Eleven v4"].id, "model_unavailable"),
     ):
         with pytest.raises(AppError) as caught:
@@ -569,32 +690,104 @@ async def test_get_provider_lit_le_catalogue(db_session: AsyncSession) -> None:
         assert caught.value.code == code
 
 
-def test_cle_absente_ou_factice_en_production() -> None:
-    with pytest.raises(ProviderFailed):
-        build_provider(ModelKind.VIDEO, f"fal:{SEEDANCE}", real_settings())
+@pytest.mark.parametrize(
+    ("ref", "keys"),
+    [
+        ("baobab:studio/film", {}),  # clé absente
+        ("inconnu:film", KEYS),
+        ("baobab:studio/inconnu", KEYS),
+        ("nere:plume", KEYS),  # ne fait que du texte
+    ],
+)
+def test_agregateur_mal_branche(ref: str, keys: dict[str, SecretStr]) -> None:
+    with pytest.raises(ProviderFailed) as caught:
+        build_provider(ModelKind.VIDEO, ref, real_settings(AI_KEYS=keys))
+    assert (caught.value.code, caught.value.retryable) == ("provider_unavailable", False)
+
+
+def test_modele_de_texte_choisi_par_reglage() -> None:
+    llm = get_llm(real_settings(AI_LLM="nere:plume"))
+    assert isinstance(llm, HttpLLM)
+    assert (llm.name, llm.model) == ("nere", "plume")
     with pytest.raises(ProviderFailed):
         get_llm(real_settings())
+
+
+def test_factice_interdit_en_production() -> None:
     with pytest.raises(RuntimeError):
         get_llm(get_settings().model_copy(update={"ENV": "production"}))
+
+
+class SpecialVideo(FakeVideoProvider):
+    """Adaptateur écrit à la main, pour une API impossible à décrire."""
+
+    def __init__(self, aggregator: Aggregator, model: str, key: str) -> None:
+        super().__init__(f"{aggregator.name}/{model}/{key}")
+
+
+def test_adaptateur_sur_mesure(monkeypatch: pytest.MonkeyPatch) -> None:
+    special = describe("special", f"adapters: {{video: '{__name__}:SpecialVideo'}}")
+    monkeypatch.setitem(PLUGGED, "special", special)
+    settings = real_settings(AI_KEYS={"special": SecretStr("k")})
+    provider = build_provider(ModelKind.VIDEO, "special:film", settings)
+    assert isinstance(provider, SpecialVideo)
+    assert provider.endpoint == "special/film/k"
+
+
+def test_cles_lues_dans_l_environnement(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_KEYS__KARITE", "valeur")
+    settings = Settings()
+    assert settings.AI_KEYS["karite"].get_secret_value() == "valeur"
+    assert "valeur" not in repr(settings)
+
+
+def test_modele_a_copier_et_agregateurs_branches_valides() -> None:
+    assert read_aggregator(AGGREGATORS_DIR / "_modele.yaml").models
+    plugged = load_aggregators()
+    assert "_modele" not in plugged
+    for model in CATALOG.models:
+        if model.provider_ref:
+            name, _, ref = model.provider_ref.partition(":")
+            spec = plugged[name].models[ref]
+            durations = {str(value) for value in spec.values.get("duration", [])}
+            assert not durations or {str(d) for d in model.durations_s or []} <= durations
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"{prompt}"', '"{promt}"'),
+        ("{route}", "{rout}"),
+        ("{app}/requests/{id}/status", "{route}/requests/{id}/status"),
+        ("Key {key}", "Key {cle}"),
+        ("request_id", "request_id\n  inconnu: 1"),
+    ],
+)
+def test_description_fausse_refusee_au_chargement(old: str, new: str) -> None:
+    text = yaml.safe_dump(BAOBAB.model_dump(mode="json", exclude={"name"}, exclude_none=True))
+    describe("baobab", text)
+    assert old.strip('"') in text
+    with pytest.raises(ValidationError):
+        describe("baobab", text.replace(old.strip('"'), new.strip('"')))
 
 
 # ── Journal ──────────────────────────────────────────────────────────────────
 
 
 async def test_journal_sans_donnee_personnelle(
-    fal_api: respx.MockRouter, video: FalVideoProvider
+    api: respx.MockRouter, video: HttpVideoProvider
 ) -> None:
-    fal_api.post(SUBMIT).respond(json={"request_id": "req-1"})
-    fal_api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
-    fal_api.get(REQUEST).respond(
-        422, json={"detail": [{"type": "value_error", "msg": PROMPT, "input": IMAGE.url}]}
+    api.post(SUBMIT).respond(json={"request_id": "req-1"})
+    api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
+    api.get(REQUEST).respond(
+        422, json={"detail": [{"type": "value_error", "msg": PROMPT}, {"type": PROMPT}]}
     )
     with structlog.testing.capture_logs() as logs:
         await video.refresh(await submit(video))
     calls = [entry for entry in logs if entry["event"] == "ai_call"]
     assert [entry["status"] for entry in calls] == ["submitted", "failed"]
-    assert all(entry["model"] == SEEDANCE and "duration_s" in entry for entry in calls)
+    assert all(entry["model"] == "studio/film" and "duration_s" in entry for entry in calls)
     text = str(logs)
-    assert PROMPT not in text
-    assert "secret" not in text
-    assert "cle-fal" not in text
+    assert "value_error" in text
+    for private in (PROMPT, "secret", "cle-baobab"):
+        assert private not in text

@@ -4,7 +4,8 @@ Depuis backend/ :
     # Factice (par défaut) : sans réseau ni base ; le fichier est écrit dans le dossier courant
     uv run python scripts/try_provider.py --model seedance --prompt "Elle sourit"
 
-    # Réel : PAYANT. L'image vient de la table media, le résultat y est enregistré (même espace)
+    # Réel : PAYANT, et le modèle doit être relié à un agrégateur (provider_ref).
+    # L'image vient de la table media, le résultat y est enregistré (même espace)
     uv run python scripts/try_provider.py --mode real --model seedance --prompt "Elle sourit" \
 --image <media_id>
 

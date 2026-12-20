@@ -73,7 +73,8 @@ class AiModel(UUIDPrimaryKey, Timestamps, Base):
 
     name: Mapped[str] = mapped_column(String(120))
     provider: Mapped[str] = mapped_column(String(60))
-    # « <agrégateur>:<identifiant exact chez lui> », lu par la passerelle IA. `provider` n'est
+    # « <agrégateur>:<modèle chez lui> », lu par la passerelle IA. NULL : relié à aucun
+    # agrégateur, donc disponible en mode factice seulement. `provider` n'est
     # que la marque affichée au client.
     provider_ref: Mapped[str | None] = mapped_column(String(200))
     kind: Mapped[ModelKind] = mapped_column(String(10))

@@ -10,16 +10,19 @@ import asyncio
 import time
 import uuid
 from collections.abc import Sequence
-from functools import lru_cache
+from importlib import import_module
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.modules.ai_gateway.anthropic_llm import AnthropicLLM
+from app.modules.ai_gateway.aggregators import Aggregator, load_aggregators
 from app.modules.ai_gateway.errors import ProviderError, ProviderFailed, ProviderTimeout
 from app.modules.ai_gateway.fake import FakeImageProvider, FakeLLM, FakeVideoProvider
-from app.modules.ai_gateway.fal import FalClient, FalImageProvider, FalVideoProvider
+from app.modules.ai_gateway.http import unavailable
+from app.modules.ai_gateway.http_llm import HttpLLM
+from app.modules.ai_gateway.http_media import HttpImageProvider, HttpVideoProvider
 from app.modules.ai_gateway.interfaces import (
     ImageProvider,
     JobProvider,
@@ -41,15 +44,6 @@ from app.modules.media.storage import StorageBackend
 REF_URL_TTL = 6 * 3600
 
 
-def _missing_key(name: str) -> ProviderError:
-    return ProviderFailed(
-        "Le service d’IA est momentanément indisponible.",
-        code="provider_unavailable",
-        retryable=False,
-        detail=f"{name} manquante",
-    )
-
-
 def _unavailable() -> AppError:
     return AppError("model_unavailable", "Ce modèle n’est pas encore disponible.", 409)
 
@@ -62,28 +56,46 @@ def _is_fake(settings: Settings) -> bool:
     return True
 
 
-@lru_cache
-def _fal_client(api_key: str) -> FalClient:
-    return FalClient(api_key)
+def _connect(kind: ModelKind, ref: str, settings: Settings) -> Any:
+    """Adaptateur réel. ref : « <agrégateur>:<modèle chez lui> »."""
+    name, _, model = ref.partition(":")
+    aggregator = load_aggregators().get(name)
+    if aggregator is None:
+        raise unavailable(f"agrégateur {name} inconnu")
+    secret = settings.AI_KEYS.get(name)
+    key = secret.get_secret_value() if secret else ""
+    if not key and needs_key(aggregator):
+        raise unavailable(f"clé AI_KEYS__{name.upper()} manquante")
+    if path := aggregator.adapters.get(kind.value):
+        module, _, class_name = path.partition(":")
+        return getattr(import_module(module), class_name)(aggregator, model, key)
+    if kind is ModelKind.LLM and aggregator.llm:
+        return HttpLLM(aggregator, model, key)
+    http = {ModelKind.IMAGE: HttpImageProvider, ModelKind.VIDEO: HttpVideoProvider}.get(kind)
+    if http is None or aggregator.jobs is None or model not in aggregator.models:
+        raise unavailable(f"{name} : {model} n'est pas décrit")
+    return http(aggregator, model, key)
+
+
+def needs_key(aggregator: Aggregator) -> bool:
+    return bool(aggregator.auth or aggregator.adapters)
 
 
 def build_provider(kind: ModelKind, provider_ref: str | None, settings: Settings) -> JobProvider:
-    """Adaptateur d'un modèle. provider_ref : « <agrégateur>:<identifiant exact chez lui> »."""
-    if provider_ref is None or kind not in (ModelKind.IMAGE, ModelKind.VIDEO):
-        raise _unavailable()  # voix : J19, synchronisation des lèvres : J20
-    aggregator, _, endpoint = provider_ref.partition(":")
-    if _is_fake(settings):
+    """Adaptateur d'un modèle d'images ou de vidéos (voix : J19, lèvres : J20)."""
+    if kind not in (ModelKind.IMAGE, ModelKind.VIDEO):
+        raise _unavailable()
+    if _is_fake(settings):  # marche aussi pour un modèle qui n'est relié à aucun agrégateur
         fake = FakeImageProvider if kind is ModelKind.IMAGE else FakeVideoProvider
         return fake(
-            endpoint, delay_s=settings.AI_FAKE_DELAY_S, fail_rate=settings.AI_FAKE_FAIL_RATE
+            provider_ref or "fake",
+            delay_s=settings.AI_FAKE_DELAY_S,
+            fail_rate=settings.AI_FAKE_FAIL_RATE,
         )
-    if aggregator != "fal":
+    if provider_ref is None:
         raise _unavailable()
-    api_key = settings.FAL_KEY.get_secret_value()
-    if not api_key:
-        raise _missing_key("FAL_KEY")
-    real = FalImageProvider if kind is ModelKind.IMAGE else FalVideoProvider
-    return real(_fal_client(api_key), endpoint, settings.FAL_WEBHOOK_URL or None)
+    provider: JobProvider = _connect(kind, provider_ref, settings)
+    return provider
 
 
 async def get_provider(
@@ -122,10 +134,10 @@ def get_llm(settings: Settings | None = None) -> LLMProvider:
     settings = settings or get_settings()
     if _is_fake(settings):
         return FakeLLM(delay_s=settings.AI_FAKE_DELAY_S, fail_rate=settings.AI_FAKE_FAIL_RATE)
-    api_key = settings.ANTHROPIC_API_KEY.get_secret_value()
-    if not api_key:
-        raise _missing_key("ANTHROPIC_API_KEY")
-    return AnthropicLLM(api_key, settings.ANTHROPIC_MODEL)
+    if not settings.AI_LLM:
+        raise unavailable("AI_LLM manquant")
+    llm: LLMProvider = _connect(ModelKind.LLM, settings.AI_LLM, settings)
+    return llm
 
 
 async def media_refs(storage: StorageBackend, medias: Sequence[Media]) -> list[MediaRef]:

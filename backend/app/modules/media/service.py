@@ -280,10 +280,12 @@ async def list_media(
 MAX_DOWNLOAD = max(MAX_SIZE.values())
 
 
-async def download_file(url: str) -> tuple[bytes, str | None]:
+async def download_file(
+    url: str, headers: dict[str, str] | None = None
+) -> tuple[bytes, str | None]:
     async with (
         httpx.AsyncClient(timeout=120, follow_redirects=True) as client,
-        client.stream("GET", url) as response,
+        client.stream("GET", url, headers=headers) as response,
     ):
         response.raise_for_status()
         chunks: list[bytes] = []

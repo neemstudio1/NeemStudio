@@ -12,6 +12,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
@@ -99,13 +100,19 @@ class FakeProvider(JobProvider):
         self.fail_rate = fail_rate
 
     async def _start(self, **params: object) -> ProviderJob:
-        async def submit() -> str:
+        async def submit() -> ProviderJob:
             state: dict[str, object] = {
                 "id": uuid.uuid4().hex,
                 "ready": time.time() + self.delay_s,
                 "fail": int(random.random() < self.fail_rate),
             }
-            return urlencode(state | params)
+            return ProviderJob(
+                provider=self.name,
+                endpoint=self.endpoint,
+                provider_job_id=urlencode(state | params),
+                status=JobStatus.QUEUED,
+                created_at=datetime.now(UTC),
+            )
 
         return await self._submit(self.endpoint, submit)
 

@@ -1,14 +1,47 @@
-# 001 : agrégateur d'IA et modèle de texte
+# 001 : agrégateurs d'IA
 
 - **Date** : 20 décembre 2026
-- **Statut** : proposé ; essai réel avec nos clés à faire
+- **Statut** : accepté ; choix de l'agrégateur à faire
 
 ## Décision
 
-- **Images, vidéos et voix : fal.ai.** C'est le seul des trois à proposer les 13 modèles du catalogue.
-- **Textes : Claude (Anthropic)**, modèle `claude-opus-5-5`, réglable par `ANTHROPIC_MODEL`.
+**Aucun agrégateur n'est imposé, ni écrit dans le code.** La passerelle accepte n'importe lequel, et
+plusieurs à la fois : un pour les vidéos, un autre pour les images, un troisième pour les textes.
 
-## Comparaison des agrégateurs
+Un agrégateur est décrit par un fichier
+`backend/app/modules/ai_gateway/aggregators/<nom>.yaml` : adresses, authentification, paramètres de
+chaque modèle, endroit où lire le résultat, le coût et les erreurs.
+
+## Brancher un agrégateur
+
+1. Copier `aggregators/_modele.yaml` (commenté) en `<nom>.yaml` et l'adapter avec la documentation
+   de l'agrégateur.
+2. Mettre sa clé dans `backend/.env` : `AI_KEYS__<NOM>=…`
+3. Relier nos modèles dans `catalog/data/models.yaml` : `provider_ref: "<nom>:<modèle>"`, puis
+   relancer `scripts/seed_catalog.py`. Pour les textes : `AI_LLM=<nom>:<modèle>`.
+4. Essayer : `uv run python scripts/try_provider.py --mode real …` (payant).
+
+Changer d'agrégateur pour un modèle revient à changer son `provider_ref`. `ai_models.provider` reste
+la marque affichée au client.
+
+## Ce qu'un fichier sait décrire
+
+- Génération en file d'attente (dépôt, suivi, résultat) ou réponse immédiate.
+- Images envoyées par adresse ou dans la demande ; fichiers reçus par adresse ou dans la réponse.
+- Erreurs signalées par le code HTTP ou dans une réponse 200.
+- Coût annoncé par l'agrégateur, sinon calculé avec son tarif public.
+- Textes : réponse JSON garantie par l'agrégateur, sinon demandée dans la consigne et contrôlée.
+
+Une API impossible à décrire ainsi (signature particulière, envoi de fichiers en plusieurs parties)
+demande une petite classe Python, déclarée dans `adapters`. Les webhooks arrivent avec la table
+`jobs` (J10) ; d'ici là, la passerelle interroge l'agrégateur.
+
+## Pour choisir
+
+À vérifier chez un candidat : modèles du catalogue proposés, prix, générations simultanées,
+coût réel par demande, durée de conservation des fichiers, webhooks signés.
+
+## Comparaison, pour information
 
 | | fal.ai | Replicate | kie.ai |
 |---|---|---|---|
@@ -19,15 +52,12 @@
 | Coût réel par demande | Oui : unités facturées x tarif de notre compte | Non étudié | Crédits consommés |
 | Fiabilité annoncée | Relance automatique ; erreurs serveur non facturées | Non étudiée | Reconnaît des instabilités occasionnelles |
 
-Le prix de kie.ai est attractif, mais il manque des modèles et le service est moins prévisible. La
-passerelle permet de l'ajouter plus tard pour certains modèles, sans toucher aux Studios.
+**Soul 2.0**, cité dans la tâche, n'est ni dans notre catalogue ni trouvé chez fal.ai.
 
-**Soul 2.0**, cité dans la tâche, n'est pas dans notre catalogue et n'a pas été trouvé chez fal.ai.
+## Ordre de grandeur des coûts
 
-## Modèles retenus et coût réel
-
-Prix publics de fal.ai relevés le 20 décembre 2026, aux réglages de la passerelle : 720p (1080p
-pour MAGI-2) et sans son. Ils changent souvent.
+Prix publics relevés chez fal.ai le 20 décembre 2026, en 720p (1080p pour MAGI-2) et sans son. Ils
+changent souvent, et d'un agrégateur à l'autre.
 
 | Modèle | Identifiant chez fal.ai | Coût pour nous | Prix client |
 |---|---|---|---|
@@ -53,26 +83,6 @@ Autres points à surveiller :
 - **Veo 3** : un article de blog annonce le retrait de Veo chez fal.ai au 17 novembre 2026. Le
   catalogue officiel le donnait encore actif le 20 décembre.
 - **Seed Speech** : le français fait partie des langues annoncées, les voix restent à écouter (J19).
-
-## Pourquoi Claude pour les textes
-
-- Réponses JSON contraintes par un schéma, ce que demandent les scripts et storyboards.
-- Coût par appel calculable : 4 $ par million de jetons lus, 20 $ par million de jetons écrits.
-- La qualité n'a pas été comparée à celle d'OpenAI sur nos textes. L'interface `LLMProvider` permet
-  d'ajouter OpenAI sans modifier les Studios.
-
-Le paramètre `temperature` de l'interface est ignoré : les modèles Claude actuels le refusent. Si un
-filtre de sécurité refuse une demande, l'API d'Anthropic la relance seule sur un autre modèle Claude
-(option `fallbacks`, en bêta).
-
-## Conséquences
-
-- `ai_models.provider_ref` contient `fal:<identifiant>`. Le préfixe choisit l'adaptateur ;
-  `ai_models.provider` reste la marque affichée au client.
-- fal.ai garde un résultat une heure au plus et les fichiers 7 jours (notre réglage) : ils sont
-  copiés dans notre stockage dès la fin.
-- La vérification du webhook est prête, mais sa route arrive avec la table `jobs` (J10). D'ici là, la
-  passerelle interroge fal.ai.
 
 ## Sources
 

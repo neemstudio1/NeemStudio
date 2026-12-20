@@ -49,6 +49,8 @@ class ProviderJob:
     error: ProviderError | None = None
     # Ce que le fournisseur nous facture, en dollars. None : pas encore connu.
     real_cost: Decimal | None = None
+    # Tarif public de la demande, calculé au dépôt.
+    planned_cost: Decimal | None = None
 
     @property
     def is_done(self) -> bool:
@@ -114,32 +116,30 @@ class JobProvider(ABC):
             )
         return updated
 
-    async def _submit(self, endpoint: str, submit: Callable[[], Awaitable[str]]) -> ProviderJob:
+    async def _submit(
+        self, endpoint: str, submit: Callable[[], Awaitable[ProviderJob]]
+    ) -> ProviderJob:
+        """Dépose une demande, et journalise ce qu'il en advient."""
         start = time.perf_counter()
+        error: ProviderError | None = None
+        job: ProviderJob | None = None
         try:
-            provider_job_id = await submit()
+            job = await submit()
         except ProviderError as exc:
+            error = exc
+            raise
+        finally:
+            # Un agrégateur sans file d'attente répond directement par le résultat.
+            status = "submitted" if job is None or not job.is_done else job.status.value
             log_call(
                 provider=self.name,
                 model=endpoint,
-                status="rejected",
+                status="rejected" if error else status,
                 duration_s=time.perf_counter() - start,
-                error=exc,
+                real_cost=job.real_cost if job else None,
+                error=error or (job.error if job else None),
             )
-            raise
-        log_call(
-            provider=self.name,
-            model=endpoint,
-            status="submitted",
-            duration_s=time.perf_counter() - start,
-        )
-        return ProviderJob(
-            provider=self.name,
-            endpoint=endpoint,
-            provider_job_id=provider_job_id,
-            status=JobStatus.QUEUED,
-            created_at=datetime.now(UTC),
-        )
+        return job
 
 
 def failed(job: ProviderJob, error: ProviderError) -> ProviderJob:

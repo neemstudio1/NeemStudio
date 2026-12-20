@@ -83,9 +83,7 @@ class ModelEntry(BaseModel):
     id: uuid.UUID
     name: str = Field(max_length=120)
     provider: str = Field(max_length=60)
-    provider_ref: str | None = Field(
-        default=None, max_length=200, pattern=r"^fal:[a-z0-9-]+(/[a-z0-9._-]+)+$"
-    )
+    provider_ref: str | None = Field(default=None, max_length=200, pattern=r"^[a-z0-9_]+:\S+$")
     kind: ModelKind
     pricing_unit: PricingUnit
     credit_cost: Decimal = Field(ge=0, max_digits=10, decimal_places=2)

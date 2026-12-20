@@ -8,7 +8,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_nested_delimiter="__", extra="ignore"
+    )
 
     ENV: Literal["local", "test", "staging", "production"] = "local"
     LOG_LEVEL: str = "INFO"
@@ -48,11 +50,10 @@ class Settings(BaseSettings):
     AI_PROVIDER_MODE: Literal["fake", "real"] = "fake"
     AI_FAKE_DELAY_S: float = Field(default=2.0, ge=0)
     AI_FAKE_FAIL_RATE: float = Field(default=0.0, ge=0, le=1)
-    FAL_KEY: SecretStr = SecretStr("")
-    # Adresse appelée par fal à la fin d'une génération (J10). Vide : on interroge son état.
-    FAL_WEBHOOK_URL: str = ""
-    ANTHROPIC_API_KEY: SecretStr = SecretStr("")
-    ANTHROPIC_MODEL: str = "claude-opus-5-5"
+    # Clé de chaque agrégateur décrit dans ai_gateway/aggregators/ : AI_KEYS__<NOM>=…
+    AI_KEYS: dict[str, SecretStr] = {}
+    # Modèle de texte : « <agrégateur>:<modèle chez lui> ».
+    AI_LLM: str = ""
 
     # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
     CELERY_TASK_ALWAYS_EAGER: bool = False

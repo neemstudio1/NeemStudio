@@ -1,0 +1,116 @@
+# MODÈLE À COPIER pour brancher un agrégateur d'IA. Ce fichier-ci est ignoré (nom en « _ »).
+#
+#   1. Copier ce fichier en <nom>.yaml (minuscules, chiffres, _) et l'adapter avec la
+#      documentation de l'agrégateur. Supprimer les sections inutiles.
+#   2. Mettre sa clé dans backend/.env :  AI_KEYS__<NOM>=…   (jamais dans ce fichier)
+#   3. Y relier nos modèles, dans catalog/data/models.yaml :
+#          provider_ref: "<nom>:<modèle>"        <modèle> : une clé de la section models
+#      puis relancer scripts/seed_catalog.py. Pour les textes :  AI_LLM=<nom>:<modèle>
+#   4. Essayer :  uv run python scripts/try_provider.py --mode real --model … --prompt …
+#
+# {variable}     : remplacée à chaque demande. Si elle est vide, sa ligne n'est pas envoyée.
+# chemin         : où lire une valeur dans une réponse. « data.id », « choices.0.text »,
+#                  « images.*.url » (toutes les images).
+
+# En-têtes d'authentification
+auth:
+  Authorization: "Bearer {key}"
+
+# Délai maximal d'une réponse, en secondes
+timeout_s: 60
+
+# Seulement si l'agrégateur répond HTTP 200 même en cas d'erreur
+success:
+  path: code
+  values: [200]
+
+# Facultatif : sans cette section, une erreur est comprise d'après son code HTTP
+errors:
+  paths: [error.type]
+  refused: [content_policy]      # contenu refusé par les filtres du modèle
+  invalid: [bad_parameter]       # demande à corriger
+  timeout: [generation_timeout]
+  temporary: [overloaded]        # panne passagère
+
+# ── Images et vidéos ────────────────────────────────────────────────────────
+jobs:
+  url: "https://api.exemple.com/v1/{model}/generate"
+  headers: {}
+  images_as: url                 # url | base64 | data_uri
+  # Suivi de la demande. Supprimer id et status si la réponse contient déjà le fichier.
+  id: data.task_id
+  status:
+    url: "https://api.exemple.com/v1/tasks/{id}"
+    path: data.status
+    queued: [waiting]
+    running: [processing]
+    succeeded: [done]
+    failed: [error]
+    # result_url: "https://api.exemple.com/v1/tasks/{id}/result"
+  outputs:
+    paths: [data.video_url, data.images.*.url]
+    encoding: url                # url | base64
+    needs_key: false             # true : la clé est exigée pour télécharger
+  # Ce que l'agrégateur dit avoir facturé (path ou header), x unit_price en dollars
+  cost:
+    path: data.credits_used
+    unit_price: 0.005
+
+# ── Textes ──────────────────────────────────────────────────────────────────
+# Variables : model, messages, system, max_tokens, temperature, schema
+llm:
+  url: "https://api.exemple.com/v1/chat/completions"
+  body:
+    model: "{model}"
+    messages: "{messages}"
+    max_tokens: "{max_tokens}"
+    temperature: "{temperature}" # à supprimer si le modèle refuse ce réglage
+  system: message                # message | field (alors utiliser {system} dans body)
+  # Facultatif : réponse JSON garantie par l'agrégateur
+  schema_body:
+    response_format:
+      type: json_schema
+      json_schema: {name: reponse, strict: true, schema: "{schema}"}
+  text: choices.0.message.content
+  stop: choices.0.finish_reason
+  truncated: [length]
+  refused: [content_filter]
+  tokens_in: usage.prompt_tokens
+  tokens_out: usage.completion_tokens
+
+# ── Modèles ─────────────────────────────────────────────────────────────────
+# Variables : model, prompt, ratio ; image : images, n, seed ; vidéo : image, end_image, duration,
+# resolution, audio
+models:
+  exemple-video:
+    body:
+      prompt: "{prompt}"
+      image_url: "{image}"
+      last_image_url: "{end_image}"
+      seconds: "{duration}"
+      size: "{ratio}"
+      quality: "{resolution}"
+      sound: "{audio}"
+    # Valeurs acceptées. Liste : telles quelles. Table : « la nôtre : celle de l'agrégateur ».
+    # La première résolution est celle par défaut. Garder les guillemets autour de "9:16".
+    values:
+      duration: {5: "5s", 10: "10s"}
+      ratio: {"9:16": portrait, "16:9": landscape}
+      resolution: [720p, 1080p]
+    # Tarif public, utilisé si l'agrégateur n'annonce pas ce qu'il facture :
+    # per = request | image | second ; amount = un montant, ou un par résolution
+    price: {per: second, amount: {720p: 0.08, 1080p: 0.12}}
+
+  exemple-image:
+    body: {prompt: "{prompt}", aspect_ratio: "{ratio}", count: "{n}", seed: "{seed}"}
+    with_images:                 # si l'appel change quand il y a des images de référence
+      body: {prompt: "{prompt}", aspect_ratio: "{ratio}", count: "{n}", inputs: "{images}"}
+    max_images: 4
+    values: {n: [1, 2, 3, 4]}
+    price: {per: image, amount: 0.04}
+
+  exemple-texte: {price_in: 1, price_out: 5} # dollars par million de jetons lus, écrits
+
+# API impossible à décrire ainsi (signature particulière, envoi de fichiers…) : écrire une classe
+# Python qui hérite de ImageProvider, VideoProvider ou LLMProvider (interfaces.py).
+# adapters: {video: "app.modules.ai_gateway.adapters.exemple:ExempleVideo"}
