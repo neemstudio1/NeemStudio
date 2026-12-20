@@ -20,6 +20,8 @@ dependencies = [
     "av>=19.1.0",
     "boto3>=1.44.23",
     "pyyaml>=6.0.4",
+    "anthropic>=2.23.0",
+    "httpx2>=2.18.1",
 ]
 
 [dependency-groups]
@@ -31,6 +33,7 @@ dev = [
     "asyncpg-stubs>=0.32.0",
     "moto[s3,server]>=5.2.7",
     "types-pyyaml>=6.0.12.20261217",
+    "respx>=0.23.1",
 ]
 
 [tool.uv]

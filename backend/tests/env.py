@@ -21,4 +21,10 @@ os.environ.update(
     KEY_API_BREVO="",
     EMAIL_FROM="",
     APP_URL="http://localhost:5173",
+    AI_PROVIDER_MODE="fake",
+    AI_FAKE_DELAY_S="0",
+    AI_FAKE_FAIL_RATE="0",
+    FAL_KEY="",
+    FAL_WEBHOOK_URL="",
+    ANTHROPIC_API_KEY="",
 )

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -43,6 +43,16 @@ class Settings(BaseSettings):
     S3_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     # Adresse publique du bucket public en mode S3 (ex. domaine R2) ; vide = non disponible.
     S3_PUBLIC_BASE_URL: str = ""
+
+    # Passerelle IA. « fake » : médias d'exemple, sans réseau ni dépense ; interdit en production.
+    AI_PROVIDER_MODE: Literal["fake", "real"] = "fake"
+    AI_FAKE_DELAY_S: float = Field(default=2.0, ge=0)
+    AI_FAKE_FAIL_RATE: float = Field(default=0.0, ge=0, le=1)
+    FAL_KEY: SecretStr = SecretStr("")
+    # Adresse appelée par fal à la fin d'une génération (J10). Vide : on interroge son état.
+    FAL_WEBHOOK_URL: str = ""
+    ANTHROPIC_API_KEY: SecretStr = SecretStr("")
+    ANTHROPIC_MODEL: str = "claude-opus-5-5"
 
     # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
     CELERY_TASK_ALWAYS_EAGER: bool = False

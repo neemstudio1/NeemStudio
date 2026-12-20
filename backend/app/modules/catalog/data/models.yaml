@@ -1,7 +1,8 @@
 # Modèles d'IA proposés (MODELS_IMG / MODELS_VID / MODELS_AUD du prototype V19).
 # credit_cost : prix client en crédits par unité (pricing_unit). Changer une valeur puis
 # relancer le seed met le catalogue à jour.
-# provider_ref : identifiant exact chez le fournisseur retenu (rempli en J09).
+# provider_ref : « fal:<identifiant exact chez fal.ai> » (docs/decisions/001-agregateur-ia.md).
+# Un modèle image ou vidéo doit aussi être décrit dans app/modules/ai_gateway/fal_models.py.
 # Coûts des modèles audio : absents du prototype, valeurs provisoires À CONFIRMER.
 # id : uuid fixe, clé du seed : ne jamais le modifier.
 
@@ -13,14 +14,14 @@ models:
   pricing_unit: per_image
   credit_cost: 1.5
   badge: Top
-  provider_ref: null
+  provider_ref: fal:fal-ai/nano-banana-2
 - id: 41896a7d-0624-4d42-b0e0-0df6e5dcd20c
   name: GPT Image 2
   provider: OpenAI
   kind: image
   pricing_unit: per_image
   credit_cost: 4
-  provider_ref: null
+  provider_ref: fal:openai/gpt-image-2
 - id: dc3aed8a-6975-44be-9231-8fbe9af37602
   name: Seedream 5
   provider: ByteDance
@@ -28,21 +29,21 @@ models:
   pricing_unit: per_image
   credit_cost: 2
   badge: New
-  provider_ref: null
+  provider_ref: fal:bytedance/seedream/v5/pro/text-to-image
 - id: a2312dff-8b58-443e-b10a-648c2a2e1c98
   name: Kling Image 4
   provider: Kuaishou
   kind: image
   pricing_unit: per_image
   credit_cost: 2
-  provider_ref: null
+  provider_ref: fal:kling/v4/text-to-image
 - id: 5cf9a45b-8f57-4b43-8480-695407e98145
   name: FLUX 3
   provider: Black Forest Labs
   kind: image
   pricing_unit: per_image
   credit_cost: 3
-  provider_ref: null
+  provider_ref: fal:blackforestlabs/flux-3/text-to-image
 - id: a13a0342-038b-4326-92ea-2f03bf9b71aa
   name: Seedance 2.5
   provider: ByteDance
@@ -51,7 +52,7 @@ models:
   credit_cost: 6
   durations_s: [5, 10]
   badge: Top
-  provider_ref: null
+  provider_ref: fal:bytedance/seedance-2.5/image-to-video
 - id: 0e05bc4a-b17a-4c55-b6c6-760315bb13d8
   name: Kling 3.0
   provider: Kuaishou
@@ -59,7 +60,7 @@ models:
   pricing_unit: per_5s_video
   credit_cost: 8
   durations_s: [5, 10]
-  provider_ref: null
+  provider_ref: fal:fal-ai/kling-video/v3/standard/image-to-video
 - id: c35f9ee3-1fea-4773-ade4-f488db1e16ac
   name: Wan 3.0
   provider: Alibaba
@@ -67,7 +68,7 @@ models:
   pricing_unit: per_5s_video
   credit_cost: 4
   durations_s: [5, 8]
-  provider_ref: null
+  provider_ref: fal:alibaba/wan-3.0/image-to-video
 - id: 83d0a9ab-f1e4-464c-a8de-7fb9b92b0c75
   name: MAGI-2
   provider: Sand AI
@@ -76,7 +77,7 @@ models:
   credit_cost: 2.5
   durations_s: [5, 10, 30]
   badge: New
-  provider_ref: null
+  provider_ref: fal:sand-ai/magi-2/image-to-video
 - id: 03f7a59f-36f9-4063-8da6-52a34cac2bfa
   name: Veo 3
   provider: Google
@@ -84,7 +85,7 @@ models:
   pricing_unit: per_5s_video
   credit_cost: 12
   durations_s: [8]
-  provider_ref: null
+  provider_ref: fal:fal-ai/veo3/image-to-video
 - id: 2799afcf-031a-487a-975f-28f347a06d9d
   name: Eleven v4
   provider: ElevenLabs
@@ -92,18 +93,18 @@ models:
   pricing_unit: per_1000_chars
   credit_cost: 3
   badge: New
-  provider_ref: null
+  provider_ref: fal:elevenlabs/tts/eleven-v4
 - id: 327dc6c5-8edd-48ec-af1d-48b027dc3a5e
   name: MiniMax Speech HD
   provider: MiniMax
   kind: tts
   pricing_unit: per_1000_chars
   credit_cost: 2
-  provider_ref: null
+  provider_ref: fal:fal-ai/minimax/speech-2.8-hd
 - id: c5d901ad-41fd-4dc8-84be-86de8d6e7f65
   name: Seed Speech
   provider: ByteDance
   kind: tts
   pricing_unit: per_1000_chars
   credit_cost: 1.5
-  provider_ref: null
+  provider_ref: fal:fal-ai/bytedance/seed-speech/tts/v2

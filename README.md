@@ -192,6 +192,36 @@ Les fichiers ne passent jamais par l’API : le navigateur les envoie directemen
   profil affiche les miniatures et ne charge une vidéo qu’à la lecture. Banc d’essai :
   http://localhost:5173/design/medias (développement uniquement).
 
+### Passerelle IA
+
+Tout appel à une IA passe par `backend/app/modules/ai_gateway/`. Le reste du code ne connaît que
+`interfaces.py`, jamais un fournisseur. Choix de fal.ai et de Claude, prix et limites :
+[docs/decisions/001-agregateur-ia.md](docs/decisions/001-agregateur-ia.md).
+
+```python
+from app.modules.ai_gateway.service import get_llm, get_video_provider, media_refs, save_outputs
+
+provider = await get_video_provider(db, model_id)        # uuid du modèle dans ai_models
+[image] = await media_refs(storage, [media])             # URL signée de notre image privée
+job = await provider.generate(prompt, image, duration_s=5, ratio="9:16")
+job = await provider.refresh(job)                        # à répéter jusqu'à job.is_done
+medias = await save_outputs(db, storage, provider, job, workspace_id=ws, kind=MediaKind.VIDEO)
+
+script = (await get_llm().complete(messages, schema=Script)).output   # objet Pydantic validé
+```
+
+- **`AI_PROVIDER_MODE=fake`** (par défaut, et en CI) : médias d’exemple, sans réseau ni dépense ;
+  `AI_FAKE_FAIL_RATE` simule des échecs. Refusé quand `ENV=production`. **`real`** : il faut
+  `FAL_KEY` et `ANTHROPIC_API_KEY` dans `backend/.env`, et chaque génération est payante.
+- **Erreurs** : `ProviderRateLimited`, `ProviderInvalidInput`, `ProviderFailed`,
+  `ProviderTimeout`. `retryable` dit si relancer a un sens ; un dépôt resté sans réponse ne
+  l’est pas, pour ne pas payer deux fois.
+- **Format de la vidéo** : Seedance et Kling suivent l’image de départ, sans tenir compte de
+  `ratio`. Cette image doit donc déjà être au bon format.
+- **Ajouter un modèle** : une entrée dans `catalog/data/models.yaml`
+  (`provider_ref: fal:<identifiant>`) et, pour une image ou une vidéo, dans `fal_models.py`.
+- **Essayer** : `uv run python scripts/try_provider.py --help`.
+
 ### Catalogue (Studios, modèles IA, formats)
 
 Le catalogue est une donnée de référence, versionnée dans le dépôt :

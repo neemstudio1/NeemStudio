@@ -280,7 +280,7 @@ async def list_media(
 MAX_DOWNLOAD = max(MAX_SIZE.values())
 
 
-async def _download(url: str) -> tuple[bytes, str | None]:
+async def download_file(url: str) -> tuple[bytes, str | None]:
     async with (
         httpx.AsyncClient(timeout=120, follow_redirects=True) as client,
         client.stream("GET", url) as response,
@@ -314,7 +314,7 @@ async def save_generated_media(
     directement « ready ». L'appelant planifie la miniature (enqueue_thumbnail) après le commit.
     """
     if isinstance(content, str):
-        data, remote_mime = await _download(content)
+        data, remote_mime = await download_file(content)
         mime = mime or remote_mime
     else:
         data = content
