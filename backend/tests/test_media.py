@@ -417,7 +417,7 @@ async def test_save_generated_media(
         assert url == "https://fournisseur.test/out.mp4"
         return mp4(2), "video/mp4"
 
-    monkeypatch.setattr(service, "_download", fake_download)
+    monkeypatch.setattr(service, "download_file", fake_download)
     async with sessions() as session, session.begin():
         image = await service.save_generated_media(
             session,

@@ -1,0 +1,200 @@
+"""Point d'entrée de la passerelle : ce que les autres modules appellent.
+
+provider = await get_video_provider(db, model_id)
+job = await provider.generate(prompt, image, duration_s=5, ratio="9:16")
+job = await provider.refresh(job)  # jusqu'à job.is_done
+medias = await save_outputs(db, storage, provider, job, workspace_id=..., kind=...)
+"""
+
+import asyncio
+import time
+import uuid
+from collections.abc import Sequence
+from importlib import import_module
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.modules.ai_gateway.aggregators import Aggregator, load_aggregators
+from app.modules.ai_gateway.errors import ProviderError, ProviderFailed, ProviderTimeout
+from app.modules.ai_gateway.fake import FakeImageProvider, FakeLLM, FakeVideoProvider
+from app.modules.ai_gateway.http import unavailable
+from app.modules.ai_gateway.http_llm import HttpLLM
+from app.modules.ai_gateway.http_media import HttpImageProvider, HttpVideoProvider
+from app.modules.ai_gateway.interfaces import (
+    ImageProvider,
+    JobProvider,
+    JobStatus,
+    LLMProvider,
+    MediaRef,
+    ProviderJob,
+    VideoProvider,
+)
+from app.modules.catalog.models import AiModel
+from app.modules.catalog.rules import ModelKind
+from app.modules.media.models import Media
+from app.modules.media.probe import UnreadableMediaError
+from app.modules.media.rules import MediaKind
+from app.modules.media.service import save_generated_media
+from app.modules.media.storage import StorageBackend
+
+# Les images attendent parfois longtemps dans la file du fournisseur.
+REF_URL_TTL = 6 * 3600
+
+
+def _unavailable() -> AppError:
+    return AppError("model_unavailable", "Ce modèle n’est pas encore disponible.", 409)
+
+
+def _is_fake(settings: Settings) -> bool:
+    if settings.AI_PROVIDER_MODE != "fake":
+        return False
+    if settings.is_production:  # sinon des clients paieraient des images d'exemple
+        raise RuntimeError("AI_PROVIDER_MODE=fake est interdit en production")
+    return True
+
+
+def _connect(kind: ModelKind, ref: str, settings: Settings) -> Any:
+    """Adaptateur réel. ref : « <agrégateur>:<modèle chez lui> »."""
+    name, _, model = ref.partition(":")
+    aggregator = load_aggregators().get(name)
+    if aggregator is None:
+        raise unavailable(f"agrégateur {name} inconnu")
+    secret = settings.AI_KEYS.get(name)
+    key = secret.get_secret_value() if secret else ""
+    if not key and needs_key(aggregator):
+        raise unavailable(f"clé AI_KEYS__{name.upper()} manquante")
+    if path := aggregator.adapters.get(kind.value):
+        module, _, class_name = path.partition(":")
+        return getattr(import_module(module), class_name)(aggregator, model, key)
+    if kind is ModelKind.LLM and aggregator.llm:
+        return HttpLLM(aggregator, model, key)
+    http = {ModelKind.IMAGE: HttpImageProvider, ModelKind.VIDEO: HttpVideoProvider}.get(kind)
+    if http is None or aggregator.jobs is None or model not in aggregator.models:
+        raise unavailable(f"{name} : {model} n'est pas décrit")
+    return http(aggregator, model, key)
+
+
+def needs_key(aggregator: Aggregator) -> bool:
+    return bool(aggregator.auth or aggregator.adapters)
+
+
+def build_provider(kind: ModelKind, provider_ref: str | None, settings: Settings) -> JobProvider:
+    """Adaptateur d'un modèle d'images ou de vidéos (voix : J19, lèvres : J20)."""
+    if kind not in (ModelKind.IMAGE, ModelKind.VIDEO):
+        raise _unavailable()
+    if _is_fake(settings):  # marche aussi pour un modèle qui n'est relié à aucun agrégateur
+        fake = FakeImageProvider if kind is ModelKind.IMAGE else FakeVideoProvider
+        return fake(
+            provider_ref or "fake",
+            delay_s=settings.AI_FAKE_DELAY_S,
+            fail_rate=settings.AI_FAKE_FAIL_RATE,
+        )
+    if provider_ref is None:
+        raise _unavailable()
+    provider: JobProvider = _connect(kind, provider_ref, settings)
+    return provider
+
+
+async def get_provider(
+    db: AsyncSession, model_id: uuid.UUID, settings: Settings | None = None
+) -> JobProvider:
+    """Adaptateur d'un modèle du catalogue, selon son provider_ref."""
+    model = await db.get(AiModel, model_id)
+    if model is None or not model.is_active:
+        raise AppError("model_not_found", "Modèle d’IA introuvable.", 404)
+    return build_provider(ModelKind(model.kind), model.provider_ref, settings or get_settings())
+
+
+def _mismatch() -> AppError:
+    return AppError("model_kind_mismatch", "Ce modèle ne convient pas à cette étape.", 422)
+
+
+async def get_image_provider(
+    db: AsyncSession, model_id: uuid.UUID, settings: Settings | None = None
+) -> ImageProvider:
+    provider = await get_provider(db, model_id, settings)
+    if not isinstance(provider, ImageProvider):
+        raise _mismatch()
+    return provider
+
+
+async def get_video_provider(
+    db: AsyncSession, model_id: uuid.UUID, settings: Settings | None = None
+) -> VideoProvider:
+    provider = await get_provider(db, model_id, settings)
+    if not isinstance(provider, VideoProvider):
+        raise _mismatch()
+    return provider
+
+
+def get_llm(settings: Settings | None = None) -> LLMProvider:
+    settings = settings or get_settings()
+    if _is_fake(settings):
+        return FakeLLM(delay_s=settings.AI_FAKE_DELAY_S, fail_rate=settings.AI_FAKE_FAIL_RATE)
+    if not settings.AI_LLM:
+        raise unavailable("AI_LLM manquant")
+    llm: LLMProvider = _connect(ModelKind.LLM, settings.AI_LLM, settings)
+    return llm
+
+
+async def media_refs(storage: StorageBackend, medias: Sequence[Media]) -> list[MediaRef]:
+    """URL temporaires de nos fichiers privés, lisibles par le fournisseur."""
+    urls = await storage.create_read_urls(
+        [media.storage_key for media in medias], expires_in=REF_URL_TTL
+    )
+    return [MediaRef(urls[media.storage_key]) for media in medias]
+
+
+async def wait(
+    provider: JobProvider, job: ProviderJob, *, timeout_s: float = 900, every_s: float = 3
+) -> ProviderJob:
+    """Attend la fin (scripts et tâches de fond, jamais une requête HTTP). Une panne passagère du
+    fournisseur n'interrompt pas l'attente."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            job = await provider.refresh(job)
+        except ProviderError as exc:
+            if not exc.retryable:
+                raise
+        if job.is_done:
+            return job
+        if time.monotonic() >= deadline:
+            raise ProviderTimeout(detail=f"toujours en cours après {timeout_s:.0f} s")
+        await asyncio.sleep(every_s)
+
+
+async def save_outputs(
+    db: AsyncSession,
+    storage: StorageBackend,
+    provider: JobProvider,
+    job: ProviderJob,
+    *,
+    workspace_id: uuid.UUID,
+    kind: MediaKind,
+    created_by: uuid.UUID | None = None,
+) -> list[Media]:
+    """Copie les fichiers produits dans notre stockage. L'appelant planifie les miniatures
+    (enqueue_thumbnail) après le commit."""
+    if job.status is not JobStatus.SUCCEEDED:
+        raise job.error or ProviderFailed(detail="génération non terminée")
+    medias = []
+    for url in job.output_urls:
+        file = await provider.download(url, kind)
+        try:
+            media = await save_generated_media(
+                db,
+                storage,
+                workspace_id=workspace_id,
+                content=file.content,
+                kind=kind,
+                mime=file.mime,
+                created_by=created_by,
+            )
+        except UnreadableMediaError as exc:
+            raise ProviderFailed(detail="fichier illisible") from exc
+        medias.append(media)
+    return medias

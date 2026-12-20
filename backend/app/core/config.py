@@ -3,12 +3,14 @@
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_nested_delimiter="__", extra="ignore"
+    )
 
     ENV: Literal["local", "test", "staging", "production"] = "local"
     LOG_LEVEL: str = "INFO"
@@ -43,6 +45,15 @@ class Settings(BaseSettings):
     S3_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     # Adresse publique du bucket public en mode S3 (ex. domaine R2) ; vide = non disponible.
     S3_PUBLIC_BASE_URL: str = ""
+
+    # Passerelle IA. « fake » : médias d'exemple, sans réseau ni dépense ; interdit en production.
+    AI_PROVIDER_MODE: Literal["fake", "real"] = "fake"
+    AI_FAKE_DELAY_S: float = Field(default=2.0, ge=0)
+    AI_FAKE_FAIL_RATE: float = Field(default=0.0, ge=0, le=1)
+    # Clé de chaque agrégateur décrit dans ai_gateway/aggregators/ : AI_KEYS__<NOM>=…
+    AI_KEYS: dict[str, SecretStr] = {}
+    # Modèle de texte : « <agrégateur>:<modèle chez lui> ».
+    AI_LLM: str = ""
 
     # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
     CELERY_TASK_ALWAYS_EAGER: bool = False

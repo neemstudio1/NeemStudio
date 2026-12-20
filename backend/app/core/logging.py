@@ -50,6 +50,9 @@ def configure_logging(level: str = "INFO", *, json_logs: bool = True) -> None:
     root.handlers = [handler]
     root.setLevel(level.upper())
 
+    # httpx écrit l'adresse complète de chaque appel, jetons des URL signées compris.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
     # uvicorn.access fait doublon avec le log de RequestContextMiddleware.
     logging.getLogger("uvicorn.access").handlers = []
     logging.getLogger("uvicorn.access").propagate = False

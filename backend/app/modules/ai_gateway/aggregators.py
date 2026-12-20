@@ -1,0 +1,220 @@
+"""Agrégateurs d'IA : chacun est décrit par un fichier aggregators/<nom>.yaml, jamais par du code.
+
+Mode d'emploi et exemple commenté : aggregators/_modele.yaml. La clé d'un agrégateur se range dans
+la variable d'environnement AI_KEYS__<NOM>.
+"""
+
+import re
+from collections.abc import Iterator
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+AGGREGATORS_DIR = Path(__file__).parent / "aggregators"
+
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+Scalar = str | int | float | bool | None
+
+MEDIA_VARIABLES = {
+    *("prompt", "image", "images", "end_image", "n", "seed"),
+    *("ratio", "duration", "resolution", "audio"),
+}
+LLM_VARIABLES = {"model", "messages", "system", "max_tokens", "temperature", "schema"}
+
+
+def placeholders(template: Any) -> Iterator[str]:
+    """Noms des {variables} présentes dans un gabarit."""
+    if isinstance(template, str):
+        yield from PLACEHOLDER.findall(template)
+    elif isinstance(template, dict):
+        for value in template.values():
+            yield from placeholders(value)
+    elif isinstance(template, list):
+        for value in template:
+            yield from placeholders(value)
+
+
+class Section(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Success(Section):
+    """Pour les agrégateurs qui répondent HTTP 200 même en cas d'erreur."""
+
+    path: str
+    values: list[Scalar]
+
+
+class Errors(Section):
+    """Où lire le type d'une erreur, et ce que chaque type veut dire."""
+
+    paths: list[str] = []
+    refused: list[str] = []
+    invalid: list[str] = []
+    timeout: list[str] = []
+    temporary: list[str] = []
+
+
+class Status(Section):
+    url: str
+    path: str
+    queued: list[Scalar] = []
+    running: list[Scalar] = []
+    succeeded: list[Scalar] = Field(min_length=1)
+    failed: list[Scalar] = []
+    # Si le résultat se lit à une autre adresse que l'état.
+    result_url: str | None = None
+
+
+class Outputs(Section):
+    paths: list[str] = Field(min_length=1)
+    encoding: Literal["url", "base64"] = "url"
+    mime: str | None = None
+    # L'agrégateur exige sa clé pour télécharger les fichiers.
+    needs_key: bool = False
+
+
+class Cost(Section):
+    """Quantité facturée annoncée par l'agrégateur, x unit_price (du modèle, sinon d'ici)."""
+
+    path: str | None = None
+    header: str | None = None
+    unit_price: Decimal = Decimal(1)
+
+
+class Jobs(Section):
+    """Génération d'images, de vidéos, de voix. Sans `status`, la réponse est immédiate."""
+
+    url: str
+    headers: dict[str, str] = {}
+    id: str | None = None
+    status: Status | None = None
+    outputs: Outputs
+    cost: Cost | None = None
+    # Comment l'agrégateur reçoit nos images.
+    images_as: Literal["url", "base64", "data_uri"] = "url"
+
+    @model_validator(mode="after")
+    def _check(self) -> "Jobs":
+        if (self.id is None) != (self.status is None):
+            raise ValueError("id et status vont ensemble")
+        return self
+
+
+class Llm(Section):
+    url: str
+    headers: dict[str, str] = {}
+    body: dict[str, Any]
+    message: dict[str, Any] = {"role": "{role}", "content": "{content}"}
+    roles: dict[str, str] = {}
+    # Consigne système : un message comme les autres, ou la variable {system} du corps.
+    system: Literal["message", "field"] = "message"
+    # Ajouté au corps quand une réponse structurée est demandée. Absent : le schéma est décrit
+    # dans la consigne système, ce que tout modèle comprend.
+    schema_body: dict[str, Any] = {}
+    text: str
+    stop: str | None = None
+    truncated: list[str] = []
+    refused: list[str] = []
+    tokens_in: str | None = None
+    tokens_out: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "Llm":
+        unknown = {*placeholders(self.body), *placeholders(self.schema_body)} - LLM_VARIABLES
+        if unknown:
+            raise ValueError(f"variables inconnues : {', '.join(sorted(unknown))}")
+        return self
+
+
+class Price(Section):
+    """Tarif public, utilisé quand l'agrégateur n'annonce pas ce qu'il facture."""
+
+    per: Literal["request", "image", "second"]
+    amount: Decimal | dict[str, Decimal]  # un montant, ou un par résolution
+
+
+class ModelSpec(Section):
+    # Corps de la demande ; une clé dont la variable est vide n'est pas envoyée.
+    body: dict[str, Any] = {}
+    # Variante utilisée dès qu'il y a des images de référence.
+    with_images: "ModelVariant | None" = None
+    # Valeurs acceptées par variable : liste, ou table « la nôtre : celle de l'agrégateur ».
+    values: dict[str, list[Scalar] | dict[str | int, Any]] = {}
+    # Valeurs libres, utilisables dans les adresses.
+    vars: dict[str, str] = {}
+    max_images: int | None = None
+    unit_price: Decimal | None = None
+    price: Price | None = None
+    # LLM : dollars par million de jetons lus, écrits.
+    price_in: Decimal | None = None
+    price_out: Decimal | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "ModelSpec":
+        templates = [self.body, self.with_images.body if self.with_images else {}]
+        known = MEDIA_VARIABLES | {"model", *self.vars}
+        unknown = {*placeholders(templates)} - known | {*self.values} - MEDIA_VARIABLES
+        if unknown:
+            raise ValueError(f"variables inconnues : {', '.join(sorted(unknown))}")
+        if any(":" not in str(ratio) for ratio in self.values.get("ratio", [])):
+            raise ValueError('ratio : écrire les formats entre guillemets ("9:16")')
+        return self
+
+
+class ModelVariant(Section):
+    body: dict[str, Any]
+    vars: dict[str, str] = {}
+
+
+class Aggregator(Section):
+    name: str = Field(pattern=r"^[a-z0-9_]+$")
+    # En-têtes d'authentification ; {key} est remplacé par AI_KEYS__<NOM>.
+    auth: dict[str, str] = {}
+    timeout_s: float = 60
+    success: Success | None = None
+    errors: Errors = Errors()
+    jobs: Jobs | None = None
+    llm: Llm | None = None
+    models: dict[str, ModelSpec] = {}
+    # Échappatoire pour une API impossible à décrire : « module:Classe » par capacité (image,
+    # video, llm), appelée avec (aggregator, model, key). Voir interfaces.py.
+    adapters: dict[Literal["image", "video", "tts", "lipsync", "llm"], str] = {}
+
+    @model_validator(mode="after")
+    def _check_addresses(self) -> "Aggregator":
+        """Une variable mal écrite se voit au chargement, pas à la première demande payante."""
+
+        def check(where: str, template: Any, known: set[str]) -> None:
+            if unknown := {*placeholders(template)} - known:
+                raise ValueError(f"{where} : variables inconnues : {', '.join(sorted(unknown))}")
+
+        check("auth", self.auth, {"key"})
+        if self.llm:
+            check("llm.url", self.llm.url, {"model"})
+        for model, spec in self.models.items():
+            if self.jobs is None or not spec.body:
+                continue
+            check(f"jobs.url ({model})", self.jobs.url, {"model", *MEDIA_VARIABLES, *spec.vars})
+            if status := self.jobs.status:
+                # Au suivi, les réglages de la demande ne sont plus connus.
+                fixed = {name for name, value in spec.vars.items() if not [*placeholders(value)]}
+                addresses = [status.url, status.result_url]
+                check(f"jobs.status ({model})", addresses, {"id", "model", *fixed})
+        return self
+
+
+def read_aggregator(path: Path) -> Aggregator:
+    with path.open(encoding="utf-8") as stream:
+        return Aggregator.model_validate({"name": path.stem, **yaml.safe_load(stream)})
+
+
+@lru_cache
+def load_aggregators(directory: Path = AGGREGATORS_DIR) -> dict[str, Aggregator]:
+    """Agrégateurs branchés. Un fichier dont le nom commence par « _ » est ignoré."""
+    paths = sorted(directory.glob("*.yaml"))
+    return {path.stem: read_aggregator(path) for path in paths if not path.stem.startswith("_")}

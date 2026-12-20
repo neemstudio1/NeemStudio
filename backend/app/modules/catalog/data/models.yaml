@@ -1,7 +1,8 @@
 # Modèles d'IA proposés (MODELS_IMG / MODELS_VID / MODELS_AUD du prototype V19).
 # credit_cost : prix client en crédits par unité (pricing_unit). Changer une valeur puis
 # relancer le seed met le catalogue à jour.
-# provider_ref : identifiant exact chez le fournisseur retenu (rempli en J09).
+# provider_ref : « <agrégateur>:<modèle chez lui> ». null : pas encore relié (mode factice
+# seulement). Brancher un agrégateur : app/modules/ai_gateway/aggregators/_modele.yaml.
 # Coûts des modèles audio : absents du prototype, valeurs provisoires À CONFIRMER.
 # id : uuid fixe, clé du seed : ne jamais le modifier.
 

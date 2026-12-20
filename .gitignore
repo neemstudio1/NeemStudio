@@ -32,3 +32,6 @@ desktop.ini
 
 # Journaux
 *.log
+
+# Fichiers produits par scripts/try_provider.py en mode factice
+backend/essai-*
