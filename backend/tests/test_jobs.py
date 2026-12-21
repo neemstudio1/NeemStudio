@@ -155,8 +155,8 @@ async def test_demo_avance_puis_reussit(
     assert done.started_at
     assert done.finished_at
     assert [event["type"] for event in seen] == ["job.progress"] * 3 + ["job.succeeded"]
-    assert [event["job"]["progress"] for event in seen] == [0, 0, 50, 100]
-    assert seen[0]["job"]["title"] == "Plan 1"
+    assert [event["data"]["progress"] for event in seen] == [0, 0, 50, 100]
+    assert seen[0]["data"]["title"] == "Plan 1"
     # Un message reçu deux fois ne refait rien.
     assert (await bench.step(job)).attempts == 1
 
@@ -292,7 +292,7 @@ async def test_annuler_arrete_le_travail(bench: Bench, monkeypatch: pytest.Monke
     assert (await bench.get(job.id)).status == JobStatus.CANCELLED
 
 
-def test_transitions() -> None:
+async def test_transitions(db_session: AsyncSession) -> None:
     allowed = {
         ("pending", "running"),
         ("pending", "cancelled"),
@@ -304,13 +304,13 @@ def test_transitions() -> None:
     assert {(a.value, b.value) for a, targets in TRANSITIONS.items() for b in targets} == allowed
     for current in JobStatus:
         for to in JobStatus:
-            job = Job(status=current, input={})
+            job = Job(id=uuid.uuid4(), status=current, input={}, credits_estimated=Decimal(0))
             if (current.value, to.value) in allowed:
-                change_status(job, to)
+                await change_status(db_session, job, to)
                 assert job.status is to
             else:
                 with pytest.raises(AppError):
-                    change_status(job, to)
+                    await change_status(db_session, job, to)
 
 
 # ── Montages FFmpeg ──────────────────────────────────────────────────────────
@@ -489,7 +489,7 @@ async def test_creer_lire_relancer_annuler(
     aicha: User, bench: Bench, queue: list[uuid.UUID]
 ) -> None:
     body = {"seconds": 0, "fail": "invalid_input"}
-    created = (await aicha.call("POST", "/jobs/demo", body)).json()
+    [created] = (await aicha.call("POST", "/jobs/demo", body)).json()
     job_id = uuid.UUID(created["id"])
     assert (created["status"], created["title"]) == ("pending", "Démonstration")
     assert queue == [job_id]
@@ -686,8 +686,9 @@ def test_adresse_du_webhook_seulement_si_tout_est_pret() -> None:
 async def test_creation_controlee(bench: Bench) -> None:
     with pytest.raises(ValueError, match="inconnu"):
         await bench.create("rien.du_tout")
-    job = await bench.create(DEMO_FFMPEG, credits_estimated=Decimal("1.5"))
-    assert JobOut.of(job).credits_estimated == Decimal("1.50")
+    # Coût réservé au lancement : un espace sans crédits est refusé (voir test_credits.py).
+    with pytest.raises(AppError, match="insuffisants"):
+        await bench.create(DEMO_FFMPEG, credits_estimated=Decimal("1.5"))
 
 
 async def test_sans_redis_le_job_va_jusqu_au_bout(monkeypatch: pytest.MonkeyPatch) -> None:

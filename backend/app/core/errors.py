@@ -17,6 +17,7 @@ HTTP_CODES = {
     404: "not_found",
     405: "method_not_allowed",
     409: "conflict",
+    402: "payment_required",
     422: "validation_error",
     429: "too_many_requests",
 }
@@ -25,11 +26,15 @@ HTTP_CODES = {
 class AppError(Exception):
     """Erreur métier : à lever depuis les services, convertie en réponse JSON."""
 
-    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+    def __init__(
+        self, code: str, message: str, status_code: int = 400, details: Any = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
+        # Données utiles à l'écran (ex. crédits manquants), renvoyées dans error.details.
+        self.details = details
 
 
 def error_response(status_code: int, code: str, message: str, details: Any = None) -> JSONResponse:
@@ -41,7 +46,7 @@ def error_response(status_code: int, code: str, message: str, details: Any = Non
 
 async def _app_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return error_response(exc.status_code, exc.code, exc.message)
+    return error_response(exc.status_code, exc.code, exc.message, exc.details)
 
 
 async def _http_error(_: Request, exc: Exception) -> JSONResponse:

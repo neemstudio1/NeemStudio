@@ -1,6 +1,8 @@
 """Jobs : création, transitions d'état, lecture, relance et annulation."""
 
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.credits import service as credits
 from app.modules.jobs.models import Job
 from app.modules.jobs.registry import JOB_HANDLERS
 from app.modules.jobs.rules import TRANSITIONS, JobStatus
@@ -21,11 +24,19 @@ from app.modules.projects.models import Project
 RESULT_NOT_SAVED = "result_not_saved"
 
 
-def change_status(job: Job, to: JobStatus) -> None:
-    """Seul endroit où l'état d'un job change (les crédits s'y accrocheront en J11)."""
+async def change_status(db: AsyncSession, job: Job, to: JobStatus) -> None:
+    """Seul endroit où l'état d'un job change, et donc où ses crédits bougent : réussi, la
+    réservation est débitée ; échoué ou annulé, elle est rendue ; relancé, il réserve à nouveau
+    (402 si le solde ne suffit plus). `job` doit être verrouillé."""
     current = JobStatus(job.status)
     if to not in TRANSITIONS[current]:
         raise AppError("job_transition", "Cette action n’est plus possible pour cette tâche.", 409)
+    if to is JobStatus.SUCCEEDED:
+        await credits.capture(db, job)
+    elif to in (JobStatus.FAILED, JobStatus.CANCELLED):
+        await credits.release(db, job)
+    elif current is JobStatus.FAILED and job.credits_estimated > 0:  # Relancer
+        await credits.reserve(db, job, await _reason(db, job))
     job.status = to
     if to in (JobStatus.PENDING, JobStatus.RUNNING):
         job.finished_at = None
@@ -52,31 +63,81 @@ async def create_job(
     project_id: uuid.UUID | None = None,
     model_id: uuid.UUID | None = None,
     credits_estimated: Decimal = Decimal(0),
+    reason: str | None = None,
 ) -> JobOut:
-    """Enregistre un job. À faire ensuite, après le commit : background.add_task(launch, job)."""
-    if kind not in JOB_HANDLERS:
-        raise ValueError(f"type de job inconnu : {kind}")
+    """Enregistre un job et réserve son coût (402 si le solde ne suffit pas). À faire ensuite,
+    après le commit : background.add_task(launch, job).
+
+    `reason` : libellé de l'historique des crédits, par défaut « Génération — <titre> (<projet>) ».
+    """
+    [job] = await create_jobs(
+        db,
+        [JobSpec(kind, input, model_id, credits_estimated)],
+        workspace_id=workspace_id,
+        project_id=project_id,
+        reason=reason,
+    )
+    return job
+
+
+@dataclass(frozen=True, slots=True)
+class JobSpec:
+    kind: str
+    input: dict[str, Any]
+    model_id: uuid.UUID | None = None
+    credits_estimated: Decimal = Decimal(0)
+
+
+async def create_jobs(
+    db: AsyncSession,
+    specs: Sequence[JobSpec],
+    *,
+    workspace_id: uuid.UUID,
+    project_id: uuid.UUID | None = None,
+    reason: str | None = None,
+) -> list[JobOut]:
+    """Lance plusieurs jobs ensemble (les plans d'un storyboard…) : tous réservés, ou aucun, et
+    une seule ligne dans l'historique des crédits."""
+    for spec in specs:
+        if spec.kind not in JOB_HANDLERS:
+            raise ValueError(f"type de job inconnu : {spec.kind}")
+    project_name = None
     if project_id is not None:
-        found = await db.scalar(
-            select(Project.id).where(
+        project_name = await db.scalar(
+            select(Project.name).where(
                 Project.id == project_id,
                 Project.workspace_id == workspace_id,
                 Project.deleted_at.is_(None),
             )
         )
-        if found is None:
+        if project_name is None:
             raise AppError("project_not_found", "Projet introuvable.", 404)
-    job = Job(
-        kind=kind,
-        input=input,
-        workspace_id=workspace_id,
-        project_id=project_id,
-        model_id=model_id,
-        credits_estimated=credits_estimated,
-    )
-    db.add(job)
+    jobs = [
+        Job(
+            kind=spec.kind,
+            input=spec.input,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            model_id=spec.model_id,
+            credits_estimated=spec.credits_estimated,
+        )
+        for spec in specs
+    ]
+    db.add_all(jobs)
     await db.flush()
-    return JobOut.of(job)
+    if reason is None:
+        title = JobOut.of(jobs[0]).title
+        if len(jobs) > 1:
+            title = f"{title}, {len(jobs)} tâches"
+        reason = credits.generation_reason(title, project_name)
+    await credits.reserve_batch(db, jobs, reason)
+    return [JobOut.of(job) for job in jobs]
+
+
+async def _reason(db: AsyncSession, job: Job) -> str:
+    """Libellé d'une relance : celui de la première réservation du job."""
+    first = await credits.first_reason(db, job.id)
+    return first or credits.generation_reason(JobOut.of(job).title)
 
 
 async def list_jobs(
@@ -105,7 +166,7 @@ async def get_job(db: AsyncSession, ctx: WorkspaceContext, job_id: uuid.UUID) ->
 
 async def retry_job(db: AsyncSession, ctx: WorkspaceContext, job_id: uuid.UUID) -> JobOut:
     job = await _get(db, ctx, job_id, lock=True)
-    change_status(job, JobStatus.PENDING)
+    await change_status(db, job, JobStatus.PENDING)
     if job.error_code != RESULT_NOT_SAVED:
         forget_provider(job)
     job.error_code = job.error_message = None
@@ -119,7 +180,7 @@ async def cancel_job(db: AsyncSession, ctx: WorkspaceContext, job_id: uuid.UUID)
     """Le worker s'en aperçoit en quelques secondes. Une génération déjà partie chez l'agrégateur
     s'y termine, et nous est facturée, mais son résultat est ignoré."""
     job = await _get(db, ctx, job_id, lock=True)
-    change_status(job, JobStatus.CANCELLED)
+    await change_status(db, job, JobStatus.CANCELLED)
     await db.flush()
     return JobOut.of(job)
 

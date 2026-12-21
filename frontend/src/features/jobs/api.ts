@@ -97,15 +97,19 @@ export interface DemoJob {
   seconds: number
   fail?: 'rate_limited' | 'invalid_input'
   ffmpeg?: boolean
+  /** Crédits réservés par tâche (vrais crédits de l'espace). */
+  credits?: number
+  /** Tâches lancées ensemble : toutes réservées, ou aucune. */
+  count?: number
 }
 
-/** Job d'essai (route absente en production). */
+/** Tâches d'essai (route absente en production). */
 export function useCreateDemoJob() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (json: DemoJob) => apiFetch<Job>('/jobs/demo', { method: 'POST', json }),
-    onSuccess: (job) => {
-      storeJob(queryClient, job)
+    mutationFn: (json: DemoJob) => apiFetch<Job[]>('/jobs/demo', { method: 'POST', json }),
+    onSuccess: (jobs) => {
+      for (const job of jobs) storeJob(queryClient, job)
     },
   })
 }

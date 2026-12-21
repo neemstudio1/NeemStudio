@@ -26,14 +26,7 @@ export function AudioPage() {
   )
 }
 
-export function CreditsPage() {
-  return (
-    <PlaceholderPage
-      title="Crédits & abonnement"
-      upcoming="Le solde réel, les plans et l’historique arrivent avec le module crédits (J11). Le solde affiché dans la barre est fictif."
-    />
-  )
-}
+export { CreditsPage } from '@/features/credits/CreditsPage'
 
 export function SettingsPage() {
   return (

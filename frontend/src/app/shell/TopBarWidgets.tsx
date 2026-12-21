@@ -1,12 +1,9 @@
 import { Link } from 'react-router-dom'
 
-import { Badge } from '@/components/ui/Badge'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Icon } from '@/components/ui/Icon'
 import { toast } from '@/components/ui/toastStore'
-
-/** Valeur fictive : le vrai solde arrive avec le module crédits (J11). */
-const DEMO_CREDITS = 1250
+import { formatCredits, useBalance } from '@/features/credits/api'
 
 const framed = 'border border-(--card-line) bg-(--ctl)'
 
@@ -31,23 +28,22 @@ export function SearchButton() {
   )
 }
 
-/** compact : dans la barre du haut, le badge « Démo » cède la place quand la navigation est serrée. */
-export function CreditsPill({ compact = false }: { compact?: boolean }) {
-  const value = DEMO_CREDITS.toLocaleString('fr-FR')
+/** Solde de l'espace actif, tenu à jour par le direct. */
+export function CreditsPill() {
+  const { data } = useBalance()
+  const value = data ? formatCredits(data.available) : '…'
   return (
     <div
       className={`flex h-9 shrink-0 items-center gap-2 rounded-control pr-1 pl-2.5 text-[13px] ${framed}`}
     >
       <Icon name="bolt" size={14} className="text-mark" />
-      <span
+      <Link
+        to="/credits"
         className="font-mono font-semibold"
-        aria-label={`${value} crédits (valeur de démonstration)`}
+        aria-label={`Solde : ${value} crédits`}
       >
         {value}
-      </span>
-      <Badge variant="demo" className={compact ? 'min-[1400px]:max-[1640px]:hidden' : ''}>
-        Démo
-      </Badge>
+      </Link>
       <Link
         to="/credits"
         aria-label="Acheter des crédits"

@@ -249,6 +249,29 @@ suivre : `jobs/handlers.py`. Le job se crée dans la requête avec `create_job()
 - **Interface** : `<JobRow job={job} />`. Banc d’essai : http://localhost:5173/design/taches
   (développement uniquement).
 
+### Crédits
+
+Chaque espace a un compte de crédits (`credit_accounts`) et un journal de ses mouvements
+(`credit_ledger`). Le module est `backend/app/modules/credits/`.
+
+- **Bienvenue** : `WELCOME_CREDITS` (50) pour l’espace personnel, une seule fois par compte. Les
+  autres espaces partent de 0.
+- **Lancement** : `create_job(..., credits_estimated=…)` réserve le coût, ou refuse avec
+  `402 insufficient_credits` si le solde affiché ne suffit pas. `create_jobs()` lance plusieurs jobs
+  ensemble : tous réservés ou aucun, et une seule ligne dans l’historique.
+- **Fin** : réussi, la réservation est débitée ; échoué ou annulé, elle est rendue ; relancé, il
+  réserve à nouveau. Tout passe par `change_status()` : un webhook reçu deux fois ne débite qu’une
+  fois.
+- **Prix** : `estimate()` (`service.py`) part de `credit_cost` du catalogue (vidéo : coût × durée / 5 ;
+  image : coût × nombre). Les prix se changent dans `catalog/data/models.yaml`.
+- **Journal en ajout seul** : la base refuse toute modification ou suppression d’une ligne, sauf
+  avec l’espace entier.
+- **API** : `GET /api/credits/balance`, `GET /api/credits/ledger?page=`,
+  `POST /api/credits/estimate`, `POST /api/admin/credits/grant` (administrateurs NEEM).
+- **Interface** : pastille du solde dans la barre du haut (relue après chaque événement `job.*` ou
+  `credits.updated`), `<CostEstimate items={…} />`, fenêtre « Crédits insuffisants » ouverte sur tout
+  refus 402, page `/credits`. Le banc d’essai `/design/taches` lance des jobs payants.
+
 ### Catalogue (Studios, modèles IA, formats)
 
 Le catalogue est une donnée de référence, versionnée dans le dépôt :

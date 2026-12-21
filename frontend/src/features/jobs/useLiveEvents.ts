@@ -5,6 +5,8 @@ import { toast } from '@/components/ui/toastStore'
 import { apiRequest } from '@/lib/api/client'
 import { readEvents } from '@/lib/api/events'
 
+import { refreshCredits } from '@/features/credits/api'
+
 import { refreshJobs, storeJob, type Job } from './api'
 import { isShown, useLiveStore } from './liveStore'
 
@@ -59,10 +61,15 @@ export function useLiveEvents(workspaceId: string | undefined) {
               retry = MIN_RETRY_MS
               useLiveStore.setState({ connected: true })
               void refreshJobs(queryClient, workspaceId)
+              void refreshCredits(queryClient, workspaceId)
             } else if (type.startsWith('job.')) {
               const job = JSON.parse(data) as Job
               storeJob(queryClient, job)
               announce(type, job)
+              // Lancé, réussi, échoué, annulé, relancé : le solde a bougé.
+              if (type !== 'job.progress') void refreshCredits(queryClient, workspaceId)
+            } else if (type === 'credits.updated') {
+              void refreshCredits(queryClient, workspaceId)
             }
           })
         } catch {

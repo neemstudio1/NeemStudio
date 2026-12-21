@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { Notice } from '@/components/ui/Notice'
 import { useActiveWorkspace, useMe } from '@/features/accounts/api'
+import { InsufficientCreditsModal } from '@/features/credits/InsufficientCredits'
 import { ProfileMenu } from '@/features/accounts/ProfileMenu'
 import { WorkspaceSwitcher } from '@/features/accounts/WorkspaceSwitcher'
 import { useLiveEvents } from '@/features/jobs/useLiveEvents'
@@ -69,7 +70,7 @@ export function AppLayout() {
           </div>
           <ThemeToggle />
           <div className="contents max-[760px]:hidden">
-            <CreditsPill compact />
+            <CreditsPill />
           </div>
           <NotificationsButton />
           {me && <ProfileMenu me={me} />}
@@ -99,6 +100,7 @@ export function AppLayout() {
 
       {/* Dans un projet, la barre « Retour / Valider » de l'étape prend sa place. */}
       {!inProject && <MobileTabBar onMore={openMenu} />}
+      <InsufficientCreditsModal />
       {menuOpen && (
         <MobileMenu
           onClose={() => {
