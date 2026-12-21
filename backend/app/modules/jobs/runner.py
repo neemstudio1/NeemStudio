@@ -102,7 +102,7 @@ async def _claim(job_id: uuid.UUID, tools: Tools) -> "JobRun | None":
                 job.next_run_at = now + SLOT_WAIT
                 return None
         if job.status == JobStatus.PENDING:
-            change_status(job, JobStatus.RUNNING)
+            await change_status(db, job, JobStatus.RUNNING)
         if job.provider is None:  # nouvel essai, et non la suite d'une génération en cours
             job.attempts += 1
             job.started_at = now
@@ -182,7 +182,7 @@ class JobRun:
         if job is None:
             raise LeaseLostError
         if status:
-            change_status(job, status)
+            await change_status(db, job, status)
         for name, value in values.items():
             setattr(job, name, value)
         await db.flush()

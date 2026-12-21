@@ -9,11 +9,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import CurrentUser, unauthorized
 from app.core.supabase_auth import auth_user_exists
 from app.modules.accounts.models import Membership, MembershipRole, User, Workspace, WorkspaceKind
 from app.modules.accounts.schemas import HttpsUrl, MeResponse, MeUpdate, WorkspaceSummary
+from app.modules.credits import service as credits
 
 DEFAULT_WORKSPACE_NAME = "Mon espace"
 _https_url: TypeAdapter[Any] = TypeAdapter(HttpsUrl)
@@ -55,9 +57,11 @@ async def get_or_create_user(db: AsyncSession, current: CurrentUser) -> User:
         if user is None:
             raise _email_conflict()
         if created is not None:
-            await create_workspace(
+            personal = await create_workspace(
                 db, owner=user, name=DEFAULT_WORKSPACE_NAME, kind=WorkspaceKind.PERSONAL
             )
+            # Une fois par compte : les autres espaces partent de 0.
+            await credits.give_welcome(db, personal.id, get_settings().WELCOME_CREDITS)
     elif user.email != current.email:
         # Adresse changée dans Supabase.
         try:
@@ -71,11 +75,12 @@ async def get_or_create_user(db: AsyncSession, current: CurrentUser) -> User:
 async def create_workspace(
     db: AsyncSession, *, owner: User, name: str, kind: WorkspaceKind
 ) -> Workspace:
-    """Crée un espace dont `owner` est propriétaire."""
+    """Crée un espace dont `owner` est propriétaire, avec un compte de crédits à 0."""
     workspace = Workspace(name=name, kind=kind)
     db.add(workspace)
     await db.flush()
     db.add(Membership(workspace_id=workspace.id, user_id=owner.id, role=MembershipRole.OWNER))
+    await credits.open_account(db, workspace.id)
     await db.flush()
     return workspace
 

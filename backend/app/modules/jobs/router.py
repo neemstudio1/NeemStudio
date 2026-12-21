@@ -1,6 +1,7 @@
 """Routes /api/jobs, /api/events (direct) et /api/webhooks (agrégateurs)."""
 
 import uuid
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
@@ -102,19 +103,25 @@ class DemoIn(BaseModel):
     fail: Literal["rate_limited", "invalid_input"] | None = None
     ffmpeg: bool = False
     project_id: uuid.UUID | None = None
+    # Crédits réservés par tâche : de vrais crédits de l'espace, rendus si la tâche échoue.
+    credits: Decimal = Field(default=Decimal(0), ge=0, le=1000, decimal_places=2)
+    # Plusieurs tâches lancées ensemble : toutes réservées, ou aucune.
+    count: int = Field(default=1, ge=1, le=10)
 
 
 @demo_router.post("/jobs/demo", status_code=201)
 async def create_demo_job(
     body: DemoIn, ctx: Creator, db: DbSession, background: BackgroundTasks
-) -> JobOut:
-    """Job d'essai, sans IA ni crédit."""
-    job = await service.create_job(
-        db,
+) -> list[JobOut]:
+    """Tâches d'essai, sans IA."""
+    spec = service.JobSpec(
         kind=DEMO_FFMPEG if body.ffmpeg else DEMO,
         input={"seconds": body.seconds, "fail": body.fail},
-        workspace_id=ctx.workspace.id,
-        project_id=body.project_id,
+        credits_estimated=body.credits,
     )
-    background.add_task(tasks.launch, job)
-    return job
+    jobs = await service.create_jobs(
+        db, [spec] * body.count, workspace_id=ctx.workspace.id, project_id=body.project_id
+    )
+    for job in jobs:
+        background.add_task(tasks.launch, job)
+    return jobs

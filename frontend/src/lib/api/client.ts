@@ -6,17 +6,20 @@ import { supabase } from '@/lib/supabase'
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** Données utiles à l'écran, ex. crédits manquants (402). */
+  readonly details: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
 interface ErrorBody {
-  error?: { code?: string; message?: string }
+  error?: { code?: string; message?: string; details?: unknown }
 }
 
 interface ApiOptions extends Omit<RequestInit, 'body'> {
@@ -54,6 +57,7 @@ export async function apiRequest(
       response.status,
       body.error?.code ?? 'http_error',
       body.error?.message ?? `Erreur HTTP ${String(response.status)}`,
+      body.error?.details,
     )
   }
 

@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator
 
 import structlog
+from pydantic import BaseModel
 from redis.asyncio import Redis
 from redis.asyncio.client import PubSub
 from redis.exceptions import RedisError
@@ -21,6 +22,8 @@ logger = structlog.get_logger("app.jobs")
 PING_S = 15.0
 # Le navigateur se reconnecte ensuite : son jeton et son accès à l'espace sont revérifiés.
 MAX_STREAM_S = 300.0
+# Solde changé hors d'un job (crédits offerts…). Après un job.*, le navigateur relit le solde.
+CREDITS_UPDATED = "credits.updated"
 
 
 def channel(workspace_id: uuid.UUID) -> str:
@@ -29,15 +32,22 @@ def channel(workspace_id: uuid.UUID) -> str:
 
 async def publish(event: EventType, job: JobOut, redis: Redis | None = None) -> None:
     """À appeler après le commit. Sans Redis, l'écran se met à jour en relisant l'API."""
-    message = json.dumps({"type": event.value, "job": job.model_dump(mode="json")})
+    await send(job.workspace_id, event.value, job, redis)
+
+
+async def send(
+    workspace_id: uuid.UUID, event: str, data: BaseModel, redis: Redis | None = None
+) -> None:
+    """Envoie un événement aux écrans ouverts sur cet espace. À appeler après le commit."""
+    message = json.dumps({"type": event, "data": data.model_dump(mode="json")})
     try:
         if redis is not None:
-            await redis.publish(channel(job.workspace_id), message)
+            await redis.publish(channel(workspace_id), message)
         else:
             async with connect() as client:
-                await client.publish(channel(job.workspace_id), message)
+                await client.publish(channel(workspace_id), message)
     except RedisError as exc:
-        logger.warning("event_not_published", job_id=str(job.id), error=type(exc).__name__)
+        logger.warning("event_not_published", type=event, error=type(exc).__name__)
 
 
 async def subscribe(workspace_id: uuid.UUID) -> AsyncIterator[str]:
@@ -63,7 +73,7 @@ async def _stream(redis: Redis, pubsub: PubSub) -> AsyncIterator[str]:
                 yield ": ping\n\n"  # garde la connexion ouverte à travers les proxys
                 continue
             event = json.loads(message["data"])
-            yield _sse(event["type"], json.dumps(event["job"]))
+            yield _sse(event["type"], json.dumps(event["data"]))
     except RedisError as exc:
         logger.warning("event_stream_lost", error=type(exc).__name__)
     finally:

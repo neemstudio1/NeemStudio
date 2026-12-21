@@ -1,5 +1,6 @@
 """Configuration de l'application, lue depuis les variables d'environnement et le fichier .env."""
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Literal
 
@@ -66,6 +67,9 @@ class Settings(BaseSettings):
     FFMPEG_CONCURRENCY: int = Field(default=2, ge=1)
     # Exécute les tâches Celery dans l'API au lieu de Redis + worker (développement sans Redis).
     CELERY_TASK_ALWAYS_EAGER: bool = False
+
+    # Crédits offerts à l'espace personnel d'un nouveau compte (les autres espaces partent de 0).
+    WELCOME_CREDITS: Decimal = Field(default=Decimal(50), ge=0)
 
     # Adresse publique du frontend, pour les liens envoyés par e-mail.
     APP_URL: str = "http://localhost:5173"
