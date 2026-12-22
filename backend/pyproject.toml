@@ -20,6 +20,7 @@ dependencies = [
     "av>=19.1.0",
     "boto3>=1.44.23",
     "pyyaml>=6.0.4",
+    "beautifulsoup4>=4.12",
 ]
 
 [dependency-groups]
@@ -33,6 +34,7 @@ dev = [
     "types-pyyaml>=6.0.12.20261217",
     "respx>=0.23.1",
     "fakeredis>=2.41.0",
+    "types-beautifulsoup4>=4.12.0.20250516",
 ]
 
 [tool.uv]
@@ -63,6 +65,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "-p tests.env"
+addopts = "-p tests.env -m 'not live'"
+markers = ["live: appelle de vrais sites et services payants ; à lancer à la main avec -m live"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

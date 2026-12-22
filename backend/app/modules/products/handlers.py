@@ -1,0 +1,137 @@
+"""Job product.analyze : lit la page du lien, puis remplit la fiche avec l'IA.
+
+La lecture est enregistrée avant l'appel à l'IA : si celui-ci échoue, la relance reprend le texte
+déjà lu, sans relire la page (ni repayer Firecrawl).
+"""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.ai_gateway.errors import ProviderError
+from app.modules.ai_gateway.service import get_llm
+from app.modules.jobs.registry import JobHandler, Output, register
+from app.modules.jobs.rules import MAX_ATTEMPTS
+from app.modules.jobs.runner import JobRun
+from app.modules.products import analysis
+from app.modules.products.fetch import ReadFailedError, ensure_public, new_client, normalize_url
+from app.modules.products.models import Product
+from app.modules.products.readers import PageContent, read_page
+from app.modules.products.rules import (
+    FAILURE_MESSAGES,
+    REUSE_READING,
+    ExtractionMethod,
+    FailureReason,
+)
+from app.modules.products.service import ANALYZE
+
+
+async def _product(db: AsyncSession, run: JobRun) -> Product:
+    product = await db.scalar(
+        select(Product)
+        .where(
+            Product.id == uuid.UUID(run.input["product_id"]),
+            Product.workspace_id == run.job.workspace_id,
+            Product.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if product is None:
+        raise AppError("product_not_found", "Ce produit a été supprimé.", 404)
+    return product
+
+
+async def _recent(run: JobRun, url: str) -> PageContent | None:
+    """Même lien lu il y a moins de 24 h dans l'espace : on reprend ce texte."""
+    async with run.tools.sessions() as db:
+        found = await db.scalar(
+            select(Product)
+            .where(
+                Product.workspace_id == run.job.workspace_id,
+                Product.source_url == url,
+                Product.page_text.is_not(None),
+                Product.fetched_at > datetime.now(UTC) - REUSE_READING,
+            )
+            .order_by(Product.fetched_at.desc())
+            .limit(1)
+        )
+    if found is None or found.page_text is None:
+        return None
+    raw = found.raw_payload or {}
+    return PageContent(
+        text=found.page_text,
+        title=found.name or None,
+        image_urls=list(found.found_images),
+        method=ExtractionMethod(found.extraction_method),
+        duration_ms=0,
+        raw_payload=raw or None,
+        shopify=dict(raw.get("facts") or {}),
+    )
+
+
+async def _save(run: JobRun, **values: Any) -> None:
+    async with run.tools.sessions() as db, db.begin():
+        product = await _product(db, run)
+        for name, value in values.items():
+            setattr(product, name, value)
+
+
+async def _read(run: JobRun, url: str) -> PageContent:
+    await run.report_progress(5, "Vérification du lien…")
+    async with new_client() as client:
+        try:
+            url = normalize_url(url)
+            await ensure_public(url)
+            page = None if run.input.get("force") else await _recent(run, url)
+            if page is None:
+                await run.report_progress(20, "Lecture de la page…")
+                page = await read_page(url, run.tools.settings, client)
+        except ReadFailedError as exc:
+            await _save(
+                run, failure_reason=exc.reason, fetched_at=datetime.now(UTC), source_url=url
+            )
+            raise AppError(exc.reason.value, FAILURE_MESSAGES[exc.reason], 422) from exc
+    await run.add_cost(page.cost_usd)
+    raw = {**(page.raw_payload or {}), "facts": page.shopify} if page.shopify else None
+    await _save(
+        run,
+        source_url=url,
+        extraction_method=page.method,
+        page_text=page.text,
+        raw_payload=raw,
+        found_images=page.image_urls,
+        failure_reason=None,
+        fetched_at=datetime.now(UTC),
+    )
+    return page
+
+
+async def analyze_link(run: JobRun) -> Output:
+    page = await _read(run, str(run.input["url"]))
+    await run.report_progress(60, "Remplissage de la fiche…")
+    try:
+        result = await analysis.analyze(get_llm(run.tools.settings), page)
+    except ProviderError as exc:
+        if exc.retryable and run.job.attempts < MAX_ATTEMPTS:
+            raise  # nouvel essai plus tard ; la page ne sera pas relue
+        await _save(run, failure_reason=FailureReason.AI_FAILED)
+        reason = FailureReason.AI_FAILED
+        raise AppError(reason.value, FAILURE_MESSAGES[reason], 502) from exc
+    await run.add_cost(result.real_cost)
+    async with run.tools.sessions() as db, db.begin():
+        product = await _product(db, run)
+        analysis.apply(product, page, result.output)
+        product.failure_reason = None
+    return {
+        "product_id": run.input["product_id"],
+        "method": page.method.value,
+        "model": result.model,
+        "prompt_version": analysis.prompt()[1],
+    }
+
+
+register(ANALYZE, JobHandler("Analyse du lien", analyze_link, timeout_s=150))

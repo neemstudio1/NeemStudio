@@ -142,6 +142,11 @@ class JobRun:
             EventType.PROGRESS, progress=min(max(percent, 0), 99), progress_message=message
         )
 
+    async def add_cost(self, amount: Decimal | None) -> None:
+        """Note ce que ce travail nous a coûté (lecture d'une page, appel à l'IA…), en dollars."""
+        if amount:
+            await self._save(None, provider_cost_usd=self._cost(amount))
+
     # ── Réservation ──
 
     async def keep_alive(self) -> None:

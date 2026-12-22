@@ -6,8 +6,9 @@ import { apiRequest } from '@/lib/api/client'
 import { readEvents } from '@/lib/api/events'
 
 import { refreshCredits } from '@/features/credits/api'
+import { refreshProducts } from '@/features/products/api'
 
-import { refreshJobs, storeJob, type Job } from './api'
+import { isActive, refreshJobs, storeJob, type Job } from './api'
 import { isShown, useLiveStore } from './liveStore'
 
 const MIN_RETRY_MS = 1000
@@ -68,6 +69,10 @@ export function useLiveEvents(workspaceId: string | undefined) {
               announce(type, job)
               // Lancé, réussi, échoué, annulé, relancé : le solde a bougé.
               if (type !== 'job.progress') void refreshCredits(queryClient, workspaceId)
+              // Analyse d'un lien terminée : la fiche a été remplie (ou l'échec noté).
+              if (job.kind === 'product.analyze' && !isActive(job)) {
+                void refreshProducts(queryClient, workspaceId)
+              }
             } else if (type === 'credits.updated') {
               void refreshCredits(queryClient, workspaceId)
             }

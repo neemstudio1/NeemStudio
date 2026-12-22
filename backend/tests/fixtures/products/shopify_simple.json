@@ -1,0 +1,37 @@
+{
+ "product": {
+  "id": 7001,
+  "title": "Sérum Éclat Karité",
+  "vendor": "Lumi Skin",
+  "product_type": "Soin visage",
+  "body_html": "<p>Sérum visage au <strong>beurre de karité</strong> et à la niacinamide.</p><p>Flacon compte-gouttes 30 ml.</p><script>alert(1)</script>",
+  "options": [
+   {
+    "name": "Title",
+    "values": [
+     "Default Title"
+    ]
+   }
+  ],
+  "variants": [
+   {
+    "id": 1,
+    "price": "12500.00",
+    "compare_at_price": "",
+    "option1": "Default Title"
+   }
+  ],
+  "images": [
+   {
+    "src": "https://cdn.shopify.test/serum-1.png",
+    "alt": "Flacon"
+   },
+   {
+    "src": "https://cdn.shopify.test/serum-2.png"
+   },
+   {
+    "src": "http://non-securise.test/x.png"
+   }
+  ]
+ }
+}

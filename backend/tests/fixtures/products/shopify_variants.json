@@ -1,0 +1,460 @@
+{
+ "product": {
+  "id": 7002,
+  "title": "Robe Wax Abidjan",
+  "vendor": "Maison Pagne",
+  "product_type": "Robe",
+  "body_html": "<p>Robe en wax 100 % coton.</p>",
+  "options": [
+   {
+    "name": "Couleur",
+    "values": [
+     "Noir",
+     "Blanc",
+     "Rouge",
+     "Bleu",
+     "Vert",
+     "Rose",
+     "Gris",
+     "Beige",
+     "Kaki",
+     "Orange"
+    ]
+   },
+   {
+    "name": "Taille",
+    "values": [
+     "XS",
+     "S",
+     "M",
+     "L",
+     "XL",
+     "XXL"
+    ]
+   }
+  ],
+  "variants": [
+   {
+    "id": 0,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "XS"
+   },
+   {
+    "id": 1,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "S"
+   },
+   {
+    "id": 2,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "M"
+   },
+   {
+    "id": 3,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "L"
+   },
+   {
+    "id": 4,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "XL"
+   },
+   {
+    "id": 5,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Noir",
+    "option2": "XXL"
+   },
+   {
+    "id": 6,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "XS"
+   },
+   {
+    "id": 7,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "S"
+   },
+   {
+    "id": 8,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "M"
+   },
+   {
+    "id": 9,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "L"
+   },
+   {
+    "id": 10,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "XL"
+   },
+   {
+    "id": 11,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Blanc",
+    "option2": "XXL"
+   },
+   {
+    "id": 12,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "XS"
+   },
+   {
+    "id": 13,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "S"
+   },
+   {
+    "id": 14,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "M"
+   },
+   {
+    "id": 15,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "L"
+   },
+   {
+    "id": 16,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "XL"
+   },
+   {
+    "id": 17,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Rouge",
+    "option2": "XXL"
+   },
+   {
+    "id": 18,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "XS"
+   },
+   {
+    "id": 19,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "S"
+   },
+   {
+    "id": 20,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "M"
+   },
+   {
+    "id": 21,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "L"
+   },
+   {
+    "id": 22,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "XL"
+   },
+   {
+    "id": 23,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Bleu",
+    "option2": "XXL"
+   },
+   {
+    "id": 24,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "XS"
+   },
+   {
+    "id": 25,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "S"
+   },
+   {
+    "id": 26,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "M"
+   },
+   {
+    "id": 27,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "L"
+   },
+   {
+    "id": 28,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "XL"
+   },
+   {
+    "id": 29,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Vert",
+    "option2": "XXL"
+   },
+   {
+    "id": 30,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "XS"
+   },
+   {
+    "id": 31,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "S"
+   },
+   {
+    "id": 32,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "M"
+   },
+   {
+    "id": 33,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "L"
+   },
+   {
+    "id": 34,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "XL"
+   },
+   {
+    "id": 35,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Rose",
+    "option2": "XXL"
+   },
+   {
+    "id": 36,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "XS"
+   },
+   {
+    "id": 37,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "S"
+   },
+   {
+    "id": 38,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "M"
+   },
+   {
+    "id": 39,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "L"
+   },
+   {
+    "id": 40,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "XL"
+   },
+   {
+    "id": 41,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Gris",
+    "option2": "XXL"
+   },
+   {
+    "id": 42,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "XS"
+   },
+   {
+    "id": 43,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "S"
+   },
+   {
+    "id": 44,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "M"
+   },
+   {
+    "id": 45,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "L"
+   },
+   {
+    "id": 46,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "XL"
+   },
+   {
+    "id": 47,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Beige",
+    "option2": "XXL"
+   },
+   {
+    "id": 48,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "XS"
+   },
+   {
+    "id": 49,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "S"
+   },
+   {
+    "id": 50,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "M"
+   },
+   {
+    "id": 51,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "L"
+   },
+   {
+    "id": 52,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "XL"
+   },
+   {
+    "id": 53,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Kaki",
+    "option2": "XXL"
+   },
+   {
+    "id": 54,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "XS"
+   },
+   {
+    "id": 55,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "S"
+   },
+   {
+    "id": 56,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "M"
+   },
+   {
+    "id": 57,
+    "price": "30.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "L"
+   },
+   {
+    "id": 58,
+    "price": "35.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "XL"
+   },
+   {
+    "id": 59,
+    "price": "40.00",
+    "compare_at_price": null,
+    "option1": "Orange",
+    "option2": "XXL"
+   }
+  ],
+  "images": []
+ }
+}

@@ -94,8 +94,8 @@ describe('parcours d’un projet', () => {
   })
 
   it('enregistre seul après la frappe, une fois, dans le bon espace', async () => {
-    api.projects = [makeProject()]
-    renderAt(url('produit'))
+    api.projects = [makeProject(1)]
+    renderAt(url('script'))
     await userEvent.type(await notes(), 'Sérum')
     expect(api.saves()).toEqual([])
     expect(await screen.findByText('Enregistré', {}, { timeout: 3000 })).toBeVisible()
@@ -105,23 +105,23 @@ describe('parcours d’un projet', () => {
   })
 
   it('valider envoie d’abord la saisie en attente, puis ouvre l’étape suivante', async () => {
-    api.projects = [makeProject()]
-    const { router } = renderAt(url('produit'))
+    api.projects = [makeProject(1)]
+    const { router } = renderAt(url('script'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider la fiche/ }))
-    expect(await title('Script')).toBeVisible()
-    expect(router.state.location.pathname).toBe(url('script'))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le script/ }))
+    expect(await title('Casting')).toBeVisible()
+    expect(router.state.location.pathname).toBe(url('casting'))
     const writes = api.calls.filter(({ method }) => method !== 'GET').map(({ method }) => method)
     expect(writes).toEqual(['PUT', 'POST'])
-    expect(within(stepper()).getByRole('link', { name: /Produit.*validée/ })).toBeVisible()
+    expect(within(stepper()).getByRole('link', { name: /Script.*validée/ })).toBeVisible()
   })
 
   it('un enregistrement raté garde la saisie, bloque la validation et se relance', async () => {
-    api.projects = [makeProject()]
+    api.projects = [makeProject(1)]
     api.failNextSave = true
-    renderAt(url('produit'))
+    renderAt(url('script'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider la fiche/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le script/ }))
     expect(await screen.findByText('Non enregistré')).toBeVisible()
     expect(await notes()).toHaveValue('Sérum')
     expect(api.calls.some(({ method }) => method === 'POST')).toBe(false)

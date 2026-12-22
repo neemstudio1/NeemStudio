@@ -57,6 +57,10 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
     cover_media_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media.id", ondelete="SET NULL"), index=True
     )
+    # Produit présenté (étape Produit). Produit supprimé : le projet reste, sans produit.
+    product_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), index=True
+    )
     # Conserve le projet si son auteur supprime son compte.
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True

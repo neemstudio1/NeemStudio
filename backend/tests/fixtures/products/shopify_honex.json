@@ -1,0 +1,29 @@
+{
+ "product": {
+  "id": 7003,
+  "title": "Anti-Snore Pro",
+  "vendor": "Honex",
+  "product_type": "",
+  "body_html": null,
+  "options": [
+   {
+    "name": "Title",
+    "values": [
+     "Default Title"
+    ]
+   }
+  ],
+  "variants": [
+   {
+    "id": 9,
+    "price": "39.95",
+    "compare_at_price": null
+   }
+  ],
+  "images": [
+   {
+    "src": "https://cdn.shopify.test/honex-1.jpg"
+   }
+  ]
+ }
+}

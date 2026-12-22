@@ -23,6 +23,8 @@ export function makeProject(done = 0, changes: Partial<Project> = {}): Project {
     updated_at: DATE,
     ratio: '9:16',
     target_duration_s: null,
+    product_id: null,
+    settings: {},
     steps: studio.steps.map((step, index) => ({
       ...step,
       status: index < done ? ('done' as const) : ('todo' as const),

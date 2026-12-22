@@ -1,0 +1,427 @@
+"""Produits : fiche, photos, informations confirmées ou exclues, lancement de l'analyse."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import urlsplit
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.jobs import service as jobs
+from app.modules.jobs.models import Job
+from app.modules.jobs.rules import ACTIVE
+from app.modules.jobs.schemas import JobOut
+from app.modules.media import service as media_service
+from app.modules.media.models import Media
+from app.modules.media.rules import MAX_SIZE, MediaKind, MediaSource, MediaStatus
+from app.modules.media.storage import StorageBackend
+from app.modules.products import analysis as sheet
+from app.modules.products.analysis import GUARDED, guarded
+from app.modules.products.fetch import ReadFailedError, fetch, new_client, normalize_url
+from app.modules.products.models import Product, ProductMedia
+from app.modules.products.rules import (
+    FAILURE_MESSAGES,
+    LISTS,
+    MAX_PHOTOS,
+    FailureReason,
+    ItemSource,
+    ItemStatus,
+    PriceStatus,
+)
+from app.modules.products.schemas import (
+    Item,
+    Photo,
+    ProductCreate,
+    ProductOut,
+    ProductSummary,
+    ProductUpdate,
+)
+from app.modules.projects.models import Project
+
+ANALYZE = "product.analyze"
+LIST_LIMIT = 100
+USER_EXCLUDED = "Exclue par l’utilisateur."
+
+
+def not_found() -> AppError:
+    return AppError("product_not_found", "Produit introuvable.", 404)
+
+
+async def _get(
+    db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID, *, lock: bool = False
+) -> Product:
+    query = scoped(
+        select(Product).where(Product.id == product_id, Product.deleted_at.is_(None)), ctx
+    )
+    product = await db.scalar(query.with_for_update() if lock else query)
+    if product is None:
+        raise not_found()
+    return product
+
+
+async def _photos(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, product: Product
+) -> list[Photo]:
+    rows = (
+        await db.execute(
+            select(ProductMedia.position, ProductMedia.media_id)
+            .where(ProductMedia.product_id == product.id)
+            .order_by(ProductMedia.position)
+        )
+    ).all()
+    medias = await media_service.list_media(db, ctx, [media_id for _, media_id in rows])
+    signed = {s.media.id: s for s in await media_service.sign(storage, medias)}
+    return [
+        Photo(
+            media_id=media_id,
+            position=position,
+            url=signed[media_id].url,
+            thumbnail_url=signed[media_id].thumbnail_url,
+        )
+        for position, media_id in rows
+        if media_id in signed
+    ]
+
+
+async def detail(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, product: Product
+) -> ProductOut:
+    job = await db.get(Job, product.analysis_job_id) if product.analysis_job_id else None
+    lists = {name: [Item(**item) for item in product.analysis.get(name, [])] for name in LISTS}
+    reason = product.failure_reason
+    return ProductOut(
+        id=product.id,
+        name=product.name,
+        brand_name=product.brand_name,
+        description=product.description,
+        category=product.category,
+        audience=product.audience,
+        price_amount=product.price_amount,
+        price_currency=product.price_currency,
+        price_status=product.price_status,
+        **lists,
+        photos=await _photos(db, ctx, storage, product),
+        found_images=product.found_images,
+        source_url=product.source_url,
+        extraction_method=product.extraction_method,
+        failure_reason=reason,
+        failure_message=FAILURE_MESSAGES[FailureReason(reason)] if reason else None,
+        fetched_at=product.fetched_at,
+        analysis_job=JobOut.of(job) if job else None,
+        created_at=product.created_at,
+        updated_at=product.updated_at,
+    )
+
+
+# ── Fiche ───────────────────────────────────────────────────────────────────
+
+
+async def create_product(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, body: ProductCreate
+) -> ProductOut:
+    product = Product(
+        workspace_id=ctx.workspace.id,
+        name=body.name,
+        brand_name=body.brand_name or None,
+        created_by=ctx.user.id,
+    )
+    db.add(product)
+    await db.flush()
+    return await detail(db, ctx, storage, product)
+
+
+async def list_products(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, query: str | None
+) -> list[ProductSummary]:
+    """Produits de l'espace, du plus récent au plus ancien, avec leur photo principale."""
+    statement = scoped(
+        select(Product, ProductMedia.media_id)
+        .outerjoin(
+            ProductMedia, (ProductMedia.product_id == Product.id) & (ProductMedia.position == 0)
+        )
+        .where(Product.deleted_at.is_(None), Product.name != "")
+        .order_by(Product.updated_at.desc(), Product.id)
+        .limit(LIST_LIMIT),
+        ctx,
+    )
+    if query:
+        pattern = f"%{query.strip()}%"
+        statement = statement.where(Product.name.ilike(pattern) | Product.brand_name.ilike(pattern))
+    rows = (await db.execute(statement)).all()
+    medias = await media_service.list_media(db, ctx, [m for _, m in rows if m])
+    signed = {s.media.id: s for s in await media_service.sign(storage, medias)}
+    return [
+        ProductSummary(
+            id=product.id,
+            name=product.name,
+            brand_name=product.brand_name,
+            photo_url=(signed[m].thumbnail_url or signed[m].url) if m in signed else None,
+            updated_at=product.updated_at,
+        )
+        for product, m in rows
+    ]
+
+
+async def get_product(
+    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, product_id: uuid.UUID
+) -> ProductOut:
+    return await detail(db, ctx, storage, await _get(db, ctx, product_id))
+
+
+def _merge(
+    current: list[dict[str, Any]], sent: list[Any], *, claims: bool, guard: bool
+) -> list[dict[str, Any]]:
+    """Garde le statut des lignes existantes ; une ligne nouvelle ou réécrite est vérifiée par le
+    garde-fou."""
+    by_id = {item["id"]: item for item in current}
+    merged = []
+    for line in sent:
+        old = by_id.get(str(line.id)) if line.id else None
+        if old is not None and old["text"] == line.text:
+            merged.append(old)
+            continue
+        status = ItemStatus.TO_CONFIRM if claims else ItemStatus.VERIFIED
+        new = guarded(line.text, status, None) if guard else sheet.item(line.text, status)
+        new["source"] = ItemSource.USER.value
+        if old is not None:
+            new["id"] = old["id"]
+        merged.append(new)
+    return merged
+
+
+async def update_product(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    product_id: uuid.UUID,
+    changes: ProductUpdate,
+) -> ProductOut:
+    product = await _get(db, ctx, product_id, lock=True)
+    values = changes.model_dump(exclude_unset=True, exclude={"lists"})
+    if "price_amount" in values and "price_status" not in values:
+        values["price_status"] = PriceStatus.TO_CONFIRM
+    if values.get("name") is None:
+        values.pop("name", None)  # le nom ne se vide pas en null
+    for field in ("brand_name", "description", "category", "audience"):
+        if field in values and not values[field]:
+            values[field] = None
+    for field, value in values.items():
+        setattr(product, field, value)
+    if changes.lists:
+        analysis = dict(product.analysis)
+        for name, sent in changes.lists.items():
+            analysis[name] = _merge(
+                analysis.get(name, []), sent, claims=name == "claims", guard=name in GUARDED
+            )
+        product.analysis = analysis
+    await db.flush()
+    return await detail(db, ctx, storage, product)
+
+
+async def delete_product(db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID) -> None:
+    """Retiré de la liste ; les projets qui le présentaient le perdent."""
+    product = await _get(db, ctx, product_id, lock=True)
+    product.deleted_at = datetime.now(UTC)
+    await db.flush()
+
+
+async def decide(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    product_id: uuid.UUID,
+    item_id: uuid.UUID,
+    status: ItemStatus,
+) -> ProductOut:
+    """« Confirmer » (verified) ou « Exclure » (excluded) une information."""
+    product = await _get(db, ctx, product_id, lock=True)
+    analysis = {name: list(items) for name, items in product.analysis.items()}
+    for items in analysis.values():
+        for index, item in enumerate(items):
+            if item["id"] == str(item_id):
+                reason = item.get("reason") if status is ItemStatus.EXCLUDED else None
+                items[index] = {
+                    **item,
+                    "status": status.value,
+                    "reason": reason or (USER_EXCLUDED if status is ItemStatus.EXCLUDED else None),
+                    "decided_by": str(ctx.user.id),
+                    "decided_at": datetime.now(UTC).isoformat(),
+                }
+                product.analysis = analysis
+                await db.flush()
+                return await detail(db, ctx, storage, product)
+    raise AppError("item_not_found", "Information introuvable.", 404)
+
+
+# ── Photos ──────────────────────────────────────────────────────────────────
+
+
+async def _images(db: AsyncSession, ctx: WorkspaceContext, ids: list[uuid.UUID]) -> list[Media]:
+    medias = await media_service.list_media(db, ctx, ids)
+    if len(medias) != len(ids) or any(
+        m.kind != MediaKind.IMAGE or m.status != MediaStatus.READY for m in medias
+    ):
+        raise AppError("photo_invalid", "Choisissez des images de votre médiathèque.", 422)
+    return medias
+
+
+async def set_photos(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    product_id: uuid.UUID,
+    media_ids: list[uuid.UUID],
+) -> ProductOut:
+    """Remplace les photos, dans l'ordre donné : la première est la principale."""
+    if len(set(media_ids)) != len(media_ids):
+        raise AppError("photo_duplicate", "La même photo est en double.", 422)
+    product = await _get(db, ctx, product_id, lock=True)
+    await _images(db, ctx, media_ids)
+    taken = await db.scalar(
+        select(func.count())
+        .select_from(ProductMedia)
+        .where(ProductMedia.media_id.in_(media_ids), ProductMedia.product_id != product.id)
+    )
+    if taken:
+        raise AppError("photo_taken", "Cette photo appartient déjà à un autre produit.", 409)
+    await db.execute(delete(ProductMedia).where(ProductMedia.product_id == product.id))
+    await db.flush()
+    db.add_all(
+        ProductMedia(product_id=product.id, position=position, media_id=media_id)
+        for position, media_id in enumerate(media_ids)
+    )
+    product.updated_at = datetime.now(UTC)
+    await db.flush()
+    return await detail(db, ctx, storage, product)
+
+
+async def import_images(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    product_id: uuid.UUID,
+    urls: list[str],
+) -> tuple[ProductOut, list[uuid.UUID]]:
+    """Copie dans notre stockage les images trouvées que l'utilisateur a cochées, et les ajoute
+    aux photos. Renvoie aussi les médias créés (miniatures à planifier après le commit)."""
+    product = await _get(db, ctx, product_id, lock=True)
+    unknown = [url for url in urls if url not in product.found_images]
+    if unknown:
+        raise AppError("image_unknown", "Cette image ne vient pas de la page analysée.", 422)
+    current = list(
+        await db.scalars(
+            select(ProductMedia.media_id)
+            .where(ProductMedia.product_id == product.id)
+            .order_by(ProductMedia.position)
+        )
+    )
+    urls = list(dict.fromkeys(urls))
+    if len(current) + len(urls) > MAX_PHOTOS:
+        raise AppError("too_many_photos", f"{MAX_PHOTOS} photos au maximum.", 422)
+    created = []
+    async with new_client() as client:
+        for url in urls:
+            try:
+                file = await fetch(
+                    client, url, max_bytes=MAX_SIZE[MediaKind.IMAGE], accept="image/*"
+                )
+                if file.status != 200:
+                    raise ReadFailedError(FailureReason.BLOCKED, f"image en {file.status}")
+            except ReadFailedError as exc:
+                raise AppError(
+                    "image_unreadable", "Cette image n’a pas pu être récupérée.", 422
+                ) from exc
+            media = await media_service.save_generated_media(
+                db,
+                storage,
+                workspace_id=ctx.workspace.id,
+                content=file.content,
+                kind=MediaKind.IMAGE,
+                mime=file.content_type.split(";")[0].strip() or None,
+                created_by=ctx.user.id,
+                original_name=urlsplit(url).path.rsplit("/", 1)[-1] or None,
+                source=MediaSource.IMPORT,
+            )
+            created.append(media.id)
+    db.add_all(
+        ProductMedia(product_id=product.id, position=len(current) + i, media_id=media_id)
+        for i, media_id in enumerate(created)
+    )
+    product.updated_at = datetime.now(UTC)
+    await db.flush()
+    return await detail(db, ctx, storage, product), created
+
+
+# ── Analyse ─────────────────────────────────────────────────────────────────
+
+
+async def start_analysis(
+    db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID, url: str, *, force: bool
+) -> JobOut:
+    """Crée le job d'analyse (gratuit pour l'utilisateur). À faire après le commit : launch(job)."""
+    product = await _get(db, ctx, product_id, lock=True)
+    try:
+        url = normalize_url(url)
+    except ReadFailedError as exc:
+        raise AppError(
+            FailureReason.INVALID_URL.value, FAILURE_MESSAGES[FailureReason.INVALID_URL], 422
+        ) from exc
+    if product.analysis_job_id:
+        status = await db.scalar(select(Job.status).where(Job.id == product.analysis_job_id))
+        if status in ACTIVE:
+            raise AppError("analysis_running", "Une analyse de ce produit est déjà en cours.", 409)
+    job = await jobs.create_job(
+        db,
+        kind=ANALYZE,
+        input={"product_id": str(product.id), "url": url, "force": force},
+        workspace_id=ctx.workspace.id,
+    )
+    # source_url change à la lecture seulement : sinon la recherche d'une page déjà lue
+    # trouverait ce produit avec le texte de son ancien lien.
+    product.analysis_job_id = job.id
+    await db.flush()
+    return job
+
+
+# ── Étape « Produit » ───────────────────────────────────────────────────────
+
+
+async def missing_for_step(db: AsyncSession, project: Project) -> list[str]:
+    """Ce qui manque pour valider l'étape : au moins 1 photo, un nom, une durée et un ratio."""
+    product = None
+    if project.product_id:
+        product = await db.scalar(
+            select(Product).where(
+                Product.id == project.product_id,
+                Product.workspace_id == project.workspace_id,
+                Product.deleted_at.is_(None),
+            )
+        )
+    missing = []
+    if product is None:
+        missing += ["Au moins une photo du produit", "Nom du produit"]
+    else:
+        photos = await db.scalar(
+            select(func.count())
+            .select_from(ProductMedia)
+            .join(Media, Media.id == ProductMedia.media_id)
+            .where(ProductMedia.product_id == product.id, Media.deleted_at.is_(None))
+        )
+        if not photos:
+            missing.append("Au moins une photo du produit")
+        if not product.name.strip():
+            missing.append("Nom du produit")
+    if not project.target_duration_s:
+        missing.append("Durée de la vidéo")
+    if not project.ratio:
+        missing.append("Ratio de la vidéo")
+    return missing
+
+
+async def ensure_in_workspace(
+    db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID
+) -> None:
+    await _get(db, ctx, product_id)

@@ -43,9 +43,23 @@ export interface ProjectStepState {
   updated_at: string
 }
 
+export type Goal = 'conversion_cod' | 'awareness' | 'organic'
+
+/** Cible & format (étape Produit), rangés avec le projet. */
+export interface ProjectTarget {
+  market?: string
+  language?: string
+  audience?: string
+  offer?: string
+  goal?: Goal
+}
+
 export interface Project extends ProjectSummary {
   ratio: ProjectRatio
   target_duration_s: number | null
+  /** Produit présenté (étape Produit). */
+  product_id: string | null
+  settings: ProjectTarget
   steps: ProjectStepState[]
 }
 
@@ -54,7 +68,9 @@ export interface ProjectPage {
   total: number
 }
 
-export type ProjectChanges = Partial<Pick<Project, 'name' | 'ratio' | 'target_duration_s'>>
+export type ProjectChanges = Partial<
+  Pick<Project, 'name' | 'ratio' | 'target_duration_s' | 'product_id'>
+> & { [K in keyof ProjectTarget]?: ProjectTarget[K] | null }
 
 export const IN_PROGRESS: readonly ProjectStatus[] = ['draft', 'in_progress', 'generating', 'ready']
 const PAGE_SIZE = 24
