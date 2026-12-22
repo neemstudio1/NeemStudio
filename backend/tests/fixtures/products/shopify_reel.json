@@ -1,0 +1,58 @@
+{
+ "product": {
+  "id": 8812,
+  "title": "Gaine Sculptante",
+  "body_html": null,
+  "vendor": null,
+  "product_type": null,
+  "handle": "gaine-sculptante",
+  "tags": [
+   "minceur",
+   "best-seller"
+  ],
+  "published_scope": "web",
+  "template_suffix": null,
+  "options": [
+   {
+    "id": 1,
+    "product_id": 8812,
+    "name": "Title",
+    "position": 1,
+    "values": [
+     "Default Title"
+    ]
+   }
+  ],
+  "variants": [
+   {
+    "id": 5,
+    "product_id": 8812,
+    "title": "Default Title",
+    "price": "29.90",
+    "compare_at_price": "",
+    "price_currency": "eur",
+    "sku": null,
+    "grams": null,
+    "weight": null,
+    "taxable": null,
+    "requires_shipping": null,
+    "quantity_rule": {
+     "min": 1,
+     "max": null,
+     "increment": 1
+    },
+    "quantity_price_breaks": [],
+    "nouveau_champ": {
+     "x": 1
+    }
+   }
+  ],
+  "images": [],
+  "image": {
+   "id": 3,
+   "src": "https://cdn.shopify.test/gaine.jpg",
+   "alt": null,
+   "width": null
+  }
+ }
+}

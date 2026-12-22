@@ -197,27 +197,69 @@ async def test_redirection_vers_une_adresse_interne_refusee() -> None:
 # ── Shopify ─────────────────────────────────────────────────────────────────
 
 
+def product_of(name: str) -> shopify.ShopifyProduct:
+    return shopify.ShopifyProduct.model_validate(fixture(name)["product"])
+
+
 def test_shopify_options_et_prix() -> None:
-    many = fixture("shopify_variants.json")["product"]
+    many = product_of("shopify_variants.json")
     summary = shopify.summarize_options_for_llm(many)
     assert "Couleur : Noir, Blanc, Rouge, Bleu, Vert, Rose, Gris, Beige (+2)" in summary
     assert "60 variantes, prix de 30.00 à 40.00" in summary
     assert shopify.prices(many) == (Decimal("30.00"), None)
-    simple = fixture("shopify_simple.json")["product"]
-    assert shopify.summarize_options_for_llm(simple) == ""  # « Default Title » n'est pas une option
+    simple = product_of("shopify_simple.json")
+    assert shopify.summarize_options_for_llm(simple) == ""  # option fantôme « Title »
     assert shopify.prices(simple) == (Decimal("12500.00"), None)  # compare_at_price vide
-    assert shopify.prices({"variants": [{"price": "20", "compare_at_price": "25"}]}) == (
-        Decimal(20),
-        Decimal(25),
+    promo = shopify.ShopifyProduct.model_validate(
+        {"title": "x", "variants": [{"price": "20", "compare_at_price": "25"}]}
     )
-    assert shopify.clean_body_html(None) == ""  # body_html: null (Honex)
-    assert shopify.clean_body_html(simple["body_html"]) == (
+    assert shopify.prices(promo) == (Decimal(20), Decimal(25))
+    assert shopify.clean_body_html(product_of("shopify_honex.json").body_html) == ""  # null
+    assert shopify.clean_body_html(simple.body_html) == (
         "Sérum visage au\nbeurre de karité\net à la niacinamide.\nFlacon compte-gouttes 30 ml."
     )
     assert shopify.image_urls(simple) == [
         "https://cdn.shopify.test/serum-1.png",
         "https://cdn.shopify.test/serum-2.png",
     ]
+
+
+def test_shopify_reponse_reelle_tolere_null_et_formats_varies() -> None:
+    """null partout, compare_at_price "", tags en liste, option « Title », devise sur la variante,
+    image seule, champs inconnus : rien ne casse."""
+    real = product_of("shopify_reel.json")
+    assert (real.vendor, real.product_type, real.body_html) == ("", "", "")
+    assert real.tags == "minceur, best-seller"
+    assert real.real_options == []
+    assert shopify.summarize_options_for_llm(real) == ""
+    assert shopify.prices(real) == (Decimal("29.90"), None)
+    assert shopify.currency(real) == "EUR"
+    assert shopify.image_urls(real) == ["https://cdn.shopify.test/gaine.jpg"]
+
+
+@respx.mock
+async def test_devise_des_variantes_prioritaire() -> None:
+    url = "https://gaine.test/products/gaine-sculptante"
+    respx.get(f"{url}/.json").mock(
+        return_value=httpx.Response(200, json=fixture("shopify_reel.json"))
+    )
+    respx.get(url).mock(return_value=httpx.Response(200, text=fixture("shopify_simple.html")))
+    async with fetch.new_client() as client:
+        page = await read_page(url, FIRECRAWL, client)
+    # La page annonce XOF, la variante EUR : la variante gagne.
+    assert (page.shopify["price"], page.shopify["currency"]) == ("29.90", "EUR")
+    assert page.shopify["tags"] == "minceur, best-seller"
+    assert page.raw_payload == fixture("shopify_reel.json")  # gardée telle quelle
+
+
+@pytest.mark.parametrize(
+    "body", ['{"collection": {}}', "<html>pas du json</html>", '{"product": 3}']
+)
+@respx.mock
+async def test_reponse_qui_n_est_pas_un_produit_shopify(body: str) -> None:
+    respx.get(f"{OTHER}/.json").mock(return_value=httpx.Response(200, text=body))
+    async with fetch.new_client() as client:
+        assert await shopify.fetch_product(client, OTHER) is None
 
 
 def test_prix_dans_l_unite_de_la_devise() -> None:
@@ -256,7 +298,7 @@ async def test_shopify_sans_description_honex() -> None:
     async with fetch.new_client() as client:
         page = await read_page(HONEX, FIRECRAWL, client)
     assert page.shopify["currency"] == "USD"  # trouvée dans les données JSON-LD
-    assert page.shopify["description"] == ""
+    assert page.shopify["description"] is None  # body_html: null
     for part in ("Comfortable mouthpiece", "Is it comfortable?", "My partner finally sleeps"):
         assert part in page.text  # bénéfices, FAQ et avis lus dans la page (sans <main>)
 

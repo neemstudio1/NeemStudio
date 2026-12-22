@@ -74,13 +74,13 @@ class ShopifyReader:
     (bénéfices, FAQ, avis)."""
 
     def __init__(
-        self, client: httpx.AsyncClient, product: dict[str, Any], resolver: Resolver | None = None
+        self, client: httpx.AsyncClient, found: shopify.Fetched, resolver: Resolver | None = None
     ) -> None:
-        self.client, self.product, self.resolver = client, product, resolver
+        self.client, self.found, self.resolver = client, found, resolver
 
     async def read(self, url: str) -> PageContent:
         start = time.perf_counter()
-        product = self.product
+        product = self.found.product
         html = ""
         try:
             page = await fetch(self.client, url, accept="text/html", resolver=self.resolver)
@@ -90,26 +90,29 @@ class ShopifyReader:
             logger.info("shopify_page_unread", reason=exc.reason.value)
         price, compare_at = shopify.prices(product)
         facts = {
-            "id": product.get("id"),
-            "title": product.get("title"),
-            "vendor": product.get("vendor"),
-            "product_type": product.get("product_type"),
+            "id": product.id,
+            "title": product.title,
+            "vendor": product.vendor,
+            "product_type": product.product_type,
+            "tags": product.tags,
             "price": str(price) if price is not None else None,
             "compare_at_price": str(compare_at) if compare_at is not None else None,
-            "currency": page_currency(html) if html else None,
+            # D'abord celle des variantes, sinon celle annoncée par la page.
+            "currency": shopify.currency(product) or (page_currency(html) if html else None),
             "options": shopify.summarize_options_for_llm(product),
-            "description": shopify.clean_body_html(product.get("body_html")),
+            "description": shopify.clean_body_html(product.body_html) or None,
         }
         body = page_text(html) if html else ""
-        text = "\n".join(part for part in (facts["description"], body) if part)
+        description = shopify.clean_body_html(product.body_html)
+        text = "\n".join(part for part in (description, body) if part)
         return PageContent(
             # Le JSON suffit : une fiche Shopify n'est jamais « vide ».
-            text=clean_lines(text)[:PAGE_TEXT_MAX] or str(product.get("title")),
-            title=str(product.get("title")),
+            text=clean_lines(text)[:PAGE_TEXT_MAX] or product.title,
+            title=product.title,
             image_urls=_unique(shopify.image_urls(product)),
             method=ExtractionMethod.SHOPIFY,
             duration_ms=int((time.perf_counter() - start) * 1000),
-            raw_payload={"product": product},
+            raw_payload=self.found.raw,
             shopify=facts,
         )
 
@@ -215,9 +218,9 @@ async def read_page(
     resolver: Resolver | None = None,
 ) -> PageContent:
     """Shopify d'abord (gratuit) ; sinon Firecrawl."""
-    product = await shopify.fetch_product(client, url, resolver)
-    if product is not None:
-        return await ShopifyReader(client, product, resolver).read(url)
+    found = await shopify.fetch_product(client, url, resolver)
+    if found is not None:
+        return await ShopifyReader(client, found, resolver).read(url)
     key = settings.FIRECRAWL_API_KEY.get_secret_value() if settings.FIRECRAWL_API_KEY else ""
     if key:
         return await FirecrawlReader(client, key, settings.FIRECRAWL_CREDIT_USD).read(url)
