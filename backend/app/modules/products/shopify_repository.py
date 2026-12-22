@@ -1,4 +1,4 @@
-"""Boutiques Shopify : toute page produit Shopify répond aussi en JSON à {url}.json.
+"""Boutiques Shopify : toute page produit Shopify répond aussi en JSON à {url}/.json.
 
 C'est la réponse qui décide, pas le nom de domaine : beaucoup de boutiques Shopify ont le leur.
 """
@@ -20,7 +20,7 @@ async def fetch_product(
 ) -> dict[str, Any] | None:
     """Le produit Shopify de cette page, ou None si ce n'est pas une page produit Shopify."""
     try:
-        answer = await fetch(client, f"{url}.json", accept="application/json", resolver=resolver)
+        answer = await fetch(client, f"{url}/.json", accept="application/json", resolver=resolver)
     except ReadFailedError:
         return None
     if answer.status != 200:

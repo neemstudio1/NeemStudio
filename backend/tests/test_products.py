@@ -138,12 +138,12 @@ FIRECRAWL = settings_with(
 
 
 def mock_shopify(router: respx.Router, url: str, name: str) -> None:
-    router.get(f"{url}.json").mock(return_value=httpx.Response(200, json=fixture(f"{name}.json")))
+    router.get(f"{url}/.json").mock(return_value=httpx.Response(200, json=fixture(f"{name}.json")))
     router.get(url).mock(return_value=httpx.Response(200, text=fixture(f"{name}.html")))
 
 
 def not_shopify(router: respx.Router, url: str) -> None:
-    router.get(f"{url}.json").mock(return_value=httpx.Response(404, text="Not found"))
+    router.get(f"{url}/.json").mock(return_value=httpx.Response(404, text="Not found"))
 
 
 # ── Liens ───────────────────────────────────────────────────────────────────
