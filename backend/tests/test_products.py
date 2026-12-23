@@ -237,6 +237,32 @@ def test_shopify_reponse_reelle_tolere_null_et_formats_varies() -> None:
     assert shopify.image_urls(real) == ["https://cdn.shopify.test/gaine.jpg"]
 
 
+def test_vraie_reponse_shopify_shindefender() -> None:
+    """Réponse réelle de shindefender.com/fr/products/shinguardian-pro/.json (23/12/2026)."""
+    real = product_of("shopify_shindefender.json")
+    assert (real.title, real.vendor, real.product_type, real.tags) == (
+        "ShinGuardian Elite",
+        "ShinDefender",
+        "",
+        "",
+    )
+    assert shopify.prices(real) == (Decimal("39.95"), Decimal("53.00"))
+    assert shopify.currency(real) == "USD"
+    assert to_minor(Decimal("39.95"), "USD") == 3995
+    assert shopify.summarize_options_for_llm(real).splitlines() == [
+        "Couleur : Noir, *Limited Camo, *Rose Limité, Blanc, Bleu, Éd",
+        "Taille : XS (3-6 ans), S (7-10 ans), M (11-13 ans), L (14 ans et plus), XL (Adulte), "
+        "XXL (Adulte)",
+        "36 variantes",
+    ]
+    images = shopify.image_urls(real)
+    assert len(images) == 11 and images[0].endswith("elite-christmas-deal.webp?v=1796132285")
+    text = shopify.clean_body_html(real.body_html)
+    assert text.startswith("ShinGuardian Elite : Le summum du confort et de la protection")
+    assert "Lavable et à séchage rapide pour un entretien facile." in text
+    assert not any(tag in text for tag in ("<meta", "<img", "<!--", "font-weight"))
+
+
 @respx.mock
 async def test_devise_des_variantes_prioritaire() -> None:
     url = "https://gaine.test/products/gaine-sculptante"
