@@ -730,21 +730,47 @@ async def upload_image(user: User, storage: FakeStorage) -> str:
     return str(media["id"])
 
 
+def mock_images(router: respx.Router, *names: str) -> None:
+    for name in names:
+        router.get(f"https://cdn.shopify.test/{name}").mock(
+            return_value=httpx.Response(200, content=png(), headers={"content-type": "image/png"})
+        )
+
+
 @respx.mock
-async def test_images_trouvees_copiees_dans_notre_stockage(
+async def test_les_images_du_site_remplissent_les_photos(
+    aicha: User, worker: Tools, llm: StubLLM, storage: FakeStorage
+) -> None:
+    """Lecture réussie : les images du site deviennent les photos, copiées dans notre stockage ;
+    la 1re est la principale. Une image illisible est passée sans faire échouer l'analyse."""
+    mock_shopify(respx.mock, SHOP, "shopify_simple")
+    mock_images(respx.mock, "serum-2.png")
+    respx.get("https://cdn.shopify.test/serum-1.png").mock(return_value=httpx.Response(404))
+    product = await aicha.ok("POST", "/products", {})
+    sheet = await analyze(aicha, worker, product, SHOP)
+    assert sheet["analysis_job"]["status"] == "succeeded"
+    [photo] = sheet["photos"]
+    assert photo["position"] == 0 and photo["url"]
+    assert sum(key.endswith(".png") for key in storage.objects) == 1
+    assert sheet["found_images"]  # toujours proposées pour échanger
+
+
+@respx.mock
+async def test_photos_de_l_utilisateur_jamais_remplacees(
     aicha: User, worker: Tools, llm: StubLLM, storage: FakeStorage
 ) -> None:
     mock_shopify(respx.mock, SHOP, "shopify_simple")
-    respx.get("https://cdn.shopify.test/serum-1.png").mock(
-        return_value=httpx.Response(200, content=png(), headers={"content-type": "image/png"})
-    )
+    mock_images(respx.mock, "serum-1.png", "serum-2.png")
     product = await aicha.ok("POST", "/products", {})
-    await analyze(aicha, worker, product, SHOP)
-    url = "https://cdn.shopify.test/serum-1.png"
+    mine = await upload_image(aicha, storage)
+    await aicha.ok("PUT", f"/products/{product['id']}/photos", {"media_ids": [mine]})
+    sheet = await analyze(aicha, worker, product, SHOP)
+    assert [p["media_id"] for p in sheet["photos"]] == [mine]
+    # Ajouter ensuite une image trouvée : copiée et mise à la suite.
+    url = "https://cdn.shopify.test/serum-2.png"
     sheet = await aicha.ok("POST", f"/products/{product['id']}/photos/import", {"urls": [url]})
-    [photo] = sheet["photos"]
-    assert photo["position"] == 0 and photo["url"]
-    assert any(key.endswith(".png") for key in storage.objects)
+    assert [p["position"] for p in sheet["photos"]] == [0, 1]
+    assert sheet["photos"][0]["media_id"] == mine
     foreign = {"urls": ["https://ailleurs.test/x.png"]}
     response = await aicha.call("POST", f"/products/{product['id']}/photos/import", foreign)
     assert response.status_code == 422  # seulement les images trouvées sur la page

@@ -4,10 +4,12 @@ La lecture est enregistrée avant l'appel à l'IA : si celui-ci échoue, la rela
 déjà lu, sans relire la page (ni repayer Firecrawl).
 """
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,17 +19,20 @@ from app.modules.ai_gateway.service import get_llm
 from app.modules.jobs.registry import JobHandler, Output, register
 from app.modules.jobs.rules import MAX_ATTEMPTS
 from app.modules.jobs.runner import JobRun
-from app.modules.products import analysis
+from app.modules.products import analysis, service
 from app.modules.products.fetch import ReadFailedError, ensure_public, new_client, normalize_url
 from app.modules.products.models import Product
 from app.modules.products.readers import PageContent, read_page
 from app.modules.products.rules import (
     FAILURE_MESSAGES,
+    MAX_PHOTOS,
     REUSE_READING,
     ExtractionMethod,
     FailureReason,
 )
 from app.modules.products.service import ANALYZE
+
+logger = structlog.get_logger("app.products")
 
 
 async def _product(db: AsyncSession, run: JobRun) -> Product:
@@ -110,6 +115,30 @@ async def _read(run: JobRun, url: str) -> PageContent:
     return page
 
 
+async def _first_photos(run: JobRun) -> list[uuid.UUID]:
+    """Produit encore sans photo : les premières images de la page remplissent les places
+    (4 au plus, la 1re devient la principale). Jamais si l'utilisateur a déjà ses photos."""
+    async with run.tools.sessions() as db, db.begin():
+        product = await _product(db, run)
+        if await service.photo_ids(db, product.id) or not product.found_images:
+            return []
+        created = await service.copy_images(
+            db,
+            run.tools.storage,
+            product,
+            list(product.found_images),
+            created_by=product.created_by,
+            room=MAX_PHOTOS,
+            strict=False,
+        )
+    for media_id in created:  # après le commit : la tâche trouve le média
+        try:
+            await asyncio.to_thread(run.tools.thumbnails, media_id)
+        except Exception as exc:
+            logger.warning("thumbnail_not_queued", error=type(exc).__name__)
+    return created
+
+
 async def analyze_link(run: JobRun) -> Output:
     page = await _read(run, str(run.input["url"]))
     await run.report_progress(60, "Remplissage de la fiche…")
@@ -126,11 +155,14 @@ async def analyze_link(run: JobRun) -> Output:
         product = await _product(db, run)
         analysis.apply(product, page, result.output)
         product.failure_reason = None
+    await run.report_progress(90, "Récupération des photos…")
+    photos = await _first_photos(run)
     return {
         "product_id": run.input["product_id"],
         "method": page.method.value,
         "model": result.model,
         "prompt_version": analysis.prompt()[1],
+        "photos_added": len(photos),
     }
 
 

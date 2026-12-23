@@ -286,6 +286,9 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
   un vrai Chromium (Playwright, `BROWSER_FALLBACK`) ; sinon Firecrawl (`FIRECRAWL_API_KEY`,
   1 crédit par page). Une page lue il y a moins de 24 h dans l’espace est reprise, sauf
   « Relancer l’analyse ». En local : `uv run playwright install chromium`.
+- **Photos** : un produit encore sans photo reçoit les premières images de la page (4 au plus,
+  la 1re est la principale), copiées dans la médiathèque. Les autres restent proposées ;
+  l’utilisateur peut en retirer, en ajouter ou envoyer les siennes.
 - **Sécurité** : https uniquement ; adresses internes refusées, redirections comprises. Le texte
   de la page est passé à l’IA comme donnée.
 - **Informations** (promesse, ingrédients, bénéfices, allégations, objections, avis) : dans le JSON

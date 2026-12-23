@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+import structlog
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +41,8 @@ from app.modules.products.schemas import (
     ProductUpdate,
 )
 from app.modules.projects.models import Project
+
+logger = structlog.get_logger("app.products")
 
 ANALYZE = "product.analyze"
 LIST_LIMIT = 100
@@ -298,6 +301,75 @@ async def set_photos(
     return await detail(db, ctx, storage, product)
 
 
+async def photo_ids(db: AsyncSession, product_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        await db.scalars(
+            select(ProductMedia.media_id)
+            .where(ProductMedia.product_id == product_id)
+            .order_by(ProductMedia.position)
+        )
+    )
+
+
+async def copy_images(
+    db: AsyncSession,
+    storage: StorageBackend,
+    product: Product,
+    urls: list[str],
+    *,
+    created_by: uuid.UUID | None,
+    room: int,
+    strict: bool,
+) -> list[uuid.UUID]:
+    """Télécharge des images d'un autre site, les copie dans notre stockage (médiathèque) et les
+    ajoute aux photos du produit, à la suite. S'arrête quand `room` images sont copiées.
+    strict : une image illisible est une erreur ; sinon elle est passée."""
+    start = len(await photo_ids(db, product.id))
+    created: list[uuid.UUID] = []
+    async with new_client() as client:
+        for url in dict.fromkeys(urls):
+            if len(created) >= room:
+                break
+            try:
+                file = await fetch(
+                    client, url, max_bytes=MAX_SIZE[MediaKind.IMAGE], accept="image/*"
+                )
+                if file.status != 200:
+                    raise ReadFailedError(FailureReason.BLOCKED, f"image en {file.status}")
+                media = await media_service.save_generated_media(
+                    db,
+                    storage,
+                    workspace_id=product.workspace_id,
+                    content=file.content,
+                    kind=MediaKind.IMAGE,
+                    mime=file.content_type.split(";")[0].strip() or None,
+                    created_by=created_by,
+                    original_name=urlsplit(url).path.rsplit("/", 1)[-1] or None,
+                    source=MediaSource.IMPORT,
+                )
+            except (ReadFailedError, AppError) as exc:
+                if strict:
+                    raise AppError(
+                        "image_unreadable", "Cette image n’a pas pu être récupérée.", 422
+                    ) from exc
+                logger.info("product_image_skipped", reason=type(exc).__name__)
+                continue
+            except Exception as exc:  # remplissage automatique : une image ne bloque jamais
+                if strict:
+                    raise
+                logger.warning("product_image_failed", error=type(exc).__name__)
+                continue
+            created.append(media.id)
+    db.add_all(
+        ProductMedia(product_id=product.id, position=start + i, media_id=media_id)
+        for i, media_id in enumerate(created)
+    )
+    if created:
+        product.updated_at = datetime.now(UTC)
+    await db.flush()
+    return created
+
+
 async def import_images(
     db: AsyncSession,
     ctx: WorkspaceContext,
@@ -308,50 +380,14 @@ async def import_images(
     """Copie dans notre stockage les images trouvées que l'utilisateur a cochées, et les ajoute
     aux photos. Renvoie aussi les médias créés (miniatures à planifier après le commit)."""
     product = await _get(db, ctx, product_id, lock=True)
-    unknown = [url for url in urls if url not in product.found_images]
-    if unknown:
+    if any(url not in product.found_images for url in urls):
         raise AppError("image_unknown", "Cette image ne vient pas de la page analysée.", 422)
-    current = list(
-        await db.scalars(
-            select(ProductMedia.media_id)
-            .where(ProductMedia.product_id == product.id)
-            .order_by(ProductMedia.position)
-        )
-    )
     urls = list(dict.fromkeys(urls))
-    if len(current) + len(urls) > MAX_PHOTOS:
+    if len(await photo_ids(db, product.id)) + len(urls) > MAX_PHOTOS:
         raise AppError("too_many_photos", f"{MAX_PHOTOS} photos au maximum.", 422)
-    created = []
-    async with new_client() as client:
-        for url in urls:
-            try:
-                file = await fetch(
-                    client, url, max_bytes=MAX_SIZE[MediaKind.IMAGE], accept="image/*"
-                )
-                if file.status != 200:
-                    raise ReadFailedError(FailureReason.BLOCKED, f"image en {file.status}")
-            except ReadFailedError as exc:
-                raise AppError(
-                    "image_unreadable", "Cette image n’a pas pu être récupérée.", 422
-                ) from exc
-            media = await media_service.save_generated_media(
-                db,
-                storage,
-                workspace_id=ctx.workspace.id,
-                content=file.content,
-                kind=MediaKind.IMAGE,
-                mime=file.content_type.split(";")[0].strip() or None,
-                created_by=ctx.user.id,
-                original_name=urlsplit(url).path.rsplit("/", 1)[-1] or None,
-                source=MediaSource.IMPORT,
-            )
-            created.append(media.id)
-    db.add_all(
-        ProductMedia(product_id=product.id, position=len(current) + i, media_id=media_id)
-        for i, media_id in enumerate(created)
+    created = await copy_images(
+        db, storage, product, urls, created_by=ctx.user.id, room=len(urls), strict=True
     )
-    product.updated_at = datetime.now(UTC)
-    await db.flush()
     return await detail(db, ctx, storage, product), created
 
 
