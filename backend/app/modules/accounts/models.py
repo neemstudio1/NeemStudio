@@ -9,7 +9,6 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     String,
     Text,
@@ -96,12 +95,6 @@ class Invitation(UUIDPrimaryKey, Timestamps, Base):
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),
         enum_check("role", ASSIGNABLE_ROLES),  # on ne devient jamais propriétaire par invitation
-        # Seul un membre de l'espace peut inviter. S'il en part, ses invitations restent valables.
-        ForeignKeyConstraint(
-            ["workspace_id", "invited_by"],
-            ["memberships.workspace_id", "memberships.user_id"],
-            ondelete="SET NULL (invited_by)",
-        ),
         CheckConstraint(
             "accepted_at IS NULL OR revoked_at IS NULL", name="not_accepted_and_revoked"
         ),
@@ -123,7 +116,12 @@ class Invitation(UUIDPrimaryKey, Timestamps, Base):
     role: Mapped[MembershipRole] = mapped_column(String(20))
     # SHA-256 du jeton ; le jeton lui-même n'existe que dans l'e-mail.
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    invited_by: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    # Auteur de l'invitation. Le service vérifie qu'il est membre de l'espace au moment d'inviter ;
+    # s'il en part ensuite, l'invitation reste valable et garde son auteur. NULL seulement si
+    # son compte est supprimé.
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

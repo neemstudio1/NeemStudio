@@ -280,7 +280,8 @@ async def test_invitations_survive_their_author(
     assert removed.status_code == 204
 
     path = f"/invitations/{token_of(team_api.outbox[-1])}"
-    assert (await team_api.call(KOFI, "GET", path)).json()["inviter_name"] is None
+    # Retirée de l'espace, Aïcha reste l'auteure de son invitation (migration 0010).
+    assert (await team_api.call(KOFI, "GET", path)).json()["inviter_name"] == AICHA
     assert (await team_api.call(KOFI, "POST", f"{path}/accept")).json()["role"] == "creative"
 
 
@@ -294,6 +295,11 @@ async def test_non_admin_cannot_manage_members(team_api: Team) -> None:
         ("POST", "/invitations", {"email": KOFI, "role": "admin"}),
     ]:
         assert (await team_api.call(AICHA, method, base + path, json)).status_code == 403
+    # Quelqu'un qui n'est pas membre de l'espace ne peut pas inviter (la base ne le vérifie plus).
+    outsider = await team_api.call(
+        KOFI, "POST", f"{base}/invitations", {"email": "x@y.z", "role": "creative"}
+    )
+    assert outsider.status_code == 403
 
 
 # ── Invitations ───────────────────────────────────────────────────────────────
