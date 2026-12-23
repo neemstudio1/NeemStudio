@@ -11,6 +11,7 @@ import httpx
 import structlog
 
 from app.core.config import Settings
+from app.modules.products import browser
 from app.modules.products import shopify_repository as shopify
 from app.modules.products.fetch import ReadFailedError, Resolver, fetch
 from app.modules.products.html import clean_lines, page_currency, page_text
@@ -74,20 +75,28 @@ class ShopifyReader:
     (bénéfices, FAQ, avis)."""
 
     def __init__(
-        self, client: httpx.AsyncClient, found: shopify.Fetched, resolver: Resolver | None = None
+        self,
+        client: httpx.AsyncClient,
+        found: shopify.Fetched,
+        resolver: Resolver | None = None,
+        *,
+        html: str | None = None,
     ) -> None:
         self.client, self.found, self.resolver = client, found, resolver
+        # Page déjà lue (par le navigateur) : on ne la redemande pas.
+        self.html = html
 
     async def read(self, url: str) -> PageContent:
         start = time.perf_counter()
         product = self.found.product
-        html = ""
-        try:
-            page = await fetch(self.client, url, accept="text/html", resolver=self.resolver)
-            if page.status == 200:
-                html = page.content.decode("utf-8", errors="replace")
-        except ReadFailedError as exc:  # le JSON suffit pour remplir la fiche
-            logger.info("shopify_page_unread", reason=exc.reason.value)
+        html = self.html or ""
+        if self.html is None:
+            try:
+                page = await fetch(self.client, url, accept="text/html", resolver=self.resolver)
+                if page.status == 200:
+                    html = page.content.decode("utf-8", errors="replace")
+            except ReadFailedError as exc:  # le JSON suffit pour remplir la fiche
+                logger.info("shopify_page_unread", reason=exc.reason.value)
         price, compare_at = shopify.prices(product)
         facts = {
             "id": product.id,
@@ -217,10 +226,17 @@ async def read_page(
     client: httpx.AsyncClient,
     resolver: Resolver | None = None,
 ) -> PageContent:
-    """Shopify d'abord (gratuit) ; sinon Firecrawl."""
-    found = await shopify.fetch_product(client, url, resolver)
-    if found is not None:
-        return await ShopifyReader(client, found, resolver).read(url)
+    """Shopify d'abord (gratuit) ; boutique qui refuse les programmes : un vrai navigateur ;
+    sinon Firecrawl. robots.txt qui interdit la lecture : échec « blocked »."""
+    attempt = await shopify.fetch_product(client, url, resolver)
+    if attempt.found is not None:
+        return await ShopifyReader(client, attempt.found, resolver).read(url)
+    if attempt.blocked and settings.BROWSER_FALLBACK:
+        page = await browser.read_shopify(url, settings)
+        found = shopify.parse(page.raw) if page else None
+        if page and found:
+            logger.info("shopify_read_by_browser", duration_ms=page.duration_ms)
+            return await ShopifyReader(client, found, resolver, html=page.html).read(url)
     key = settings.FIRECRAWL_API_KEY.get_secret_value() if settings.FIRECRAWL_API_KEY else ""
     if key:
         return await FirecrawlReader(client, key, settings.FIRECRAWL_CREDIT_USD).read(url)

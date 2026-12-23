@@ -30,7 +30,7 @@ from app.modules.jobs.models import Job
 from app.modules.jobs.runner import Tools, execute
 from app.modules.media.storage import get_storage
 from app.modules.media.tasks import get_thumbnail_queue
-from app.modules.products import fetch, handlers, readers
+from app.modules.products import browser, fetch, handlers, readers
 from app.modules.products import shopify_repository as shopify
 from app.modules.products.analysis import AnalysisClaim, AnalysisPrice, ProductAnalysis, lists_of
 from app.modules.products.fetch import ReadFailedError, ensure_public, normalize_url
@@ -137,13 +137,20 @@ FIRECRAWL = settings_with(
 )
 
 
+def no_robots(router: respx.Router) -> None:
+    """Pas de robots.txt : lecture permise."""
+    router.get(url__regex=r"^https://[^/]+/robots\.txt$").mock(return_value=httpx.Response(404))
+
+
 def mock_shopify(router: respx.Router, url: str, name: str) -> None:
-    router.get(f"{url}/.json").mock(return_value=httpx.Response(200, json=fixture(f"{name}.json")))
+    no_robots(router)
+    router.get(f"{url}.json").mock(return_value=httpx.Response(200, json=fixture(f"{name}.json")))
     router.get(url).mock(return_value=httpx.Response(200, text=fixture(f"{name}.html")))
 
 
 def not_shopify(router: respx.Router, url: str) -> None:
-    router.get(f"{url}/.json").mock(return_value=httpx.Response(404, text="Not found"))
+    no_robots(router)
+    router.get(f"{url}.json").mock(return_value=httpx.Response(404, text="Not found"))
 
 
 # ── Liens ───────────────────────────────────────────────────────────────────
@@ -266,7 +273,8 @@ def test_vraie_reponse_shopify_shindefender() -> None:
 @respx.mock
 async def test_devise_des_variantes_prioritaire() -> None:
     url = "https://gaine.test/products/gaine-sculptante"
-    respx.get(f"{url}/.json").mock(
+    no_robots(respx.mock)
+    respx.get(f"{url}.json").mock(
         return_value=httpx.Response(200, json=fixture("shopify_reel.json"))
     )
     respx.get(url).mock(return_value=httpx.Response(200, text=fixture("shopify_simple.html")))
@@ -283,9 +291,10 @@ async def test_devise_des_variantes_prioritaire() -> None:
 )
 @respx.mock
 async def test_reponse_qui_n_est_pas_un_produit_shopify(body: str) -> None:
-    respx.get(f"{OTHER}/.json").mock(return_value=httpx.Response(200, text=body))
+    no_robots(respx.mock)
+    respx.get(f"{OTHER}.json").mock(return_value=httpx.Response(200, text=body))
     async with fetch.new_client() as client:
-        assert await shopify.fetch_product(client, OTHER) is None
+        assert await shopify.fetch_product(client, OTHER) == shopify.Attempt()
 
 
 def test_prix_dans_l_unite_de_la_devise() -> None:
@@ -327,6 +336,114 @@ async def test_shopify_sans_description_honex() -> None:
     assert page.shopify["description"] is None  # body_html: null
     for part in ("Comfortable mouthpiece", "Is it comfortable?", "My partner finally sleeps"):
         assert part in page.text  # bénéfices, FAQ et avis lus dans la page (sans <main>)
+
+
+# ── Boutiques qui refusent les programmes ────────────────────────────────────
+
+TOO_MANY = {
+    "errors": [
+        {
+            "message": "You have sent too many requests. Try again soon.",
+            "extensions": {"code": "TOO_MANY_REQUESTS"},
+        }
+    ]
+}
+SHIN = "https://shindefender.test/fr/products/shinguardian-pro"
+
+
+@pytest.fixture
+def browser_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Navigateur simulé : renvoie la vraie réponse ShinDefender (aucun Chromium lancé)."""
+    calls: list[str] = []
+
+    async def read(url: str, settings: Settings) -> browser.BrowserPage | None:
+        calls.append(url)
+        if url == SHIN:
+            html = fixture("shopify_simple.html")
+            return browser.BrowserPage(fixture("shopify_shindefender.json"), html, 1200)
+        return None
+
+    monkeypatch.setattr(browser, "read_shopify", read)
+    return calls
+
+
+@respx.mock
+async def test_boutique_qui_refuse_lue_par_le_navigateur(browser_calls: list[str]) -> None:
+    """429 « TOO_MANY_REQUESTS » (réponse réelle de ShinDefender) : un vrai navigateur lit le
+    produit ; Firecrawl n'est pas appelé."""
+    no_robots(respx.mock)
+    respx.get(f"{SHIN}.json").mock(
+        return_value=httpx.Response(429, json=TOO_MANY, headers={"retry-after": "60"})
+    )
+    page_route = respx.get(SHIN)
+    firecrawl = respx.post(FIRECRAWL_URL)
+    async with fetch.new_client() as client:
+        page = await read_page(SHIN, FIRECRAWL, client)
+    assert browser_calls == [SHIN]
+    assert not firecrawl.called and not page_route.called  # le navigateur a déjà la page
+    assert (page.method.value, page.title) == ("shopify", "ShinGuardian Elite")
+    assert (page.shopify["price"], page.shopify["currency"]) == ("39.95", "USD")
+    assert "Hydrate sans effet gras" in page.text  # texte de la page lue par le navigateur
+
+
+@respx.mock
+async def test_navigateur_en_echec_puis_firecrawl(browser_calls: list[str]) -> None:
+    """403 (page « vérifiez que vous êtes humain ») et navigateur en échec : Firecrawl."""
+    no_robots(respx.mock)
+    respx.get(f"{OTHER}.json").mock(
+        return_value=httpx.Response(403, text='<script id="human-signal"></script>')
+    )
+    firecrawl = respx.post(FIRECRAWL_URL).mock(
+        return_value=httpx.Response(200, json=firecrawl_answer(LONG_PAGE))
+    )
+    async with fetch.new_client() as client:
+        page = await read_page(OTHER, FIRECRAWL, client)
+    assert browser_calls == [OTHER]
+    assert firecrawl.call_count == 1 and page.method.value == "firecrawl"
+
+
+@respx.mock
+async def test_sans_recours_au_navigateur_si_desactive(browser_calls: list[str]) -> None:
+    no_robots(respx.mock)
+    respx.get(f"{SHIN}.json").mock(return_value=httpx.Response(429, json=TOO_MANY))
+    respx.post(FIRECRAWL_URL).mock(
+        return_value=httpx.Response(200, json=firecrawl_answer(LONG_PAGE))
+    )
+    settings = FIRECRAWL.model_copy(update={"BROWSER_FALLBACK": False})
+    async with fetch.new_client() as client:
+        page = await read_page(SHIN, settings, client)
+    assert browser_calls == [] and page.method.value == "firecrawl"
+
+
+@respx.mock
+async def test_robots_txt_qui_interdit_est_respecte(browser_calls: list[str]) -> None:
+    respx.get("https://boutique.test/robots.txt").mock(
+        return_value=httpx.Response(200, text="User-agent: *\nDisallow: /products/\n")
+    )
+    shop_json = respx.get(f"{SHOP}.json")
+    firecrawl = respx.post(FIRECRAWL_URL)
+    async with fetch.new_client() as client:
+        with pytest.raises(ReadFailedError) as error:
+            await read_page(SHOP, FIRECRAWL, client)
+    assert error.value.reason is FailureReason.BLOCKED
+    assert not shop_json.called and not firecrawl.called and browser_calls == []
+
+
+@respx.mock
+async def test_robots_txt_qui_permet() -> None:
+    respx.get("https://boutique.test/robots.txt").mock(
+        return_value=httpx.Response(200, text="User-agent: *\nDisallow: /cart\nDisallow: /admin\n")
+    )
+    async with fetch.new_client() as client:
+        assert await shopify.robots_allow(client, SHOP)
+
+
+async def test_le_navigateur_ne_joint_que_des_machines_publiques() -> None:
+    guard = browser._PublicOnly()
+    assert await guard.allows("https://cdn.shopify.test/x.js")
+    assert await guard.allows("data:image/png;base64,AAAA")
+    for url in ("http://10.0.0.1/admin", "https://169.254.169.254/latest", "https://interne.test/"):
+        assert not await guard.allows(url)
 
 
 # ── Firecrawl ───────────────────────────────────────────────────────────────
@@ -716,3 +833,14 @@ async def test_vrai_site(variable: str) -> None:
         page = await read_page(normalize_url(url), get_settings(), client)
     assert len(page.text) > 200
     print(page.method, page.duration_ms, "ms", page.title, page.shopify.get("price"))
+
+
+@pytest.mark.live
+async def test_vrai_navigateur_shindefender() -> None:
+    """Lance un vrai Chromium sur la boutique ShinDefender (gratuit, ~10 s)."""
+    page = await browser.read_shopify(
+        "https://www.shindefender.com/fr/products/shinguardian-pro", get_settings()
+    )
+    assert page is not None
+    found = shopify.parse(page.raw)
+    assert found is not None and found.product.title == "ShinGuardian Elite"

@@ -1,4 +1,4 @@
-"""Boutiques Shopify : toute page produit Shopify répond aussi en JSON à {url}/.json.
+"""Boutiques Shopify : toute page produit Shopify répond aussi en JSON à {url}.json.
 
 C'est la réponse qui décide, pas le nom de domaine : beaucoup de boutiques Shopify ont le leur.
 Les modèles ci-dessous suivent des réponses réelles, pas seulement la documentation : valeurs
@@ -7,16 +7,24 @@ texte, devise sur chaque variante.
 """
 
 import json
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
+from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
 
 import httpx
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from app.modules.products.fetch import ReadFailedError, Resolver, fetch
 from app.modules.products.html import html_to_text
+from app.modules.products.rules import FailureReason
 
 MAX_OPTION_VALUES = 8
+# Nom sous lequel nous lisons robots.txt : nos règles sont celles de « * » sauf mention de nous.
+ROBOT_NAME = "NeemStudio"
+# Réponses d'une boutique qui refuse les programmes (Cloudflare, protection Shopify).
+BLOCKING_STATUSES = (403, 429)
 
 
 def _text(value: Any) -> str:
@@ -88,24 +96,63 @@ class Fetched(BaseModel):
     raw: dict[str, Any]
 
 
+def parse(raw: Any) -> Fetched | None:
+    """Une réponse {url}.json, si c'est bien celle d'un produit Shopify."""
+    try:
+        product = ShopifyProduct.model_validate(raw["product"])
+    except (KeyError, TypeError, ValidationError):
+        return None
+    return Fetched(product=product, raw=raw) if product.title.strip() else None
+
+
+@dataclass(frozen=True, slots=True)
+class Attempt:
+    found: Fetched | None = None
+    # La boutique a refusé notre programme (403, 429) : un vrai navigateur peut réussir.
+    blocked: bool = False
+
+
+def json_url(url: str) -> str:
+    return f"{url}.json"
+
+
+async def robots_allow(
+    client: httpx.AsyncClient, url: str, resolver: Resolver | None = None
+) -> bool:
+    """robots.txt du site. Absent, illisible ou injoignable : lecture permise (usage courant)."""
+    parts = urlsplit(url)
+    try:
+        answer = await fetch(
+            client, f"https://{parts.netloc}/robots.txt", accept="text/plain", resolver=resolver
+        )
+    except ReadFailedError:
+        return True
+    if answer.status != 200:
+        return True
+    rules = RobotFileParser()
+    rules.parse(answer.content.decode("utf-8", errors="replace").splitlines())
+    return rules.can_fetch(ROBOT_NAME, json_url(url))
+
+
 async def fetch_product(
     client: httpx.AsyncClient, url: str, resolver: Resolver | None = None
-) -> Fetched | None:
-    """Le produit Shopify de cette page, ou None si ce n'est pas une page produit Shopify."""
+) -> Attempt:
+    """Le produit Shopify de cette page. Lève ReadFailedError(BLOCKED) si robots.txt l'interdit."""
+    if not await robots_allow(client, url, resolver):
+        raise ReadFailedError(FailureReason.BLOCKED, "robots.txt")
     try:
-        answer = await fetch(client, f"{url}/.json", accept="application/json", resolver=resolver)
+        answer = await fetch(client, json_url(url), accept="application/json", resolver=resolver)
     except ReadFailedError:
-        return None
+        return Attempt()
+    if answer.status in BLOCKING_STATUSES:
+        return Attempt(blocked=True)
     if answer.status != 200:
-        return None
+        return Attempt()
     try:
         raw = json.loads(answer.content)
-        product = ShopifyProduct.model_validate(raw["product"])
-    except (ValueError, KeyError, TypeError, ValidationError):
-        return None
-    if not product.title.strip():
-        return None
-    return Fetched(product=product, raw=raw)
+    except ValueError:
+        return Attempt()
+    return Attempt(found=parse(raw))
 
 
 def clean_body_html(body_html: str) -> str:

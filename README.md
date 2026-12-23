@@ -281,9 +281,11 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
 - **Analyse** : `POST /api/products/{id}/analyze` crée le job `product.analyze` (gratuit pour
   l’utilisateur ; coût réel noté sur le job). Il lit la page, puis remplit la fiche en un appel à
   l’IA (`prompts/product_analysis.md`, versionné). Progression en direct.
-- **Lecture** : si `{url}/.json` répond avec un produit, c’est Shopify (JSON + texte de la page,
-  sans Firecrawl) ; sinon Firecrawl (`FIRECRAWL_API_KEY`, 1 crédit par page). Une page lue il y a
-  moins de 24 h dans l’espace est reprise, sauf « Relancer l’analyse ».
+- **Lecture** : `robots.txt` est respecté. Si `{url}.json` répond avec un produit, c’est Shopify
+  (JSON + texte de la page, gratuit). Une boutique qui refuse les programmes (403, 429) est lue par
+  un vrai Chromium (Playwright, `BROWSER_FALLBACK`) ; sinon Firecrawl (`FIRECRAWL_API_KEY`,
+  1 crédit par page). Une page lue il y a moins de 24 h dans l’espace est reprise, sauf
+  « Relancer l’analyse ». En local : `uv run playwright install chromium`.
 - **Sécurité** : https uniquement ; adresses internes refusées, redirections comprises. Le texte
   de la page est passé à l’IA comme donnée.
 - **Informations** (promesse, ingrédients, bénéfices, allégations, objections, avis) : dans le JSON
