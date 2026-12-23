@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -120,30 +120,55 @@ async def test_a_workspace_has_only_one_owner(db_session: AsyncSession) -> None:
         await db_session.flush()
 
 
-@pytest.mark.parametrize(
-    ("role", "member", "constraint"),
-    [
-        ("owner", True, "ck_invitations_role"),
-        ("creative", False, "fk_invitations_workspace_id_memberships"),
-    ],
-)
-async def test_invitation_constraints(
-    db_session: AsyncSession, role: str, member: bool, constraint: str
-) -> None:
-    """On n'invite ni un propriétaire, ni sans être membre de l'espace."""
+async def test_invitation_jamais_proprietaire(db_session: AsyncSession) -> None:
+    """On ne devient jamais propriétaire par invitation. (Être membre pour inviter : vérifié par
+    le service, voir test_workspaces.)"""
     user, workspace = await _seed(db_session)
-    stranger = User(email="stranger@neem.studio")
-    db_session.add(stranger)
-    await db_session.flush()
     db_session.add(
         Invitation(
             workspace_id=workspace.id,
             email="new@neem.studio",
-            role=role,
+            role="owner",
             token_hash="a" * 64,
-            invited_by=user.id if member else stranger.id,
+            invited_by=user.id,
             expires_at=datetime.now(UTC),
         )
     )
-    with pytest.raises(IntegrityError, match=constraint):
+    with pytest.raises(IntegrityError, match="ck_invitations_role"):
         await db_session.flush()
+
+
+async def test_invitation_garde_son_auteur_retire_de_l_espace(db_session: AsyncSession) -> None:
+    """Auteur retiré de l'espace : l'invitation reste, avec son auteur. Compte supprimé :
+    l'invitation reste, sans auteur. Espace supprimé : l'invitation part avec lui."""
+    _, workspace = await _seed(db_session)
+    kofi = User(email="kofi@neem.studio")
+    db_session.add(kofi)
+    await db_session.flush()
+    db_session.add(Membership(workspace_id=workspace.id, user_id=kofi.id, role="admin"))
+    invitation = Invitation(
+        workspace_id=workspace.id,
+        email="new@neem.studio",
+        role="creative",
+        token_hash="b" * 64,
+        invited_by=kofi.id,
+        expires_at=datetime.now(UTC),
+    )
+    db_session.add(invitation)
+    await db_session.flush()
+
+    await db_session.execute(
+        delete(Membership).where(
+            Membership.user_id == kofi.id, Membership.workspace_id == workspace.id
+        )
+    )
+    await db_session.refresh(invitation)
+    assert (invitation.invited_by, invitation.workspace_id) == (kofi.id, workspace.id)
+
+    await db_session.execute(delete(User).where(User.id == kofi.id))
+    await db_session.refresh(invitation)
+    assert (invitation.invited_by, invitation.workspace_id) == (None, workspace.id)
+
+    await db_session.execute(delete(Workspace).where(Workspace.id == workspace.id))
+    db_session.expunge_all()
+    assert await db_session.get(Invitation, invitation.id) is None
