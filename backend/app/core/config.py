@@ -58,6 +58,15 @@ class Settings(BaseSettings):
 
     # Secret de signature des webhooks de chaque agrégateur : AI_WEBHOOK_SECRETS__<NOM>=…
     AI_WEBHOOK_SECRETS: dict[str, SecretStr] = {}
+    # Lecture des pages produit hors Shopify. Vide : saisie à la main (mode fake : page d'exemple).
+    FIRECRAWL_API_KEY: SecretStr | None = None
+    # Prix d'un crédit Firecrawl en dollars (dépend du plan) : coût réel noté sur le job.
+    FIRECRAWL_CREDIT_USD: Decimal = Field(default=Decimal("0.0053"), ge=0)
+    # Boutique Shopify qui refuse les programmes (403, 429) : lecture par un vrai Chromium
+    # (Playwright), avant Firecrawl. Navigateurs simultanés par worker (~300 Mo chacun).
+    BROWSER_FALLBACK: bool = True
+    BROWSER_CONCURRENCY: int = Field(default=2, ge=1)
+
     # Adresse publique de l'API, donnée aux agrégateurs. Vide : pas de webhook, on les interroge.
     API_PUBLIC_URL: str = ""
 

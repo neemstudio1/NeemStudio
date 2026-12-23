@@ -9,9 +9,12 @@ import { toast } from '@/components/ui/toastStore'
 import { useActiveWorkspace } from '@/features/accounts/api'
 import { canWriteProjects } from '@/features/accounts/roles'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
+import { useProduct } from '@/features/products/api'
+import { ProductStep } from '@/features/products/ProductStep'
+import { TargetPanel } from '@/features/products/TargetPanel'
 
 import { useStepAction, type Project, type ProjectStepState } from './api'
-import { checklistOf } from './checklist'
+import { checklistOf, productChecklist } from './checklist'
 import { ProjectSettings } from './ProjectSettings'
 import { ProjectStepper } from './ProjectStepper'
 import { ReopenModal } from './ReopenModal'
@@ -34,6 +37,9 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const next = project.steps[index + 1]
   const done = step.status === 'done'
   const text = STEP_TEXT[step.key]
+  const isProduct = step.key === 'product'
+  const { data: product } = useProduct(isProduct ? project.product_id : null)
+  const checklist = isProduct ? productChecklist(project, product) : checklistOf(draft.data)
 
   const onValidate = async () => {
     setBusy(true)
@@ -77,7 +83,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
             eyebrow={`Étape ${String(index + 1)} sur ${String(project.steps.length)} · ${project.studio.name}`}
             description={text.instruction}
           />
-          {step.is_open && <Checklist items={checklistOf(draft.data)} />}
+          {step.is_open && <Checklist items={checklist} />}
         </div>
 
         {step.is_open ? (
@@ -99,14 +105,27 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
                   </Button>
                 </div>
               )}
-              <StepContent
-                step={step}
-                data={draft.data}
-                onChange={draft.change}
-                readOnly={!canWrite || done}
-              />
+              {isProduct ? (
+                <ProductStep project={project} readOnly={!canWrite || done} />
+              ) : (
+                <StepContent
+                  step={step}
+                  data={draft.data}
+                  onChange={draft.change}
+                  readOnly={!canWrite || done}
+                />
+              )}
             </Card>
-            <ProjectSettings project={project} readOnly={!canWrite} />
+            <div className="flex flex-col gap-4">
+              <ProjectSettings project={project} readOnly={!canWrite} />
+              {isProduct && (
+                <TargetPanel
+                  project={project}
+                  audienceHint={product?.audience ?? null}
+                  readOnly={!canWrite || done}
+                />
+              )}
+            </div>
           </div>
         ) : (
           <LockedStep project={project} />

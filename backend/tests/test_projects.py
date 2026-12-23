@@ -17,6 +17,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
 from app.modules.media.storage import get_storage
+from app.modules.products import service as products_service
 from app.modules.projects import workflow
 from app.modules.projects.models import Project, ProjectVersion
 from tests.conftest import TokenFactory
@@ -26,6 +27,17 @@ CATALOG = load_catalog()
 STUDIOS = {studio.name: str(studio.id) for studio in CATALOG.studios}
 Sessions = async_sessionmaker[AsyncSession]
 Json = dict[str, Any]
+
+
+@pytest.fixture(autouse=True)
+def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ces tests portent sur le moteur d'étapes : l'étape Produit y est complète. Ses propres
+    conditions (photo, nom, durée) sont vérifiées dans test_products.py."""
+
+    async def nothing_missing(*_: Any) -> list[str]:
+        return []
+
+    monkeypatch.setattr(products_service, "missing_for_step", nothing_missing)
 
 
 class User:

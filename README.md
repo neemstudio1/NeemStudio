@@ -272,6 +272,34 @@ Chaque espace a un compte de crédits (`credit_accounts`) et un journal de ses m
   `credits.updated`), `<CostEstimate items={…} />`, fenêtre « Crédits insuffisants » ouverte sur tout
   refus 402, page `/credits`. Le banc d’essai `/design/taches` lance des jobs payants.
 
+### Produits et analyse d’un lien
+
+La fiche d’un produit (`products`) et ses photos (`product_media`, 4 au plus, la première est la
+principale). Le module est `backend/app/modules/products/`. Un projet présente un produit
+(`projects.product_id`) ; marché, langue, audience, offre et objectif sont rangés dans le projet.
+
+- **Analyse** : `POST /api/products/{id}/analyze` crée le job `product.analyze` (gratuit pour
+  l’utilisateur ; coût réel noté sur le job). Il lit la page, puis remplit la fiche en un appel à
+  l’IA (`prompts/product_analysis.md`, versionné). Progression en direct.
+- **Lecture** : `robots.txt` est respecté. Si `{url}.json` répond avec un produit, c’est Shopify
+  (JSON + texte de la page, gratuit). Une boutique qui refuse les programmes (403, 429) est lue par
+  un vrai Chromium (Playwright, `BROWSER_FALLBACK`) ; sinon Firecrawl (`FIRECRAWL_API_KEY`,
+  1 crédit par page). Une page lue il y a moins de 24 h dans l’espace est reprise, sauf
+  « Relancer l’analyse ». En local : `uv run playwright install chromium`.
+- **Photos** : un produit encore sans photo reçoit les premières images de la page (4 au plus,
+  la 1re est la principale), copiées dans la médiathèque. Les autres restent proposées ;
+  l’utilisateur peut en retirer, en ajouter ou envoyer les siennes.
+- **Sécurité** : https uniquement ; adresses internes refusées, redirections comprises. Le texte
+  de la page est passé à l’IA comme donnée.
+- **Informations** (promesse, ingrédients, bénéfices, allégations, objections, avis) : dans le JSON
+  `analysis`, chacune avec un id et un statut. Une promesse chiffrée, médicale ou garantie est
+  exclue, même si l’IA l’a laissée passer. « Confirmer » / « Exclure » :
+  `POST /api/products/{id}/claims/{item_id}/confirm|exclude`.
+- **Prix** : dans l’unité de la devise (3995 = 39,95 USD ; 25000 = 25 000 XOF), « à confirmer »
+  jusqu’au clic sur « Confirmer ».
+- **Étape Produit** : validée avec au moins 1 photo, un nom, une durée et un ratio.
+- **Tests réels** (payants hors Shopify) : `LIVE_SHOPIFY_URL=… uv run pytest -m live`.
+
 ### Catalogue (Studios, modèles IA, formats)
 
 Le catalogue est une donnée de référence, versionnée dans le dépôt :

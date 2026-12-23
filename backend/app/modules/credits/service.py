@@ -291,7 +291,7 @@ async def list_ledger(db: AsyncSession, workspace_id: uuid.UUID, page: int) -> L
             )
             .group_by(CreditLedger.batch_id)
         )
-        launched = {batch: count for batch, count in counts.tuples() if batch}
+        launched = {batch: count for batch, count in counts if batch}
     items = [
         LedgerLine(
             id=row.id,

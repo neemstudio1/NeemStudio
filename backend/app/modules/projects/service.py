@@ -15,10 +15,12 @@ from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
 from app.modules.media import service as media_service
 from app.modules.media.storage import StorageBackend
+from app.modules.products import service as products
 from app.modules.projects import workflow
 from app.modules.projects.models import Project, ProjectStepRow, ProjectVersion
 from app.modules.projects.rules import ProjectStatus, StepStatus, VersionReason
 from app.modules.projects.schemas import (
+    SETTINGS,
     ProjectOut,
     ProjectPage,
     ProjectStepOut,
@@ -111,6 +113,8 @@ async def _detail(
         **dict(summary),
         ratio=project.ratio,
         target_duration_s=project.target_duration_s,
+        product_id=project.product_id,
+        settings=project.settings,
         steps=[
             ProjectStepOut(
                 key=row.step,
@@ -224,11 +228,17 @@ async def update_project(
     changes: ProjectUpdate,
 ) -> ProjectOut:
     project = await _get(db, ctx, project_id, lock=True)
-    for field, value in changes.model_dump(exclude_unset=True).items():
-        # Seule la durée peut être vidée ; nom et ratio sont obligatoires.
-        if value is None and field != "target_duration_s":
-            continue
-        setattr(project, field, value)
+    sent = changes.model_dump(exclude_unset=True, mode="json")
+    if sent.get("product_id"):
+        await products.ensure_in_workspace(db, ctx, uuid.UUID(sent["product_id"]))
+    settings = dict(project.settings)
+    for field, value in sent.items():
+        if field in SETTINGS:
+            settings[field] = value
+        # Nom et ratio sont obligatoires : null les laisse tels quels.
+        elif value is not None or field in ("target_duration_s", "product_id"):
+            setattr(project, field, getattr(changes, field))
+    project.settings = {k: v for k, v in settings.items() if v not in (None, "")}
     await db.flush()
     return await _detail(db, ctx, storage, project, await _steps(db, project))
 
@@ -254,6 +264,7 @@ async def duplicate_project(
         ratio=source.ratio,
         target_duration_s=source.target_duration_s,
         settings=source.settings,
+        product_id=source.product_id,
         cover_media_id=source.cover_media_id,
         created_by=ctx.user.id,
     )
@@ -311,6 +322,20 @@ async def validate_step(
 ) -> ProjectOut:
     project = await _get(db, ctx, project_id, lock=True)
     steps = await _steps(db, project)
+    row = workflow.find(steps, step)
+    if (
+        step == ProjectStep.PRODUCT
+        and row.status != StepStatus.DONE
+        and workflow.is_open(steps, row)
+    ):
+        missing = await products.missing_for_step(db, project)
+        if missing:
+            raise AppError(
+                "step_incomplete",
+                "Avant de valider : " + ", ".join(m.lower() for m in missing) + ".",
+                422,
+                details={"missing": missing},
+            )
     if workflow.validate(project, steps, step, ctx.user.id, datetime.now(UTC)):
         project.version += 1
         db.add(

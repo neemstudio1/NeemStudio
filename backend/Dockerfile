@@ -15,6 +15,14 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-install-project
 
+# Chromium pour lire les boutiques Shopify qui refusent les programmes (products/browser.py).
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+# libatomic1 : nécessaire au programme d'installation de Playwright lui-même.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY . .
 
 EXPOSE 8000

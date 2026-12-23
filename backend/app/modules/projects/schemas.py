@@ -6,6 +6,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.modules.catalog.rules import ProjectStep
+from app.modules.products.rules import Goal
 from app.modules.projects.rules import ProjectRatio, ProjectStatus, StepStatus
 
 MAX_STEP_DATA = 500_000  # caractères de JSON par étape
@@ -33,12 +34,25 @@ class ProjectCreate(BaseModel):
     name: Name | None = None
 
 
+Setting = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+# Cible & format, rangés dans projects.settings (étape Produit).
+SETTINGS = ("market", "language", "audience", "offer", "goal")
+
+
 class ProjectUpdate(BaseModel):
-    """Seuls les champs envoyés sont modifiés."""
+    """Seuls les champs envoyés sont modifiés ; null vide un champ facultatif."""
 
     name: Name | None = None
     ratio: ProjectRatio | None = None
     target_duration_s: int | None = Field(default=None, gt=0, le=3600)
+    # Produit présenté (étape Produit) ; null : aucun.
+    product_id: uuid.UUID | None = None
+    market: Setting | None = None
+    language: Setting | None = None
+    audience: Setting | None = None
+    offer: Setting | None = None
+    goal: Goal | None = None
 
 
 class StepDataIn(BaseModel):
@@ -85,6 +99,9 @@ class ProjectStepOut(BaseModel):
 class ProjectOut(ProjectSummary):
     ratio: ProjectRatio
     target_duration_s: int | None
+    product_id: uuid.UUID | None
+    # Cible & format : market, language, audience, offer, goal.
+    settings: dict[str, Any]
     steps: list[ProjectStepOut]
 
 
