@@ -1,0 +1,418 @@
+import { useState } from 'react'
+
+import { Button } from '@/components/ui/Button'
+import { Field } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
+import { Modal } from '@/components/ui/Modal'
+import { Notice } from '@/components/ui/Notice'
+import { ProgressBar } from '@/components/ui/ProgressBar'
+import { Select } from '@/components/ui/Select'
+import { toast } from '@/components/ui/toastStore'
+import { isActive, useJobs, type Job } from '@/features/jobs/api'
+import type { Project } from '@/features/projects/api'
+
+import {
+  countWords,
+  durationOf,
+  isTooLong,
+  selectedOf,
+  speakerLabel,
+  toInput,
+  useGenerateScript,
+  useScriptStep,
+  useSelectScript,
+  useUpdateScript,
+  type BeatInput,
+  type Script,
+  type ScriptStep as Step,
+} from './api'
+
+function failMessage(error: unknown) {
+  toast(error instanceof Error ? error.message : 'L’action a échoué.', 'err')
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** Génération en cours ou dernière génération, tenue à jour en direct. */
+function useScriptJob(step: Step | undefined): Job | null {
+  const { data: jobs = [] } = useJobs()
+  const last = step?.job ?? null
+  return jobs.find(({ id }) => id === last?.id) ?? last
+}
+
+function ZoneTitle({ n, title, hint }: { n: number; title: string; hint?: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-2">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-s3 text-xs font-bold">
+        {n}
+      </span>
+      <h2 className="font-semibold">{title}</h2>
+      {hint && <span className="text-xs text-t3">{hint}</span>}
+    </div>
+  )
+}
+
+/** Étape « Script » : ① choisir une version, ② relire et corriger chaque réplique. */
+export function ScriptStep({ project, readOnly }: { project: Project; readOnly: boolean }) {
+  const { data: step, isPending, error } = useScriptStep(project.id)
+  const job = useScriptJob(step)
+  const running = job !== null && isActive(job)
+  const generate = useGenerateScript(project.id)
+  const select = useSelectScript(project.id)
+  const [confirming, setConfirming] = useState(false)
+
+  if (isPending) return <p className="text-sm text-t3">Chargement du script…</p>
+  if (error) return <Notice tone="error">{error.message}</Notice>
+
+  const start = (replace: boolean) => {
+    generate.mutate(replace, { onError: failMessage })
+  }
+  const chosen = selectedOf(step)
+  const failed = !running && job?.status === 'failed'
+
+  return (
+    <div className="flex flex-col gap-5">
+      {running && (
+        <ProgressBar value={job.progress} label={job.progress_message ?? 'Écriture du script…'} />
+      )}
+      {failed && (
+        <Notice tone="error">{job.error_message ?? 'La génération du script a échoué.'}</Notice>
+      )}
+
+      {step.versions.length === 0 ? (
+        <section className="flex flex-col items-start gap-3" aria-label="Écrire le script">
+          <p className="text-sm text-t2">
+            NEEM écrit 2 à 3 versions « {step.kind_label} » à partir de la fiche validée à l’étape
+            Produit, et 4 phrases d’ouverture. Seules les informations vérifiées sont utilisées.
+          </p>
+          {!readOnly && (
+            <Button
+              icon="spark"
+              disabled={running || generate.isPending}
+              onClick={() => {
+                start(false)
+              }}
+            >
+              {running ? 'Écriture…' : 'Écrire le script'}
+            </Button>
+          )}
+        </section>
+      ) : (
+        <>
+          <section className="flex flex-col gap-3" aria-label="Versions">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ZoneTitle
+                n={1}
+                title="Choisissez une version"
+                hint="NEEM a écrit plusieurs scripts à partir de la fiche"
+              />
+              {!readOnly && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="refresh"
+                  disabled={running || generate.isPending}
+                  onClick={() => {
+                    setConfirming(true)
+                  }}
+                >
+                  Nouvelle proposition
+                </Button>
+              )}
+            </div>
+            <div role="radiogroup" aria-label="Version du script" className="grid gap-2">
+              {step.versions.map((version) => (
+                <label
+                  key={version.id}
+                  className={`flex cursor-pointer items-start gap-3 rounded-tile border px-3 py-2.5 ${
+                    version.is_selected ? 'border-acc bg-panel-2' : 'border-(--card-line)'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="script-version"
+                    className="mt-1"
+                    checked={version.is_selected}
+                    disabled={readOnly || select.isPending}
+                    onChange={() => {
+                      select.mutate(version.id, { onError: failMessage })
+                    }}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <b className="text-sm">{version.name}</b>
+                    {version.summary && (
+                      <small className="text-xs text-t3">{version.summary}</small>
+                    )}
+                  </span>
+                  <span className="font-mono text-xs text-t3">
+                    ≈ {Math.round(version.duration_s)} s
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          {chosen && (
+            <BeatEditor
+              key={chosen.id}
+              project={project}
+              step={step}
+              version={chosen}
+              readOnly={readOnly}
+            />
+          )}
+        </>
+      )}
+
+      {confirming && (
+        <Modal
+          title="Remplacer les versions ?"
+          onClose={() => {
+            setConfirming(false)
+          }}
+        >
+          <p className="text-sm text-t2">
+            NEEM va écrire de nouvelles versions et de nouveaux hooks. Les versions actuelles, et
+            vos corrections, seront remplacées.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setConfirming(false)
+              }}
+            >
+              Annuler
+            </Button>
+            <Button
+              icon="spark"
+              onClick={() => {
+                setConfirming(false)
+                start(true)
+              }}
+            >
+              Remplacer
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+// ── ② Relire et corriger ────────────────────────────────────────────────────
+
+interface EditorProps {
+  project: Project
+  step: Step
+  version: Script
+  readOnly: boolean
+}
+
+function same(a: BeatInput[], b: BeatInput[]) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function BeatEditor({ project, step, version, readOnly }: EditorProps) {
+  const update = useUpdateScript(project.id)
+  const [beats, setBeats] = useState(() => version.beats.map(toInput))
+  const [editing, setEditing] = useState<number | null>(null)
+  // Version changée ailleurs (choix d'un hook) : on reprend celle du serveur.
+  const [seen, setSeen] = useState(version.updated_at)
+  if (seen !== version.updated_at) {
+    setSeen(version.updated_at)
+    setBeats(version.beats.map(toInput))
+  }
+
+  const saved = version.beats.map(toInput)
+  const save = (next: BeatInput[] = beats) => {
+    if (readOnly || same(next, saved)) return
+    update.mutate({ scriptId: version.id, beats: next }, { onError: failMessage })
+  }
+  const change = (index: number, changes: Partial<BeatInput>) => {
+    setBeats((old) => old.map((beat, i) => (i === index ? { ...beat, ...changes } : beat)))
+  }
+
+  const seconds = Math.round(durationOf(beats))
+  const target = step.target_duration_s
+  const over = isTooLong(seconds, target)
+  const words = beats.map((beat) => Math.max(countWords(beat.text), 1))
+  const isChat = step.kind === 'voice'
+  const roleOptions = [
+    ...step.roles.map(({ key, label }) => ({ value: key, label })),
+    ...(step.kind === 'dialogue' ? [] : [{ value: '', label: 'Voix off' }]),
+  ]
+
+  return (
+    <section className="flex flex-col gap-3" aria-label="Répliques">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ZoneTitle
+          n={2}
+          title="Relisez et corrigez"
+          hint="Chaque réplique deviendra un plan du storyboard"
+        />
+        <span
+          role="status"
+          aria-label="Durée estimée"
+          className={`font-mono text-sm ${over ? 'font-semibold text-err' : 'text-t2'}`}
+        >
+          ≈ {seconds} s / {target} s
+        </span>
+      </div>
+      {over && (
+        <Notice tone="error">
+          Trop long : environ {seconds - target} s de plus que la durée prévue. Raccourcissez
+          quelques répliques.
+        </Notice>
+      )}
+      {beats[0] && countWords(beats[0].text) / 2.6 > 3 && (
+        <p className="flex items-center gap-1.5 text-xs text-warn">
+          <Icon name="warn" size={13} />
+          La phrase d’ouverture dépasse 3 secondes : 7 mots au plus.
+        </p>
+      )}
+
+      <div aria-hidden="true" className="flex h-6 gap-0.5 overflow-hidden rounded-control">
+        {beats.map((beat, index) => (
+          <i
+            key={beat.id ?? `nouvelle-${String(index)}`}
+            title={beat.key}
+            style={{ flexGrow: words[index] }}
+            className={`grid min-w-4 place-items-center text-[10px] not-italic ${
+              index === 0 ? 'bg-mark/70 text-bg' : 'bg-s3 text-t2'
+            }`}
+          >
+            {pad2(index + 1)}
+          </i>
+        ))}
+      </div>
+
+      <ol className={isChat ? 'flex flex-col gap-2' : 'flex flex-col divide-y divide-hair'}>
+        {beats.map((beat, index) => {
+          const n = pad2(index + 1)
+          const who = speakerLabel(step, beat.speaker_role)
+          const empty = beat.text.trim() === ''
+          const text = (
+            <textarea
+              aria-label={`Réplique ${n}`}
+              rows={2}
+              maxLength={600}
+              readOnly={readOnly}
+              value={beat.text}
+              onChange={(event) => {
+                change(index, { text: event.target.value })
+              }}
+              onBlur={() => {
+                save()
+              }}
+              className={`w-full resize-y rounded-control border bg-transparent px-2 py-1.5 text-sm ${
+                empty ? 'border-err' : 'border-transparent hover:border-hair focus:border-hair'
+              }`}
+            />
+          )
+          if (isChat) {
+            const mine = beat.speaker_role === 'moi'
+            return (
+              <li
+                key={beat.id ?? `nouvelle-${String(index)}`}
+                className={`flex max-w-[85%] flex-col gap-1 rounded-tile px-3 py-2 ${
+                  mine ? 'self-end bg-acc/15' : 'self-start bg-panel-2'
+                }`}
+              >
+                <small className="text-xs text-t3">
+                  {who} · {beat.key}
+                </small>
+                {text}
+                {empty && <span className="text-xs text-err">Réplique vide</span>}
+              </li>
+            )
+          }
+          return (
+            <li key={beat.id ?? `nouvelle-${String(index)}`} className="flex gap-3 py-3">
+              <div className="flex w-16 shrink-0 flex-col">
+                <b className="font-mono text-sm">{n}</b>
+                <small className="text-xs text-t3">{beat.key}</small>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="inline-flex items-center gap-1.5 text-xs text-t2">
+                  {beat.speaker_role === null ? (
+                    <Icon name="mic" size={12} />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="grid size-5 place-items-center rounded-full bg-s4 text-[10px] font-semibold"
+                    >
+                      {who.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  {who}
+                </span>
+                {text}
+                {empty && <span className="text-xs text-err">Réplique vide</span>}
+                {beat.direction && (
+                  <small className="inline-flex items-center gap-1.5 text-xs text-t3">
+                    <Icon name="camera" size={12} />
+                    {beat.direction}
+                  </small>
+                )}
+                {editing === index && !readOnly && (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <Field
+                      label="Type"
+                      value={beat.key}
+                      maxLength={40}
+                      onChange={(event) => {
+                        change(index, { key: event.target.value })
+                      }}
+                      onBlur={() => {
+                        if (beat.key.trim()) save()
+                      }}
+                    />
+                    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-t2">
+                      Qui parle
+                      <Select
+                        options={roleOptions}
+                        value={beat.speaker_role ?? ''}
+                        onChange={(event) => {
+                          const next = beats.map((b, i) =>
+                            i === index ? { ...b, speaker_role: event.target.value || null } : b,
+                          )
+                          setBeats(next)
+                          save(next)
+                        }}
+                      />
+                    </label>
+                    <Field
+                      label="Ce qu’on voit"
+                      value={beat.direction ?? ''}
+                      maxLength={300}
+                      onChange={(event) => {
+                        change(index, { direction: event.target.value || null })
+                      }}
+                      onBlur={() => {
+                        save()
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+              {!readOnly && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="wand"
+                  aria-expanded={editing === index}
+                  onClick={() => {
+                    setEditing(editing === index ? null : index)
+                  }}
+                >
+                  Modifier
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}

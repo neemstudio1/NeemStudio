@@ -300,6 +300,37 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
 - **Étape Produit** : validée avec au moins 1 photo, un nom, une durée et un ratio.
 - **Tests réels** (payants hors Shopify) : `LIVE_SHOPIFY_URL=… uv run pytest -m live`.
 
+### Scripts (étape Script)
+
+Les versions du script d’un projet (`scripts`, une ligne par version, une seule choisie) et leurs
+répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le module est
+`backend/app/modules/creative/`.
+
+- **Génération** : `POST /api/projects/{id}/script/generate` crée le job `script.generate`
+  (gratuit pour l’utilisateur ; coût réel noté sur le job). Il écrit 2 ou 3 versions et 4 hooks,
+  rangés dans `project_steps.data` de l’étape Script. `{"replace": true}` remplace les versions
+  existantes (l’écran demande confirmation).
+- **Gabarits** : un par type de script (`prompts/monologue.md`, `dialogue.md`, `interview.md`,
+  `scenes.md`, `voice.md`, `voiceover.md`) et les règles communes (`prompts/_regles.md`), chacun
+  versionné ; la version utilisée est notée sur chaque version (`prompt_version`, ex.
+  `monologue.1+1`). Schéma de sortie commun : `versions[] {name, summary, beats[] {key,
+  speaker_role, text, direction}}` + `hooks[4]`.
+- **Ce que reçoit l’IA** : seulement la fiche validée à l’étape Produit, informations
+  « vérifiées » uniquement (une information confirmée devient vérifiée), le prix seulement s’il
+  est confirmé, les avis pour les répliques « Preuve » ; marché, langue, public, offre, objectif,
+  durée cible et rôles du Studio.
+- **Contrôles** : `speaker_role` n’accepte que les rôles du Studio (ou null = voix off ; la
+  Conversation WhatsApp a deux interlocuteurs, `contact` et `moi`). Une allégation exclue ou un
+  prix non confirmé dans la réponse : l’IA recommence une fois, puis le job échoue
+  (`script_rules`).
+- **Durée** : estimée à 2,6 mots par seconde, calculée (jamais stockée) ; alerte au-delà de la
+  cible + 20 % ; le hook tient en 3 s.
+- **Modifier, choisir** : `PUT /api/projects/{id}/script/{version_id}` (répliques dans l’ordre ;
+  une réplique gardée garde son id), `POST …/{version_id}/select`. L’étape se valide avec une
+  version choisie et aucune réplique vide.
+- **Mode factice** : sans IA (`AI_PROVIDER_MODE=fake`), un script d’exemple conforme aux règles
+  est renvoyé. **Test réel** : `AI_PROVIDER_MODE=real uv run pytest -m live tests/test_scripts.py`.
+
 ### Catalogue (Studios, modèles IA, formats)
 
 Le catalogue est une donnée de référence, versionnée dans le dépôt :

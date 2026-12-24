@@ -7,6 +7,7 @@ import { readEvents } from '@/lib/api/events'
 
 import { refreshCredits } from '@/features/credits/api'
 import { refreshProducts } from '@/features/products/api'
+import { refreshScripts } from '@/features/scripts/api'
 
 import { isActive, refreshJobs, storeJob, type Job } from './api'
 import { isShown, useLiveStore } from './liveStore'
@@ -72,6 +73,10 @@ export function useLiveEvents(workspaceId: string | undefined) {
               // Analyse d'un lien terminée : la fiche a été remplie (ou l'échec noté).
               if (job.kind === 'product.analyze' && !isActive(job)) {
                 void refreshProducts(queryClient, workspaceId)
+              }
+              // Script écrit (ou échec) : versions et hooks à relire.
+              if (job.kind === 'script.generate' && !isActive(job)) {
+                void refreshScripts(queryClient, workspaceId)
               }
             } else if (type === 'credits.updated') {
               void refreshCredits(queryClient, workspaceId)

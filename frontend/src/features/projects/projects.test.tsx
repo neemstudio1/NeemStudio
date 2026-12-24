@@ -94,8 +94,8 @@ describe('parcours d’un projet', () => {
   })
 
   it('enregistre seul après la frappe, une fois, dans le bon espace', async () => {
-    api.projects = [makeProject(1)]
-    renderAt(url('script'))
+    api.projects = [makeProject(2)]
+    renderAt(url('casting'))
     await userEvent.type(await notes(), 'Sérum')
     expect(api.saves()).toEqual([])
     expect(await screen.findByText('Enregistré', {}, { timeout: 3000 })).toBeVisible()
@@ -105,23 +105,23 @@ describe('parcours d’un projet', () => {
   })
 
   it('valider envoie d’abord la saisie en attente, puis ouvre l’étape suivante', async () => {
-    api.projects = [makeProject(1)]
-    const { router } = renderAt(url('script'))
+    api.projects = [makeProject(2)]
+    const { router } = renderAt(url('casting'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider le script/ }))
-    expect(await title('Casting')).toBeVisible()
-    expect(router.state.location.pathname).toBe(url('casting'))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le casting/ }))
+    expect(await title('Références')).toBeVisible()
+    expect(router.state.location.pathname).toBe(url('references'))
     const writes = api.calls.filter(({ method }) => method !== 'GET').map(({ method }) => method)
     expect(writes).toEqual(['PUT', 'POST'])
-    expect(within(stepper()).getByRole('link', { name: /Script.*validée/ })).toBeVisible()
+    expect(within(stepper()).getByRole('link', { name: /Casting.*validée/ })).toBeVisible()
   })
 
   it('un enregistrement raté garde la saisie, bloque la validation et se relance', async () => {
-    api.projects = [makeProject(1)]
+    api.projects = [makeProject(2)]
     api.failNextSave = true
-    renderAt(url('script'))
+    renderAt(url('casting'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider le script/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le casting/ }))
     expect(await screen.findByText('Non enregistré')).toBeVisible()
     expect(await notes()).toHaveValue('Sérum')
     expect(api.calls.some(({ method }) => method === 'POST')).toBe(false)
@@ -130,12 +130,12 @@ describe('parcours d’un projet', () => {
   })
 
   it('quitter l’étape envoie la saisie ; y revenir aussitôt la montre', async () => {
-    api.projects = [makeProject(1)]
-    renderAt(url('script'))
+    api.projects = [makeProject(2)]
+    renderAt(url('casting'))
     await userEvent.type(await notes(), 'Hook')
     await userEvent.click(within(stepper()).getByRole('link', { name: /Produit/ }))
     expect(await title('Produit')).toBeVisible()
-    await userEvent.click(within(stepper()).getByRole('link', { name: /Script/ }))
+    await userEvent.click(within(stepper()).getByRole('link', { name: /Casting/ }))
     expect(await notes()).toHaveValue('Hook')
     await waitFor(() => {
       expect(api.saves()).toEqual([{ notes: 'Hook' }])
@@ -143,31 +143,31 @@ describe('parcours d’un projet', () => {
   })
 
   it('revenir plus tard ouvre la bonne étape avec ses données', async () => {
-    api.projects = [makeProject(1)]
-    const first = renderAt(url('script'))
+    api.projects = [makeProject(2)]
+    const first = renderAt(url('casting'))
     await userEvent.type(await notes(), 'Hook')
     await screen.findByText('Enregistré', {}, { timeout: 3000 })
     first.unmount()
 
     const { router } = renderAt(`/projets/${PROJECT_ID}`)
-    expect(await title('Script')).toBeVisible()
-    expect(router.state.location.pathname).toBe(url('script'))
+    expect(await title('Casting')).toBeVisible()
+    expect(router.state.location.pathname).toBe(url('casting'))
     expect(await notes()).toHaveValue('Hook')
   })
 
-  it('rouvrir le Script liste les étapes à refaire avant de les remettre à faire', async () => {
+  it('rouvrir le Casting liste les étapes à refaire avant de les remettre à faire', async () => {
     api.projects = [makeProject(5)]
-    renderAt(url('script'))
+    renderAt(url('casting'))
     expect(await notes()).toHaveAttribute('readonly')
     await userEvent.click(screen.getByRole('button', { name: 'Modifier cette étape' }))
 
-    const dialog = screen.getByRole('dialog', { name: 'Modifier « Script » ?' })
+    const dialog = screen.getByRole('dialog', { name: 'Modifier « Casting » ?' })
     const list = within(dialog).getByRole('list', { name: 'Étapes à refaire' })
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Casting', 'Références', 'Storyboard'])
+    ).toEqual(['Références', 'Storyboard'])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }))
     expect(api.calls.some(({ method }) => method === 'POST')).toBe(false)
 
@@ -176,7 +176,7 @@ describe('parcours d’un projet', () => {
     await waitFor(async () => {
       expect(await notes()).not.toHaveAttribute('readonly')
     })
-    expect(within(stepper()).getAllByRole('link')).toHaveLength(2)
+    expect(within(stepper()).getAllByRole('link')).toHaveLength(3)
   })
 
   it('le panneau de droite change le nom, le ratio et la durée', async () => {
@@ -195,8 +195,8 @@ describe('parcours d’un projet', () => {
 
   it('un Client consulte sans pouvoir modifier', async () => {
     role = 'client_viewer'
-    api.projects = [makeProject(1)]
-    renderAt(url('script'))
+    api.projects = [makeProject(2)]
+    renderAt(url('casting'))
     expect(await notes()).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: '1:1' })).not.toBeInTheDocument()
