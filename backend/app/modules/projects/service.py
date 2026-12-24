@@ -13,6 +13,7 @@ from app.modules.accounts.context import WorkspaceContext, scoped
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
+from app.modules.creative import service as creative
 from app.modules.media import service as media_service
 from app.modules.media.storage import StorageBackend
 from app.modules.products import service as products
@@ -284,6 +285,7 @@ async def duplicate_project(
     ]
     db.add_all(steps)
     await db.flush()
+    await creative.copy_scripts(db, source.id, copy)
     return await _detail(db, ctx, storage, copy, steps)
 
 
@@ -323,12 +325,8 @@ async def validate_step(
     project = await _get(db, ctx, project_id, lock=True)
     steps = await _steps(db, project)
     row = workflow.find(steps, step)
-    if (
-        step == ProjectStep.PRODUCT
-        and row.status != StepStatus.DONE
-        and workflow.is_open(steps, row)
-    ):
-        missing = await products.missing_for_step(db, project)
+    if row.status != StepStatus.DONE and workflow.is_open(steps, row):
+        missing = await _missing(db, project, step)
         if missing:
             raise AppError(
                 "step_incomplete",
@@ -350,6 +348,15 @@ async def validate_step(
         )
         await db.flush()
     return await _detail(db, ctx, storage, project, steps)
+
+
+async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> list[str]:
+    """Ce qui manque pour valider l'étape ; chaque étape a sa règle (J12+)."""
+    if step == ProjectStep.PRODUCT:
+        return await products.missing_for_step(db, project)
+    if step == ProjectStep.SCRIPT:
+        return await creative.missing_for_step(db, project)
+    return []
 
 
 async def reopen_step(

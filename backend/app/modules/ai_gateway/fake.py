@@ -179,6 +179,9 @@ def sample_value(schema: dict[str, Any], defs: dict[str, Any]) -> Any:
     """Plus petite valeur plausible pour un schéma JSON (ceux que produit Pydantic)."""
     if "$ref" in schema:
         return sample_value(defs[schema["$ref"].rsplit("/", 1)[-1]], defs)
+    # Un schéma peut porter son exemple (json_schema_extra) : jamais envoyé aux vrais modèles.
+    if schema.get("examples"):
+        return schema["examples"][0]
     for key in ("const", "default"):
         if key in schema:
             return schema[key]

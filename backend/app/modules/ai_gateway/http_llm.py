@@ -42,7 +42,7 @@ def strict_schema(schema: Any) -> Any:
             result[key] = strict_schema(value)
         elif key in _STRUCTURE:
             result[key] = value
-        elif key not in ("title", "default", "required", "additionalProperties"):
+        elif key not in ("title", "default", "examples", "required", "additionalProperties"):
             limits.append(f"{key}: {value}")
     if limits:
         result["description"] = " ".join(

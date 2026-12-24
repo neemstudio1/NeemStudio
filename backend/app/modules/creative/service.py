@@ -1,0 +1,398 @@
+"""Étape Script : versions d'un projet, leurs répliques, la génération et le choix."""
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.catalog import service as catalog
+from app.modules.catalog.models import Studio
+from app.modules.catalog.rules import (
+    DEFAULT_PROFILE_STUDIO_ID,
+    SCRIPT_KIND_LABEL,
+    ProjectStep,
+    ScriptKind,
+)
+from app.modules.creative import context, rules
+from app.modules.creative.context import Brief
+from app.modules.creative.generation import Draft
+from app.modules.creative.models import Script, ScriptBeat
+from app.modules.creative.rules import GENERATE, ScriptSource
+from app.modules.creative.schemas import (
+    BeatOut,
+    RoleOut,
+    ScriptOut,
+    ScriptStepOut,
+    ScriptUpdate,
+)
+from app.modules.jobs import service as jobs
+from app.modules.jobs.models import Job
+from app.modules.jobs.rules import ACTIVE
+from app.modules.jobs.schemas import JobOut
+from app.modules.products.models import Product
+from app.modules.projects import workflow
+from app.modules.projects.models import Project, ProjectStepRow
+from app.modules.projects.rules import StepStatus
+
+# ── Chargement ──────────────────────────────────────────────────────────────
+
+
+async def _project(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, lock: bool = False
+) -> Project:
+    query = scoped(
+        select(Project).where(Project.id == project_id, Project.deleted_at.is_(None)), ctx
+    )
+    project = await db.scalar(query.with_for_update() if lock else query)
+    if project is None:
+        raise AppError("project_not_found", "Projet introuvable.", 404)
+    return project
+
+
+async def _step(db: AsyncSession, project: Project) -> tuple[list[ProjectStepRow], ProjectStepRow]:
+    steps = list(
+        await db.scalars(
+            select(ProjectStepRow)
+            .where(ProjectStepRow.project_id == project.id)
+            .order_by(ProjectStepRow.position)
+        )
+    )
+    return steps, workflow.find(steps, ProjectStep.SCRIPT)
+
+
+def _ensure_editable(steps: list[ProjectStepRow], row: ProjectStepRow) -> None:
+    workflow.ensure_open(steps, row)
+    if row.status == StepStatus.DONE:
+        raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
+
+
+async def brief_of(db: AsyncSession, project: Project) -> Brief:
+    """Ce que reçoit le gabarit : la fiche validée, la cible et le casting du Studio."""
+    studio = await db.get_one(Studio, project.studio_id)
+    default = None
+    if studio.profile is None:
+        default = await db.scalar(
+            select(Studio.profile).where(Studio.id == DEFAULT_PROFILE_STUDIO_ID)
+        )
+    profile, _ = catalog.studio_profile(studio, default)
+    product = None
+    if project.product_id:
+        product = await db.scalar(
+            select(Product).where(
+                Product.id == project.product_id,
+                Product.workspace_id == project.workspace_id,
+                Product.deleted_at.is_(None),
+            )
+        )
+    return context.build(project, product, profile, studio.name)
+
+
+async def _scripts(db: AsyncSession, project_id: uuid.UUID) -> list[Script]:
+    return list(
+        await db.scalars(
+            select(Script).where(Script.project_id == project_id).order_by(Script.version_no)
+        )
+    )
+
+
+async def _beats(db: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[ScriptBeat]]:
+    found: dict[uuid.UUID, list[ScriptBeat]] = {i: [] for i in ids}
+    if ids:
+        rows = await db.scalars(
+            select(ScriptBeat)
+            .where(ScriptBeat.script_id.in_(ids))
+            .order_by(ScriptBeat.script_id, ScriptBeat.position)
+        )
+        for beat in rows:
+            found[beat.script_id].append(beat)
+    return found
+
+
+async def _last_job(db: AsyncSession, project_id: uuid.UUID) -> Job | None:
+    found: Job | None = await db.scalar(
+        select(Job)
+        .where(Job.project_id == project_id, Job.kind == GENERATE)
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+    return found
+
+
+# ── Réponses ────────────────────────────────────────────────────────────────
+
+
+def script_out(script: Script, beats: list[ScriptBeat], target_s: int) -> ScriptOut:
+    texts = [b.text for b in beats]
+    starts = rules.starts(texts)
+    return ScriptOut(
+        id=script.id,
+        version_no=script.version_no,
+        name=script.name,
+        summary=script.summary,
+        kind=script.kind,
+        source=script.source,
+        is_selected=script.is_selected,
+        prompt_version=script.prompt_version,
+        beats=[
+            BeatOut(
+                id=b.id,
+                position=b.position,
+                key=b.beat_key,
+                speaker_role=b.speaker_role,
+                text=b.text,
+                direction=b.direction,
+                start_s=start,
+                words=rules.words(b.text),
+            )
+            for b, start in zip(beats, starts, strict=True)
+        ],
+        duration_s=round(rules.duration_s(texts), 1),
+        too_long=rules.is_too_long(texts, target_s),
+        hook_too_long=bool(beats) and rules.hook_too_long(beats[0].text),
+        updated_at=script.updated_at,
+    )
+
+
+async def _view(db: AsyncSession, project: Project, row: ProjectStepRow) -> ScriptStepOut:
+    brief = await brief_of(db, project)
+    scripts = await _scripts(db, project.id)
+    beats = await _beats(db, [s.id for s in scripts])
+    job = await _last_job(db, project.id)
+    return ScriptStepOut(
+        kind=brief.kind,
+        kind_label=SCRIPT_KIND_LABEL[brief.kind],
+        target_duration_s=brief.target_s,
+        roles=[RoleOut(key=r["key"], label=r["label"]) for r in brief.roles],
+        versions=[script_out(s, beats[s.id], brief.target_s) for s in scripts],
+        hooks=[str(h) for h in row.data.get("hooks") or []],
+        notes=brief.notes,
+        job=JobOut.of(job) if job else None,
+    )
+
+
+async def get_step(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> ScriptStepOut:
+    project = await _project(db, ctx, project_id)
+    _, row = await _step(db, project)
+    return await _view(db, project, row)
+
+
+# ── Génération ──────────────────────────────────────────────────────────────
+
+
+async def start_generation(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, replace: bool
+) -> JobOut:
+    """Crée le job (gratuit pour l'utilisateur). À faire après le commit : launch(job)."""
+    project = await _project(db, ctx, project_id, lock=True)
+    steps, row = await _step(db, project)
+    _ensure_editable(steps, row)
+    last = await _last_job(db, project.id)
+    if last is not None and last.status in ACTIVE:
+        raise AppError("generation_running", "Une génération du script est déjà en cours.", 409)
+    has_versions = await db.scalar(
+        select(func.count()).select_from(Script).where(Script.project_id == project.id)
+    )
+    if has_versions and not replace:
+        raise AppError(
+            "scripts_exist",
+            "Ce projet a déjà des versions : une nouvelle génération les remplacera.",
+            409,
+        )
+    return await jobs.create_job(
+        db,
+        kind=GENERATE,
+        input={"project_id": str(project.id)},
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+    )
+
+
+async def save_draft(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    workspace_id: uuid.UUID,
+    draft: Draft,
+    *,
+    kind: ScriptKind,
+    job_id: uuid.UUID,
+    prompt_version: str,
+) -> list[Script]:
+    """Remplace les versions du projet par celles écrites par l'IA ; la 1re est choisie."""
+    project = await db.scalar(
+        select(Project)
+        .where(
+            Project.id == project_id,
+            Project.workspace_id == workspace_id,
+            Project.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if project is None:
+        raise AppError("project_not_found", "Ce projet a été supprimé.", 404)
+    steps, row = await _step(db, project)
+    _ensure_editable(steps, row)
+    await db.execute(delete(Script).where(Script.project_id == project.id))
+    scripts = []
+    for number, version in enumerate(draft.versions, start=1):
+        script = Script(
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            version_no=number,
+            name=version.name.strip()[: rules.NAME_MAX],
+            summary=version.summary.strip()[: rules.SUMMARY_MAX] or None,
+            kind=kind,
+            source=ScriptSource.GENERATED,
+            is_selected=number == 1,
+            prompt_version=prompt_version,
+            job_id=job_id,
+        )
+        db.add(script)
+        await db.flush()
+        db.add_all(
+            ScriptBeat(
+                script_id=script.id,
+                position=position,
+                beat_key=beat.key.strip()[: rules.BEAT_KEY_MAX],
+                speaker_role=beat.speaker_role,
+                text=beat.text.strip(),
+                direction=(beat.direction or "").strip()[: rules.DIRECTION_MAX] or None,
+            )
+            for position, beat in enumerate(version.beats)
+        )
+        scripts.append(script)
+    now = datetime.now(UTC)
+    row.data = {**row.data, "hooks": [h.strip() for h in draft.hooks]}
+    row.updated_at = now
+    project.updated_at = now
+    await db.flush()
+    return scripts
+
+
+# ── Modification et choix ───────────────────────────────────────────────────
+
+
+async def _editable_script(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, script_id: uuid.UUID
+) -> tuple[Project, ProjectStepRow, Script]:
+    project = await _project(db, ctx, project_id, lock=True)
+    steps, row = await _step(db, project)
+    _ensure_editable(steps, row)
+    script = await db.scalar(
+        select(Script).where(Script.id == script_id, Script.project_id == project.id)
+    )
+    if script is None:
+        raise AppError("script_not_found", "Cette version du script n’existe plus.", 404)
+    return project, row, script
+
+
+async def update_script(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    changes: ScriptUpdate,
+) -> ScriptOut:
+    """Répliques de la version, dans l'ordre. Une réplique gardée garde son identifiant (le plan
+    et la voix qui en viendront pointeront vers elle)."""
+    project, _, script = await _editable_script(db, ctx, project_id, script_id)
+    brief = await brief_of(db, project)
+    for sent_beat in changes.beats:
+        role = sent_beat.speaker_role
+        if role is not None and role not in brief.allowed:
+            raise AppError("unknown_role", f"« {role} » n’est pas un rôle de ce Studio.", 422)
+    current = {b.id: b for b in (await _beats(db, [script.id]))[script.id]}
+    sent = [b.id for b in changes.beats if b.id is not None]
+    if len(set(sent)) != len(sent) or not set(sent) <= set(current):
+        raise AppError(
+            "unknown_beat", "Une réplique envoyée n’appartient pas à cette version.", 422
+        )
+    for beat_id, kept in current.items():
+        if beat_id in sent:
+            kept.position += rules.MAX_BEATS  # libère les positions avant de réordonner
+        else:
+            await db.delete(kept)
+    await db.flush()
+    for position, data in enumerate(changes.beats):
+        row = current[data.id] if data.id is not None else ScriptBeat(script_id=script.id)
+        row.position = position
+        row.beat_key = data.key
+        row.speaker_role = data.speaker_role
+        row.text = data.text
+        row.direction = data.direction or None
+        db.add(row)
+    if changes.name is not None:
+        script.name = changes.name
+    now = datetime.now(UTC)
+    script.updated_at = now
+    project.updated_at = now
+    await db.flush()
+    beats = (await _beats(db, [script.id]))[script.id]
+    return script_out(script, beats, brief.target_s)
+
+
+async def select_script(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, script_id: uuid.UUID
+) -> ScriptStepOut:
+    project, row, script = await _editable_script(db, ctx, project_id, script_id)
+    if not script.is_selected:
+        for other in await _scripts(db, project.id):
+            other.is_selected = False
+        await db.flush()  # l'index « une seule choisie » est vérifié à chaque écriture
+        script.is_selected = True
+        project.updated_at = datetime.now(UTC)
+        await db.flush()
+    return await _view(db, project, row)
+
+
+# ── Validation et copie ─────────────────────────────────────────────────────
+
+
+async def missing_for_step(db: AsyncSession, project: Project) -> list[str]:
+    """Ce qui manque pour valider l'étape : une version choisie, sans réplique vide."""
+    chosen = await db.scalar(
+        select(Script).where(Script.project_id == project.id, Script.is_selected)
+    )
+    if chosen is None:
+        return ["Une version choisie"]
+    beats = (await _beats(db, [chosen.id]))[chosen.id]
+    if not beats or any(not b.text.strip() for b in beats):
+        return ["Aucune réplique vide"]
+    return []
+
+
+async def copy_scripts(db: AsyncSession, source_id: uuid.UUID, copy: Project) -> None:
+    """Duplication d'un projet : ses versions et leurs répliques, indépendantes."""
+    scripts = await _scripts(db, source_id)
+    beats = await _beats(db, [s.id for s in scripts])
+    for script in scripts:
+        twin = Script(
+            workspace_id=copy.workspace_id,
+            project_id=copy.id,
+            version_no=script.version_no,
+            name=script.name,
+            summary=script.summary,
+            kind=script.kind,
+            source=script.source,
+            is_selected=script.is_selected,
+            prompt_version=script.prompt_version,
+            job_id=script.job_id,
+            created_by=script.created_by,
+        )
+        db.add(twin)
+        await db.flush()
+        db.add_all(
+            ScriptBeat(
+                script_id=twin.id,
+                position=b.position,
+                beat_key=b.beat_key,
+                speaker_role=b.speaker_role,
+                text=b.text,
+                direction=b.direction,
+            )
+            for b in beats[script.id]
+        )
+    await db.flush()

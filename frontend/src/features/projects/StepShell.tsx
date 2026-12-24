@@ -12,9 +12,12 @@ import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
 import { TargetPanel } from '@/features/products/TargetPanel'
+import { useScriptStep } from '@/features/scripts/api'
+import { ScriptAssistant } from '@/features/scripts/ScriptAssistant'
+import { ScriptStep } from '@/features/scripts/ScriptStep'
 
 import { useStepAction, type Project, type ProjectStepState } from './api'
-import { checklistOf, productChecklist } from './checklist'
+import { checklistOf, productChecklist, scriptChecklist } from './checklist'
 import { ProjectSettings } from './ProjectSettings'
 import { ProjectStepper } from './ProjectStepper'
 import { ReopenModal } from './ReopenModal'
@@ -39,7 +42,13 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const text = STEP_TEXT[step.key]
   const isProduct = step.key === 'product'
   const { data: product } = useProduct(isProduct ? project.product_id : null)
-  const checklist = isProduct ? productChecklist(project, product) : checklistOf(draft.data)
+  const isScript = step.key === 'script'
+  const { data: script } = useScriptStep(project.id, isScript && step.is_open)
+  const checklist = isProduct
+    ? productChecklist(project, product)
+    : isScript
+      ? scriptChecklist(script)
+      : checklistOf(draft.data)
 
   const onValidate = async () => {
     setBusy(true)
@@ -107,6 +116,8 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
               )}
               {isProduct ? (
                 <ProductStep project={project} readOnly={!canWrite || done} />
+              ) : isScript ? (
+                <ScriptStep project={project} readOnly={!canWrite || done} />
               ) : (
                 <StepContent
                   step={step}
@@ -118,6 +129,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
             </Card>
             <div className="flex flex-col gap-4">
               <ProjectSettings project={project} readOnly={!canWrite} />
+              {isScript && <ScriptAssistant project={project} readOnly={!canWrite || done} />}
               {isProduct && (
                 <TargetPanel
                   project={project}

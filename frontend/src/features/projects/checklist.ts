@@ -1,4 +1,5 @@
 import type { Product } from '@/features/products/api'
+import { selectedOf, type ScriptStep } from '@/features/scripts/api'
 
 import type { Project, StepData } from './api'
 
@@ -22,5 +23,22 @@ export function productChecklist(
     { label: 'Durée', done: project.target_duration_s !== null },
     { label: 'Ratio', done: true },
     { label: 'Prix confirmé (facultatif)', done: product?.price_status === 'confirmed' },
+  ]
+}
+
+/** Étape Script : une version choisie, sans réplique vide, à la bonne durée. */
+export function scriptChecklist(step: ScriptStep | undefined): { label: string; done: boolean }[] {
+  const chosen = selectedOf(step)
+  const seconds = chosen ? Math.round(chosen.duration_s) : 0
+  return [
+    { label: 'Version choisie', done: chosen !== undefined },
+    {
+      label: 'Aucune réplique vide',
+      done: chosen !== undefined && chosen.beats.every((beat) => beat.text.trim() !== ''),
+    },
+    {
+      label: chosen ? `Durée ≈ ${String(seconds)} s` : 'Durée',
+      done: chosen !== undefined && !chosen.too_long,
+    },
   ]
 }

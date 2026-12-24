@@ -16,6 +16,7 @@ from app.modules.accounts.models import ASSIGNABLE_ROLES, Membership, Membership
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
+from app.modules.creative import service as creative_service
 from app.modules.media.storage import get_storage
 from app.modules.products import service as products_service
 from app.modules.projects import workflow
@@ -38,6 +39,7 @@ def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
         return []
 
     monkeypatch.setattr(products_service, "missing_for_step", nothing_missing)
+    monkeypatch.setattr(creative_service, "missing_for_step", nothing_missing)
 
 
 class User:
