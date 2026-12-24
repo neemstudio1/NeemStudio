@@ -1,0 +1,45 @@
+# Google Gemini, appelé directement : API generateContent.
+# Clé dans backend/.env : AI_KEYS__GEMINI=…   Textes : AI_LLM=gemini:<modèle ci-dessous>
+# Clé : Google AI Studio. Documentation : https://ai.google.dev/gemini-api/docs
+
+auth:
+  x-goog-api-key: "{key}"
+
+timeout_s: 110
+
+errors:
+  paths: [error.status]
+  invalid: [INVALID_ARGUMENT, FAILED_PRECONDITION, NOT_FOUND]
+  temporary: [UNAVAILABLE, RESOURCE_EXHAUSTED, INTERNAL]
+  timeout: [DEADLINE_EXCEEDED]
+
+llm:
+  url: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+  # Pas de temperature : Google conseille la valeur par défaut pour Gemini 3.
+  body:
+    systemInstruction: {parts: [{text: "{system}"}]}
+    contents: "{messages}"
+    generationConfig:
+      maxOutputTokens: "{max_tokens}"
+  system: field
+  message: {role: "{role}", parts: [{text: "{content}"}]}
+  roles: {assistant: model}
+  # Réponse JSON conforme au schéma, garantie par l'API.
+  schema_body:
+    generationConfig:
+      responseMimeType: application/json
+      responseJsonSchema: "{schema}"
+  text: candidates.0.content.parts.*.text
+  stop: candidates.0.finishReason
+  truncated: [MAX_TOKENS]
+  refused: [SAFETY, PROHIBITED_CONTENT, BLOCKLIST, SPII]
+  tokens_in: usageMetadata.promptTokenCount
+  # La réflexion du modèle (thoughtsTokenCount) est facturée en plus : coût noté un peu bas.
+  tokens_out: usageMetadata.candidatesTokenCount
+
+models:
+  # Dollars par million de jetons lus, écrits (tarif à partir du 1er janvier 2027).
+  gemini-3.8-flash: {price_in: 1.50, price_out: 7.50}
+  gemini-3.7-flash: {price_in: 1.50, price_out: 7.50}
+  # Plus ancien, mais rapide quand les modèles récents sont saturés.
+  gemini-2.5-flash: {price_in: 0.30, price_out: 2.50}

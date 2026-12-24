@@ -54,6 +54,12 @@ def strict_schema(schema: Any) -> Any:
 
 
 class HttpLLM(LLMProvider):
+    """Une IA de texte appelée en HTTP, décrite par la section llm d'aggregators/<nom>.yaml.
+
+    Le même code sert pour Gemini, Claude ou un agrégateur : seul le fichier YAML change
+    (adresse, forme de la demande, où lire la réponse, tarif).
+    """
+
     def __init__(self, aggregator: Aggregator, model: str, key: str) -> None:
         if aggregator.llm is None:
             raise ValueError(f"{aggregator.name} : section llm absente")
@@ -115,6 +121,12 @@ class HttpLLM(LLMProvider):
         temperature: float | None,
         max_tokens: int,
     ) -> dict[str, Any]:
+        """Construit la demande HTTP à partir du modèle de corps du YAML (llm.body).
+
+        Les consignes (messages « system ») vont là où le fournisseur les attend : un message
+        ou un champ à part (llm.system). Le schéma de réponse est ajouté par llm.schema_body ;
+        sans lui, il est écrit dans les consignes.
+        """
         llm = self.llm
         system = [message.content for message in messages if message.role == "system"]
         json_schema = strict_schema(schema.model_json_schema()) if schema else None
@@ -149,6 +161,10 @@ class HttpLLM(LLMProvider):
         return body
 
     async def _call(self, body: dict[str, Any], costs: list[Decimal | None]) -> str:
+        """Envoie la demande, note son coût, et renvoie le texte de la réponse.
+
+        Refus du modèle (contenu) ou réponse coupée (trop longue) : erreur explicite.
+        """
         llm = self.llm
         url = render(llm.url, {"model": self.model})
         response = await self.client.send("POST", url, json=body, headers=llm.headers)

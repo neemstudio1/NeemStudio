@@ -20,6 +20,13 @@ AI_FAILED = "Le script n’a pas pu être écrit. Relancez la génération."
 
 
 async def generate(run: JobRun) -> Output:
+    """Le travail du job, exécuté par le worker après le clic sur « Écrire le script ».
+
+    1. relit le projet et prépare le brief (fiche vérifiée, réglages, rôles du Studio) ;
+    2. fait écrire le script par l'IA (generation.write, avec ses contrôles) ;
+    3. note le coût réel sur le job, puis enregistre les versions et les hooks.
+    Chaque étape met à jour la barre de progression de l'écran (report_progress).
+    """
     project_id = uuid.UUID(run.input["project_id"])
     await run.report_progress(10, "Lecture de la fiche produit…")
     async with run.tools.sessions() as db:

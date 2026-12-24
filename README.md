@@ -219,6 +219,16 @@ script = (await get_llm().complete(messages, schema=Script)).output   # objet Py
 - **Brancher un agrégateur** : copier `ai_gateway/aggregators/_modele.yaml` en `<nom>.yaml` et
   l’adapter, ajouter sa clé `AI_KEYS__<NOM>`, puis relier les modèles avec
   `provider_ref: "<nom>:<modèle>"` dans `catalog/data/models.yaml` (textes : `AI_LLM`).
+- **Textes (fiche produit, scripts)** : Gemini et Claude sont décrits, appelés directement
+  (`aggregators/gemini.yaml`, `aggregators/anthropic.yaml`). Dans `backend/.env` :
+  `AI_LLM=gemini:gemini-2.5-flash` et `AI_KEYS__GEMINI=…`, ou `AI_LLM=anthropic:claude-opus-5-5`
+  et `AI_KEYS__ANTHROPIC=…`. Changer de modèle : une ligne. Gemini demande la facturation
+  activée sur le projet Google (pas d’offre gratuite).
+- **Consignes données à l’IA (prompts)** : des fichiers Markdown du dépôt, jamais en base ni
+  écrites dans le code Python : `products/prompts/product_analysis.md` (étape Produit),
+  `creative/prompts/_regles.md` + un fichier par type de script (étape Script). La 1re ligne
+  porte la version (`<!-- version: 1 -->`), notée avec chaque résultat. Les modifier : changer
+  la version, faire relire, redémarrer l’API et le worker.
 - **Erreurs** : `ProviderRateLimited`, `ProviderInvalidInput`, `ProviderFailed`,
   `ProviderTimeout`. `retryable` dit si relancer a un sens ; un dépôt resté sans réponse ne
   l’est pas, pour ne pas payer deux fois.
