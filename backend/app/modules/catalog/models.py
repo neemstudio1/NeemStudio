@@ -50,6 +50,12 @@ class Studio(UUIDPrimaryKey, Timestamps, Base):
     # parle. Ajouté aux règles communes (creative/prompts/_regles.md). Interne, jamais montré au
     # client. NULL : pas encore rédigé, seules les règles communes s'appliquent.
     script_prompt: Mapped[str | None] = mapped_column(Text)
+    # Étape Casting : consignes pour créer un talent dans ce Studio (fiche, portrait, plans).
+    # Ajoutées aux règles communes (talents/prompts/_creation.md). Interne. NULL : aucune.
+    casting_prompt: Mapped[str | None] = mapped_column(Text)
+    # Étape Références : consignes pour les images de référence (packshot, talent avec le
+    # produit, décors). Ajoutées aux règles communes (casting/prompts/_references.md). Interne.
+    references_prompt: Mapped[str | None] = mapped_column(Text)
     # Format étudié du référentiel Creative Strategist (F20, F03…).
     format_code: Mapped[str | None] = mapped_column(String(10))
     image_key: Mapped[str | None] = mapped_column(String(512))

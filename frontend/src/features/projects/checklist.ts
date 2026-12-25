@@ -1,3 +1,4 @@
+import type { CastStep, RefsStep } from '@/features/casting/api'
 import type { Product } from '@/features/products/api'
 import { selectedOf, type ScriptStep } from '@/features/scripts/api'
 
@@ -41,4 +42,18 @@ export function scriptChecklist(step: ScriptStep | undefined): { label: string; 
       done: chosen !== undefined && !chosen.too_long,
     },
   ]
+}
+
+/** Étape Casting : un talent pour chaque rôle du Studio. */
+export function castChecklist(step: CastStep | undefined): { label: string; done: boolean }[] {
+  if (!step) return [{ label: 'Talents', done: false }]
+  return step.roles.map((role) => ({ label: role.label, done: role.talent !== null }))
+}
+
+/** Étape Références : chaque bloc concerné, approuvé. */
+export function refsChecklist(step: RefsStep | undefined): { label: string; done: boolean }[] {
+  if (!step) return [{ label: 'Références', done: false }]
+  return step.blocks
+    .filter((block) => block.required)
+    .map((block) => ({ label: block.label, done: block.approved }))
 }

@@ -8,6 +8,9 @@ import { Icon } from '@/components/ui/Icon'
 import { toast } from '@/components/ui/toastStore'
 import { useActiveWorkspace } from '@/features/accounts/api'
 import { canWriteProjects } from '@/features/accounts/roles'
+import { useCast, useRefs } from '@/features/casting/api'
+import { CastingPanel, CastingStep } from '@/features/casting/CastingStep'
+import { ReferencesStep } from '@/features/casting/ReferencesStep'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
@@ -17,7 +20,13 @@ import { ScriptAssistant } from '@/features/scripts/ScriptAssistant'
 import { ScriptStep } from '@/features/scripts/ScriptStep'
 
 import { useStepAction, type Project, type ProjectStepState } from './api'
-import { checklistOf, productChecklist, scriptChecklist } from './checklist'
+import {
+  castChecklist,
+  checklistOf,
+  productChecklist,
+  refsChecklist,
+  scriptChecklist,
+} from './checklist'
 import { ProjectSettings } from './ProjectSettings'
 import { ProjectStepper } from './ProjectStepper'
 import { ReopenModal } from './ReopenModal'
@@ -44,11 +53,19 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const { data: product } = useProduct(isProduct ? project.product_id : null)
   const isScript = step.key === 'script'
   const { data: script } = useScriptStep(project.id, isScript && step.is_open)
+  const isCast = step.key === 'cast'
+  const { data: cast } = useCast(project.id, isCast && step.is_open)
+  const isRefs = step.key === 'refs'
+  const { data: refs } = useRefs(project.id, isRefs && step.is_open)
   const checklist = isProduct
     ? productChecklist(project, product)
     : isScript
       ? scriptChecklist(script)
-      : checklistOf(draft.data)
+      : isCast
+        ? castChecklist(cast)
+        : isRefs
+          ? refsChecklist(refs)
+          : checklistOf(draft.data)
 
   const onValidate = async () => {
     setBusy(true)
@@ -118,6 +135,10 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
                 <ProductStep project={project} readOnly={!canWrite || done} />
               ) : isScript ? (
                 <ScriptStep project={project} readOnly={!canWrite || done} />
+              ) : isCast ? (
+                <CastingStep project={project} readOnly={!canWrite || done} />
+              ) : isRefs ? (
+                <ReferencesStep project={project} readOnly={!canWrite || done} />
               ) : (
                 <StepContent
                   step={step}
@@ -130,6 +151,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
             <div className="flex flex-col gap-4">
               <ProjectSettings project={project} readOnly={!canWrite} />
               {isScript && <ScriptAssistant project={project} readOnly={!canWrite || done} />}
+              {isCast && <CastingPanel project={project} />}
               {isProduct && (
                 <TargetPanel
                   project={project}

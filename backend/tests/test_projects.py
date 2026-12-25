@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.main import create_app
 from app.modules.accounts.models import ASSIGNABLE_ROLES, Membership, MembershipRole
+from app.modules.casting import service as casting_service
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
@@ -32,14 +33,16 @@ Json = dict[str, Any]
 
 @pytest.fixture(autouse=True)
 def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ces tests portent sur le moteur d'étapes : l'étape Produit y est complète. Ses propres
-    conditions (photo, nom, durée) sont vérifiées dans test_products.py."""
+    """Ces tests portent sur le moteur d'étapes : chaque étape y est complète. Leurs propres
+    conditions sont vérifiées dans test_products.py, test_scripts.py et test_casting.py."""
 
     async def nothing_missing(*_: Any) -> list[str]:
         return []
 
     monkeypatch.setattr(products_service, "missing_for_step", nothing_missing)
     monkeypatch.setattr(creative_service, "missing_for_step", nothing_missing)
+    monkeypatch.setattr(casting_service, "missing_for_cast", nothing_missing)
+    monkeypatch.setattr(casting_service, "missing_for_refs", nothing_missing)
 
 
 class User:

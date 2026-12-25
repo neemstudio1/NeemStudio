@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
 from app.modules.accounts.models import Membership, User, Workspace
+from app.modules.casting import service as casting
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
@@ -345,6 +346,7 @@ async def duplicate_project(
     db.add_all(steps)
     await db.flush()
     await creative.copy_scripts(db, source.id, copy)
+    await casting.copy_cast(db, source.id, copy)
     return await _detail(db, ctx, storage, copy, steps)
 
 
@@ -415,6 +417,10 @@ async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> lis
         return await products.missing_for_step(db, project)
     if step == ProjectStep.SCRIPT:
         return await creative.missing_for_step(db, project)
+    if step == ProjectStep.CAST:
+        return await casting.missing_for_cast(db, project)
+    if step == ProjectStep.REFS:
+        return await casting.missing_for_refs(db, project)
     return []
 
 

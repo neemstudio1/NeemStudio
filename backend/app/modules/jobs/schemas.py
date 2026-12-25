@@ -28,6 +28,8 @@ class JobOut(BaseModel):
     credits_charged: Decimal
     # Fichiers produits, à lire avec GET /api/media?ids=
     media_ids: list[uuid.UUID]
+    # Ce que le job a créé, quand ce n'est pas un média (ex. le talent de talent.create).
+    result_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
     started_at: datetime | None
@@ -41,4 +43,5 @@ class JobOut(BaseModel):
             **fields,
             title=job.input.get("title") or (handler.label if handler else job.kind),
             media_ids=(job.output or {}).get("media_ids", []),
+            result_id=(job.output or {}).get("result_id"),
         )

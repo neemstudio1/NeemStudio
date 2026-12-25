@@ -362,8 +362,35 @@ Des personnages réutilisables d’une pub à l’autre : même visage, même st
 - **Propriété** : un talent appartient à son espace ; `created_by` garde son auteur (uuid) ; les
   droits viennent du rôle dans l’espace. Compte supprimé : `created_by` vide, le talent reste.
 - **Voix** : `aggregators/elevenlabs.yaml`, `AI_TTS=elevenlabs:eleven_multilingual_v2` et
-  `AI_KEYS__ELEVENLABS=…` ; en mode `fake`, un son d’exemple. Les `voice_id` du YAML sont des
-  voix par défaut d’ElevenLabs, à remplacer par des voix plus proches de chaque talent.
+  `AI_KEYS__ELEVENLABS=…` ; en mode `fake`, un son d’exemple. Les voix des 12 talents publics
+  sont des voix de la bibliothèque ElevenLabs (offre payante nécessaire pour les utiliser par
+  l’API).
+- **Créer un talent** (`POST /api/talents`, 6 crédits) : job `talent.create`. L’IA écrit la fiche
+  (règles `talents/prompts/_creation.md` + `studios.casting_prompt` du projet), le modèle d’images
+  dessine le portrait (graine fixe) puis les 4 vues avec le portrait en référence, et 3 voix
+  proches sont proposées (`talents/data/voices.yaml`). Le talent et ses médias ne sont enregistrés
+  qu’à la fin : un échec ne crée rien et ne débite rien. `GET /api/talents/{id}/voices` et
+  `PUT /api/talents/{id}/voice` pour changer de voix.
+
+### Casting et références (étapes Casting et Références)
+
+Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/projets/:id/references`.
+
+- **Casting** : `project_talents` (classe d’association Project — Talent, avec le rôle).
+  `GET` / `PUT /api/projects/{id}/cast` `{ roles: { h1: <talent>, h2: null } }`. Valider l’étape
+  exige un talent pour chaque rôle du Studio (Podcast : 2). Changer le casting annule
+  l’approbation du bloc Personnage.
+- **Références** : trois blocs à approuver, `POST` (ou `DELETE`) `…/refs/{character|product|set}/approve`.
+  Personnage : la fiche des talents du casting (leurs médias) ; Produit : les photos de la fiche,
+  reprises dans `media_references` à l’approbation ; Décors : une image générée par décor du
+  Studio. Générations (job, prix réservé puis débité seulement si l’image est produite) :
+  `…/refs/product/packshot` (1,5 crédit), `…/refs/character/talent-product` (1,5),
+  `…/refs/sets/{place}/generate` (3, une variante remplace l’image du décor). Une nouvelle
+  image repasse son bloc « à approuver ». Prompts : `casting/prompts/_references.md` +
+  `studios.references_prompt`.
+- **Modèle d’images** : le premier modèle d’images actif du catalogue (Nano Banana 2). Tant que
+  son `provider_ref` n’est pas relié à un agrégateur, ces générations ne marchent qu’en mode
+  `fake` ; en mode réel elles échouent proprement, sans débit.
 
 ### Catalogue (Studios, modèles IA, formats)
 

@@ -587,6 +587,9 @@ async def test_sans_redis_l_api_repond(
         raise ConnectionError("redis")
 
     monkeypatch.setattr(tasks, "send", refuse)
+    # Journal neuf : celui du module a pu être mis en cache par un test précédent
+    # (cache_logger_on_first_use), et capture_logs ne verrait plus ses messages.
+    monkeypatch.setattr(events, "logger", structlog.get_logger("app.jobs"))
     user = await User(api, tokens, "aicha@neem.studio").login()
     with structlog.testing.capture_logs() as logs:
         assert (await user.call("POST", "/jobs/demo", {"seconds": 0})).status_code == 201

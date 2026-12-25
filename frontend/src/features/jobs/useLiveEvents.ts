@@ -5,9 +5,11 @@ import { toast } from '@/components/ui/toastStore'
 import { apiRequest } from '@/lib/api/client'
 import { readEvents } from '@/lib/api/events'
 
+import { refreshCasting } from '@/features/casting/api'
 import { refreshCredits } from '@/features/credits/api'
 import { refreshProducts } from '@/features/products/api'
 import { refreshScripts } from '@/features/scripts/api'
+import { refreshTalents } from '@/features/talents/api'
 
 import { isActive, refreshJobs, storeJob, type Job } from './api'
 import { isShown, useLiveStore } from './liveStore'
@@ -77,6 +79,14 @@ export function useLiveEvents(workspaceId: string | undefined) {
               // Script écrit (ou échec) : versions et hooks à relire.
               if (job.kind === 'script.generate' && !isActive(job)) {
                 void refreshScripts(queryClient, workspaceId)
+              }
+              // Talent créé : il apparaît dans la bibliothèque et dans le casting.
+              if (job.kind === 'talent.create' && !isActive(job)) {
+                void refreshTalents(queryClient, workspaceId)
+              }
+              // Image de référence prête (packshot, décor…) : l'étape Références se relit.
+              if (/^refs\./.test(job.kind) && !isActive(job)) {
+                void refreshCasting(queryClient, workspaceId)
               }
             } else if (type === 'credits.updated') {
               void refreshCredits(queryClient, workspaceId)

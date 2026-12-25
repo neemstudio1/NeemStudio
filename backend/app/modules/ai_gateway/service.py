@@ -10,9 +10,11 @@ import asyncio
 import time
 import uuid
 from collections.abc import Sequence
+from decimal import Decimal
 from importlib import import_module
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -33,6 +35,7 @@ from app.modules.ai_gateway.http_media import (
     HttpVideoProvider,
 )
 from app.modules.ai_gateway.interfaces import (
+    Download,
     ImageProvider,
     JobProvider,
     JobStatus,
@@ -150,6 +153,47 @@ async def get_video_provider(
     if not isinstance(provider, VideoProvider):
         raise _mismatch()
     return provider
+
+
+async def default_image_model(db: AsyncSession) -> AiModel:
+    """Le modèle d'images utilisé quand l'utilisateur n'en choisit pas (création de talent,
+    références) : le premier modèle d'images actif du catalogue (ordre d'affichage)."""
+    model = await db.scalar(
+        select(AiModel)
+        .where(AiModel.kind == ModelKind.IMAGE, AiModel.is_active)
+        .order_by(AiModel.sort_order, AiModel.name)
+        .limit(1)
+    )
+    if model is None:
+        raise AppError("model_not_found", "Aucun modèle d’images n’est disponible.", 503)
+    return model
+
+
+def image_provider_of(model: AiModel, settings: Settings | None = None) -> ImageProvider:
+    """Adaptateur d'un modèle d'images déjà chargé."""
+    provider = build_provider(ModelKind.IMAGE, model.provider_ref, settings or get_settings())
+    if not isinstance(provider, ImageProvider):
+        raise _mismatch()
+    return provider
+
+
+async def draw(
+    provider: ImageProvider,
+    prompt: str,
+    refs: Sequence[MediaRef] = (),
+    *,
+    ratio: str,
+    seed: int | None = None,
+    timeout_s: float = 300,
+) -> tuple[Download, Decimal | None]:
+    """Une image, en attendant la fin (tâches de fond seulement) : le fichier et le coût réel
+    en dollars (None si le fournisseur ne le donne pas)."""
+    job = await provider.generate(prompt, refs, ratio=ratio, n=1, seed=seed)
+    if not job.is_done:
+        job = await wait(provider, job, timeout_s=timeout_s, every_s=2)
+    if job.status is not JobStatus.SUCCEEDED or not job.output_urls:
+        raise job.error or ProviderFailed(detail="aucune image produite")
+    return await provider.download(job.output_urls[0], MediaKind.IMAGE), job.real_cost
 
 
 def get_llm(settings: Settings | None = None) -> LLMProvider:

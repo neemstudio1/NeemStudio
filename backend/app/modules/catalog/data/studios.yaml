@@ -5,6 +5,10 @@
 # client). Première version, à ajuster par l'équipe NEEM ; null : pas encore rédigé.
 # script_prompt : notre prompt qui guide l'IA qui écrit le script de ce Studio (ton, structure,
 # qui parle) ; ajouté aux règles communes (creative/prompts/_regles.md). Interne.
+# casting_prompt : consignes pour créer un talent dans ce Studio (étape Casting) ; ajoutées aux règles
+# communes (talents/prompts/_creation.md). Absent pour un Studio sans casting. Interne.
+# references_prompt : consignes pour les images de référence (packshot, talent avec le produit,
+# décors) ; ajoutées aux règles communes (casting/prompts/_references.md). Interne.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
 # image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
 
@@ -26,6 +30,14 @@ studios:
     Preuve : son ressenti, et ce que disent les autres clientes (avis reformulés).
     Direction : selfie ou téléphone posé, décor de vie ordinaire, produit en main et utilisé à l'écran.
     À éviter : superlatifs, jargon, promesse de résultat.
+  casting_prompt: |
+    Talent UGC : une personne ordinaire et crédible, comme une vraie cliente du produit, pas une mannequin.
+    Âge et style proches de la cible du produit ; tenue du quotidien, propre et simple ; peu de maquillage.
+    Visage expressif et chaleureux, naturel face à la caméra d'un téléphone.
+  references_prompt: |
+    Ambiance UGC : images comme filmées au téléphone dans la vraie vie, lumière naturelle d'intérieur, décors habités et rangés.
+    Produit : tel qu'il est vendu, tenu ou posé dans un usage réel.
+    Décors : pièces ordinaires d'un logement de la ville, sans luxe ni mise en scène de studio.
   format_code: F20
   image: st_ugc
   categories: [paid, ugc]
@@ -61,6 +73,13 @@ studios:
     Ton : léger, vivant, réponses courtes qui se coupent la parole.
     Direction : caméra épaule, micro dans le champ, rue animée, réactions en gros plan.
     À éviter : réponses qui récitent les arguments du produit.
+  casting_prompt: |
+    Talents de micro-trottoir : une présentatrice dynamique et soignée (tenue de couleur vive, micro à main), et des passants variés et ordinaires.
+    Les passants diffèrent nettement entre eux (âge, style, silhouette) pour qu'on les reconnaisse d'un plan à l'autre.
+  references_prompt: |
+    Ambiance de rue : lumière du jour, rue commerçante animée de la ville, enseignes locales floues, aucune marque réelle lisible.
+    Produit : tenu à la main par la présentatrice, étiquette visible.
+    Décors : trottoirs et carrefours vivants, cadrés à hauteur d'épaule.
   format_code: F03
   image: st_interview
   categories: [paid, organic, story]
@@ -105,6 +124,13 @@ studios:
     Ton : conversation vraie, complicité, relances courtes.
     Direction : plan large du plateau, gros plans alternés, produit montré au micro.
     À éviter : publicité lue, échange trop poli.
+  casting_prompt: |
+    Talents de podcast : deux animateurs complices au look distinct (couleurs et coiffures différentes), posés et éloquents.
+    Tenue décontractée chic ; casques ou micros de podcast possibles.
+  references_prompt: |
+    Ambiance podcast : plateau chaleureux, micros sur bras articulés, lumière douce et chaude, fond décoré (étagères, plantes, néon discret).
+    Produit : posé sur la table entre les deux micros, étiquette face caméra.
+    Décors : même plateau sous deux angles (plan large, face caméra).
   format_code: F18
   image: st_podcast
   categories: [organic, story]
@@ -145,6 +171,13 @@ studios:
     Ton : émotion sincère, dialogues courts et naturels, ancrés dans la vie de famille ou de couple.
     Direction : décor et émotion de chaque scène, regards, silences.
     À éviter : mélodrame, produit présenté comme un remède.
+  casting_prompt: |
+    Talents de mini-série : des personnages au caractère marqué, reconnaissables au premier coup d'œil (âge, tenue, posture).
+    Tenues cohérentes avec leur statut dans l'histoire ; jeu expressif mais réaliste, jamais caricatural.
+  references_prompt: |
+    Ambiance série : éclairage cinéma contrasté, couleurs riches, intérieurs d'une maison familiale de la ville.
+    Produit : intégré au décor comme un objet de la maison.
+    Décors : salon et pièces de vie, de jour comme de nuit selon la scène.
   format_code: F16
   image: st_drama
   categories: [paid, story]
@@ -188,6 +221,13 @@ studios:
     Ton : humour bienveillant, expressions d'ici si elles viennent naturellement, rythme rapide.
     Direction : jeu expressif, réactions en gros plan, situations familiales.
     À éviter : humour qui se moque d'un groupe, caricature.
+  casting_prompt: |
+    Talents de sketch : des visages très expressifs, un physique et un style qui font sourire sans moquerie.
+    Tenues colorées et reconnaissables ; personnage facile à identifier en une seconde.
+  references_prompt: |
+    Ambiance sketch : couleurs vives, lumière franche, décors du quotidien reconnaissables (cour, boutique, salon).
+    Produit : mis en avant clairement au moment de la chute.
+    Décors : simples et lisibles, sans détail qui distrait.
   format_code: F02
   image: st_skit
   categories: [paid, organic, story]
@@ -212,6 +252,13 @@ studios:
     Ton : conte moderne, phrases imagées mais courtes, chaleureux.
     Direction : décrire chaque image animée (personnage, couleurs, mouvement), produit fidèle à sa référence.
     À éviter : promesse magique présentée comme un vrai résultat.
+  casting_prompt: |
+    Talent pour une vidéo animée : un personnage aux traits simples et attachants, qui restera lisible une fois stylisé.
+    Silhouette, coiffure et couleurs de tenue très marquées.
+  references_prompt: |
+    Ambiance animée : rendu illustré cohérent, couleurs franches, formes simples.
+    Produit : redessiné fidèlement (forme, couleurs, étiquette lisible).
+    Décors : épurés, quelques éléments locaux reconnaissables.
   format_code: F17
   image: st_anim
   categories: [anim, story]
@@ -236,6 +283,10 @@ studios:
     Ton : précis, concret, sans emphase.
     Direction : gros plans sur les mains et le produit, textes courts à l'écran qui reprennent les gestes.
     À éviter : caractéristiques absentes de la fiche, chiffres inventés.
+  references_prompt: |
+    Ambiance démo : lumière nette et douce, surfaces propres, le produit toujours au centre de l'attention.
+    Produit : packshot net, étiquette parfaitement lisible, sous plusieurs angles si besoin.
+    Décors : plan de travail ou pièce sobre où le produit s'utilise vraiment.
   format_code: F05
   image: st_demo
   categories: [paid, product]
@@ -266,6 +317,10 @@ studios:
     Ton : clair, curieux, assuré.
     Direction : décrire chaque mouvement de caméra 3D (rotation, éclaté, zoom), textes à l'écran.
     À éviter : mécanisme scientifique non prouvé, effet présenté comme médical.
+  references_prompt: |
+    Ambiance 3D : rendu 3D propre et réaliste, éclairage de studio, fond neutre ou dégradé.
+    Produit : modélisé fidèlement (forme, matières, étiquette).
+    Décors : volumes simples qui servent l'explication.
   format_code: F04
   image: st_3d
   categories: [product, anim]
@@ -295,6 +350,13 @@ studios:
     Ton : complice, dynamique, expressions naturelles, un emoji au plus dans les textes à l'écran.
     Direction : face caméra, cadrages rapides, produit montré et utilisé.
     À éviter : se faire passer pour une vraie personne connue, promesses de résultat.
+  casting_prompt: |
+    Talent influenceur : un style affirmé et tendance, très photogénique, avec une identité visuelle forte (coiffure, accessoires, couleurs signature).
+    Il doit rester exactement le même d'une vidéo à l'autre.
+  references_prompt: |
+    Ambiance réseaux sociaux : images lumineuses et soignées, couleurs saturées, cadrage vertical serré.
+    Produit : tenu près du visage ou mis en scène de façon esthétique.
+    Décors : lieux à la mode de la ville (café, rooftop, chambre décorée).
   format_code: F20
   image: st_influencer
   categories: [organic, ugc]
@@ -319,6 +381,13 @@ studios:
     Ton : intime, sincère, rythme de récit avec une petite pause avant la bascule.
     Direction : facecam, chambre ou salle de bain, gestes de la routine pendant le récit.
     À éviter : histoire de transformation spectaculaire, promesse de résultat.
+  casting_prompt: |
+    Talent de storytime : une personne qui raconte face caméra, regard sincère et expressif, à qui l'on s'identifie.
+    Tenue simple et personnelle, cadre intime.
+  references_prompt: |
+    Ambiance storytime : lumière douce d'intérieur, cadre intime (chambre, canapé, voiture à l'arrêt).
+    Produit : présent naturellement dans le cadre, utilisé au moment clé de l'histoire.
+    Décors : lieux de vie personnels, chaleureux.
   format_code: F01
   image: st_storytime
   categories: [organic, ugc, story]
@@ -363,6 +432,13 @@ studios:
     Ton : élégant, assuré, aspirationnel sans être distant.
     Direction : décrire chaque tenue, chaque transition et la lumière.
     À éviter : longs textes, corps idéalisé, détails absents de la fiche.
+  casting_prompt: |
+    Talent mode : allure élégante et assurée, silhouette mise en valeur, style qui reflète les tendances africaines actuelles.
+    Tenues coordonnées, bijoux et accessoires soignés.
+  references_prompt: |
+    Ambiance mode : lumière flatteuse de fin de journée, couleurs harmonieuses, compositions éditoriales.
+    Produit : porté ou tenu comme une pièce de collection.
+    Décors : rues élégantes, intérieurs design ou ateliers de la ville.
   format_code: F13
   image: st_fashion
   categories: [paid, product]
@@ -387,6 +463,13 @@ studios:
     Ton : direct, rythmé, sans pression abusive.
     Direction : plan face caméra, inserts du produit et de son utilisation, textes à l'écran pour l'offre.
     À éviter : urgence inventée, prix ou réduction non confirmés, témoignages inventés.
+  casting_prompt: |
+    Talent de présentation : une personne de confiance, posée et professionnelle, qui inspire la crédibilité.
+    Tenue soignée et sobre, regard direct.
+  references_prompt: |
+    Ambiance présentation : lumière claire et professionnelle, cadre posé et sans distraction.
+    Produit : montré de près, net, étiquette lisible.
+    Décors : séjour ou bureau ordonné, fond légèrement flou.
   format_code: F14
   image: hero
   categories: [paid]
@@ -421,6 +504,10 @@ studios:
     Ton : honnête, clair, l'alternative reste générique (« une crème classique », « les autres méthodes »).
     Direction : écran partagé ou plans alternés, textes courts des critères.
     À éviter : nommer une marque concurrente, chiffres ou résultats inventés.
+  references_prompt: |
+    Ambiance comparaison : deux éléments côte à côte sur un fond neutre identique, même lumière, même cadrage.
+    Produit : packshot net, étiquette lisible ; jamais de vraie marque concurrente reconnaissable.
+    Décors : neutres, pour que la différence se voie tout de suite.
   format_code: null
   image: prd_serum
   categories: [paid, product]

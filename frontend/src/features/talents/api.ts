@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
+import { storeJob, type Job } from '@/features/jobs/api'
 import { apiFetch } from '@/lib/api/client'
 
 export const TAGS = [
@@ -107,5 +108,64 @@ export function useVoiceSample(id: string, enabled: boolean) {
     enabled: enabled && workspaceId !== '',
     staleTime: 50 * 60 * 1000,
     retry: false,
+  })
+}
+
+/** Après une création ou un changement de voix : listes et fiches à relire. */
+export function refreshTalents(queryClient: QueryClient, workspaceId: string) {
+  return queryClient.invalidateQueries({ queryKey: talentsKey(workspaceId) })
+}
+
+export type Gender = 'female' | 'male'
+
+/** Demande de création : une description libre, ou des champs, ou les deux. */
+export interface TalentRequest {
+  description?: string
+  gender?: Gender
+  age?: number
+  city?: string
+  /** Projet d'où vient la demande : ses consignes de Studio guident l'IA. */
+  project_id?: string
+}
+
+/** Prix de la création d'un talent, en crédits (comme le serveur). */
+export const CREATE_COST = 6
+
+/** « Créer un talent » : lance le job talent.create (6 crédits, rien n'est débité s'il échoue). */
+export function useCreateTalent() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: TalentRequest) =>
+      apiFetch<Job>('/talents', { method: 'POST', json: request }),
+    onSuccess: (job) => {
+      storeJob(queryClient, job)
+    },
+  })
+}
+
+export interface VoiceOption {
+  id: string
+  name: string
+  label: string
+  is_current: boolean
+}
+
+/** Voix proposées à la création du talent (talents de l'espace seulement). */
+export function useVoiceOptions(id: string, enabled: boolean) {
+  const workspaceId = useWorkspaceId()
+  return useQuery({
+    queryKey: [...talentsKey(workspaceId), id, 'voices'],
+    queryFn: () => apiFetch<VoiceOption[]>(`/talents/${id}/voices`),
+    enabled: enabled && workspaceId !== '',
+  })
+}
+
+export function useChooseVoice(id: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (voiceId: string) =>
+      apiFetch<Talent>(`/talents/${id}/voice`, { method: 'PUT', json: { voice_id: voiceId } }),
+    onSuccess: () => refreshTalents(queryClient, workspaceId),
   })
 }
