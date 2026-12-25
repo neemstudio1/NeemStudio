@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     AI_KEYS: dict[str, SecretStr] = {}
     # Modèle de texte : « <agrégateur>:<modèle chez lui> ».
     AI_LLM: str = ""
+    # Voix : « <agrégateur>:<modèle> », ex. elevenlabs:eleven_multilingual_v2
+    AI_TTS: str = ""
 
     # Secret de signature des webhooks de chaque agrégateur : AI_WEBHOOK_SECRETS__<NOM>=…
     AI_WEBHOOK_SECRETS: dict[str, SecretStr] = {}

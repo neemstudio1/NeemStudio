@@ -356,3 +356,17 @@ async def test_un_studio_desactive_rend_ses_formats_bientot(
     assert len((await client.get("/api/catalog/studios")).json()) == 13
     meta = {f["name"]: f for f in (await client.get("/api/catalog/formats/meta")).json()}
     assert meta["Extrait de podcast"]["studio_id"] is None
+
+
+def test_les_talents_par_defaut_des_studios_existent() -> None:
+    from app.modules.talents.seed import load_talents
+
+    known = {talent.id for talent in load_talents()}
+    defaults = {
+        role.default_talent
+        for studio in CATALOG.studios
+        if studio.profile
+        for role in studio.profile.roles
+        if role.default_talent
+    }
+    assert defaults and defaults <= known

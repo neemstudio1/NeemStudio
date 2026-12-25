@@ -7,9 +7,11 @@ quel processus, comme une vraie.
 
 import asyncio
 import io
+import math
 import random
 import time
 import uuid
+import wave
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -33,6 +35,7 @@ from app.modules.ai_gateway.interfaces import (
     LLMResult,
     MediaRef,
     ProviderJob,
+    TTSProvider,
     VideoProvider,
     failed,
     log_call,
@@ -63,6 +66,25 @@ def _picture(index: int, size: tuple[int, int]) -> Image.Image:
 def sample_image(index: int, ratio: str) -> bytes:
     buffer = io.BytesIO()
     _picture(index, _size(ratio, 720)).save(buffer, "WEBP", quality=80)
+    return buffer.getvalue()
+
+
+def sample_voice(index: int, seconds: float) -> bytes:
+    """Son d'exemple (WAV mono) : une mélodie douce, dont la hauteur dépend de la voix."""
+    rate, base = 16_000, 180 + (index % 7) * 25
+    frames = bytearray()
+    for n in range(int(rate * seconds)):
+        t = n / rate
+        syllable = 0.5 - 0.5 * math.cos(2 * math.pi * 3 * t)  # trois « syllabes » par seconde
+        tone = math.sin(2 * math.pi * base * (1 + 0.05 * math.sin(2 * math.pi * 0.7 * t)) * t)
+        value = int(9000 * syllable * tone)
+        frames += value.to_bytes(2, "little", signed=True)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(bytes(frames))
     return buffer.getvalue()
 
 
@@ -123,7 +145,7 @@ class FakeProvider(JobProvider):
         if params["fail"] == "1":
             return failed(job, ProviderFailed(detail="échec simulé"))
         shape: dict[str, object] = {
-            key: params[key] for key in ("ratio", "duration_s") if key in params
+            key: params[key] for key in ("ratio", "duration_s", "seconds") if key in params
         }
         urls = tuple(
             SCHEME + urlencode(shape | {"index": int(params["index"]) + offset})
@@ -170,6 +192,24 @@ class FakeVideoProvider(FakeProvider, VideoProvider):
     ) -> ProviderJob:
         _size(ratio)
         return await self._start(index=random.randrange(1000), ratio=ratio, duration_s=duration_s)
+
+
+class FakeTTSProvider(FakeProvider, TTSProvider):
+    """Voix d'exemple : un son, de la durée qu'aurait le texte lu (2,6 mots par seconde)."""
+
+    async def generate(
+        self, text: str, voice: str, *, language: str | None = None, speed: float = 1.0
+    ) -> ProviderJob:
+        seconds = min(max(len(text.split()) / 2.6 / speed, 1.0), 8.0)
+        index = sum(map(ord, voice)) % 1000
+        return await self._start(index=index, seconds=round(seconds, 1))
+
+    async def download(self, url: str, kind: MediaKind) -> Download:
+        params = dict(parse_qsl(url.removeprefix(SCHEME)))
+        voice = await asyncio.to_thread(
+            sample_voice, int(params["index"]), float(params["seconds"])
+        )
+        return Download(voice, "audio/wav")
 
 
 # ── Texte ────────────────────────────────────────────────────────────────────

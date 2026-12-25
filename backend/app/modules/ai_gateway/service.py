@@ -19,10 +19,19 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.modules.ai_gateway.aggregators import Aggregator, load_aggregators
 from app.modules.ai_gateway.errors import ProviderError, ProviderFailed, ProviderTimeout
-from app.modules.ai_gateway.fake import FakeImageProvider, FakeLLM, FakeVideoProvider
+from app.modules.ai_gateway.fake import (
+    FakeImageProvider,
+    FakeLLM,
+    FakeTTSProvider,
+    FakeVideoProvider,
+)
 from app.modules.ai_gateway.http import unavailable
 from app.modules.ai_gateway.http_llm import HttpLLM
-from app.modules.ai_gateway.http_media import HttpImageProvider, HttpVideoProvider
+from app.modules.ai_gateway.http_media import (
+    HttpImageProvider,
+    HttpTTSProvider,
+    HttpVideoProvider,
+)
 from app.modules.ai_gateway.interfaces import (
     ImageProvider,
     JobProvider,
@@ -30,6 +39,7 @@ from app.modules.ai_gateway.interfaces import (
     LLMProvider,
     MediaRef,
     ProviderJob,
+    TTSProvider,
     VideoProvider,
 )
 from app.modules.catalog.models import AiModel
@@ -71,7 +81,11 @@ def _connect(kind: ModelKind, ref: str, settings: Settings) -> Any:
         return getattr(import_module(module), class_name)(aggregator, model, key)
     if kind is ModelKind.LLM and aggregator.llm:
         return HttpLLM(aggregator, model, key)
-    http = {ModelKind.IMAGE: HttpImageProvider, ModelKind.VIDEO: HttpVideoProvider}.get(kind)
+    http = {
+        ModelKind.IMAGE: HttpImageProvider,
+        ModelKind.VIDEO: HttpVideoProvider,
+        ModelKind.TTS: HttpTTSProvider,
+    }.get(kind)
     if http is None or aggregator.jobs is None or model not in aggregator.models:
         raise unavailable(f"{name} : {model} n'est pas décrit")
     return http(aggregator, model, key, webhook_url(aggregator, settings))
@@ -152,6 +166,22 @@ def get_llm(settings: Settings | None = None) -> LLMProvider:
         raise unavailable("AI_LLM manquant")
     llm: LLMProvider = _connect(ModelKind.LLM, settings.AI_LLM, settings)
     return llm
+
+
+def get_tts(settings: Settings | None = None) -> TTSProvider:
+    """La voix (extraits des talents), choisie dans .env.
+
+    - AI_PROVIDER_MODE=fake : un son d'exemple, sans appel ni coût ;
+    - sinon AI_TTS=<fournisseur>:<modèle>, par exemple elevenlabs:eleven_multilingual_v2. Le
+      fournisseur est décrit par aggregators/<fournisseur>.yaml, sa clé est AI_KEYS__<NOM>.
+    """
+    settings = settings or get_settings()
+    if _is_fake(settings):
+        return FakeTTSProvider("fake-voice", delay_s=0, fail_rate=settings.AI_FAKE_FAIL_RATE)
+    if not settings.AI_TTS:
+        raise unavailable("AI_TTS manquant")
+    tts: TTSProvider = _connect(ModelKind.TTS, settings.AI_TTS, settings)
+    return tts
 
 
 async def media_refs(storage: StorageBackend, medias: Sequence[Media]) -> list[MediaRef]:

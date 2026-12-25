@@ -1,4 +1,4 @@
-"""Images et vidéos par n'importe quel agrégateur décrit dans aggregators/*.yaml."""
+"""Images, vidéos et voix par n'importe quel agrégateur décrit dans aggregators/*.yaml."""
 
 import base64
 from collections.abc import Sequence
@@ -21,6 +21,7 @@ from app.modules.ai_gateway.interfaces import (
     JobStatus,
     MediaRef,
     ProviderJob,
+    TTSProvider,
     VideoProvider,
     failed,
     logger,
@@ -237,7 +238,8 @@ class HttpMediaProvider(JobProvider):
 
 
 def _variables(**values: Any) -> dict[str, Any]:
-    names = ("image", "images", "end_image", "n", "seed", "duration", "resolution", "audio")
+    names: tuple[str, ...] = ("image", "images", "end_image", "n", "seed", "duration")
+    names += ("resolution", "audio", "prompt", "text", "voice", "language", "speed")
     return dict.fromkeys(names) | values
 
 
@@ -279,4 +281,15 @@ class HttpVideoProvider(HttpMediaProvider, VideoProvider):
                 resolution=resolution,
                 audio=audio,
             )
+        )
+
+
+class HttpTTSProvider(HttpMediaProvider, TTSProvider):
+    """Voix : le texte est dit par `voice` (identifiant de la voix chez le fournisseur)."""
+
+    async def generate(
+        self, text: str, voice: str, *, language: str | None = None, speed: float = 1.0
+    ) -> ProviderJob:
+        return await self._generate(
+            _variables(text=text, voice=voice, language=language, speed=speed)
         )

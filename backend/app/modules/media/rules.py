@@ -20,6 +20,8 @@ class MediaSource(StrEnum):
     UPLOAD = "upload"
     GENERATED = "generated"
     IMPORT = "import"
+    # Fourni par NEEM (images des talents publics) : sans espace.
+    SYSTEM = "system"
 
 
 @dataclass(frozen=True, slots=True)
