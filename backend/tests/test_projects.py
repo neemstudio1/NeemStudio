@@ -385,3 +385,56 @@ async def test_un_projet_est_invisible_depuis_un_autre_espace(aicha: User, kofi:
         response = await kofi.call(method, path, body)
         assert error(response) == (404, "project_not_found"), (method, path)
     assert (await kofi.call("GET")).json()["total"] == 0
+
+
+# ── Reprendre : projets en cours dans tous mes espaces ──────────────────────
+
+
+async def test_reprendre_montre_les_projets_de_tous_mes_espaces(
+    aicha: User, kofi: User, client: AsyncClient
+) -> None:
+    personal = await aicha.create()
+    agency = (
+        await client.post(
+            "/api/workspaces", json={"name": "Agence", "kind": "agency"}, headers=aicha.headers
+        )
+    ).json()
+    response = await aicha.call(
+        "POST", "", {"studio_id": STUDIOS["Podcast Studio"]}, workspace=agency["id"]
+    )
+    in_agency = response.json()
+    gone = await aicha.create()
+    await aicha.call("DELETE", f"/{gone['id']}")
+    await kofi.create()  # un autre utilisateur : jamais visible
+
+    # Sans espace actif : la liste couvre tous les espaces de l'utilisateur.
+    recent = (await client.get("/api/me/projects/recent", headers=aicha.headers)).json()
+    assert [p["id"] for p in recent] == [in_agency["id"], personal["id"]]
+    assert recent[0]["workspace"]["name"] == "Agence"
+    assert recent[1]["workspace"]["kind"] == "personal"
+    assert recent[0]["current_step"] == "product" and recent[0]["studio"]["name"]
+
+    # Un projet supprimé ne se reprend plus.
+    await aicha.call("DELETE", f"/{personal['id']}")
+    recent = (await client.get("/api/me/projects/recent", headers=aicha.headers)).json()
+    assert [p["id"] for p in recent] == [in_agency["id"]]
+
+
+async def test_le_projet_prend_le_nom_de_son_produit(aicha: User, client: AsyncClient) -> None:
+    headers = {**aicha.headers, "X-Workspace-Id": aicha.workspace}
+    project = await aicha.create()
+    assert project["name"] == "Nouveau projet · UGC Studio"
+    product = (await client.post("/api/products", json={"name": "Sérum"}, headers=headers)).json()
+    named = (await aicha.call("PATCH", f"/{project['id']}", {"product_id": product["id"]})).json()
+    assert named["name"] == "Sérum · UGC Studio"
+
+    # Le produit change de nom : le projet suit, tant que son nom est automatique.
+    await client.patch(
+        f"/api/products/{product['id']}", json={"name": "Sérum Éclat Karité"}, headers=headers
+    )
+    assert (await aicha.get(project))["name"] == "Sérum Éclat Karité · UGC Studio"
+
+    # Un nom choisi par l'utilisateur n'est jamais remplacé.
+    await aicha.call("PATCH", f"/{project['id']}", {"name": "Campagne Noël"})
+    await client.patch(f"/api/products/{product['id']}", json={"name": "Huile"}, headers=headers)
+    assert (await aicha.get(project))["name"] == "Campagne Noël"

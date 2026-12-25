@@ -617,8 +617,13 @@ async def test_lien_shopify_remplit_la_fiche(aicha: User, worker: Tools, llm: St
     mock_shopify(respx.mock, HONEX, "shopify_honex")
     firecrawl = respx.post(FIRECRAWL_URL)
     product = await aicha.ok("POST", "/products", {})
+    project = await aicha.ok("POST", "/projects", {"studio_id": UGC})
+    await aicha.ok("PATCH", f"/projects/{project['id']}", {"product_id": product["id"]})
     sheet = await analyze(aicha, worker, product, HONEX + "?variant=9")
     assert not firecrawl.called
+    # Le projet au nom automatique prend le nom trouvé par l'analyse.
+    named = await aicha.ok("GET", f"/projects/{project['id']}")
+    assert named["name"] == "Anti-Snore Pro · UGC Studio"
     # Titre, marque, prix et devise viennent du JSON, pas de l'IA.
     assert (sheet["name"], sheet["brand_name"]) == ("Anti-Snore Pro", "Honex")
     assert (sheet["price_amount"], sheet["price_currency"]) == (3995, "USD")

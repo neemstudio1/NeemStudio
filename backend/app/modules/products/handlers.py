@@ -169,8 +169,11 @@ async def analyze_link(run: JobRun) -> Output:
     await run.add_cost(result.real_cost)
     async with run.tools.sessions() as db, db.begin():
         product = await _product(db, run)
+        previous_name = product.name
         analysis.apply(product, page, result.output)
         product.failure_reason = None
+        # Projets au nom automatique : « Nouveau projet · UGC Studio » → « <produit> · UGC Studio ».
+        await service.rename_projects(db, product, previous_name)
     await run.report_progress(90, "Récupération des photos…")
     photos = await _first_photos(run)
     return {

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.catalog.models import Studio
 from app.modules.jobs import service as jobs
 from app.modules.jobs.models import Job
 from app.modules.jobs.rules import ACTIVE
@@ -40,6 +41,7 @@ from app.modules.products.schemas import (
     ProductSummary,
     ProductUpdate,
 )
+from app.modules.projects import rules as project_rules
 from app.modules.projects.models import Project
 
 logger = structlog.get_logger("app.products")
@@ -203,6 +205,7 @@ async def update_product(
     changes: ProductUpdate,
 ) -> ProductOut:
     product = await _get(db, ctx, product_id, lock=True)
+    previous_name = product.name
     values = changes.model_dump(exclude_unset=True, exclude={"lists"})
     if "price_amount" in values and "price_status" not in values:
         values["price_status"] = PriceStatus.TO_CONFIRM
@@ -220,8 +223,46 @@ async def update_product(
                 analysis.get(name, []), sent, claims=name == "claims", guard=name in GUARDED
             )
         product.analysis = analysis
+    if product.name != previous_name:
+        await rename_projects(db, product, previous_name)
     await db.flush()
     return await detail(db, ctx, storage, product)
+
+
+async def rename_projects(db: AsyncSession, product: Product, previous: str | None) -> None:
+    """Le produit a changé de nom (saisie ou analyse du lien) : les projets qui le présentent
+    et portent encore un nom automatique prennent le nouveau. Un nom choisi par l'utilisateur
+    n'est jamais touché."""
+    rows = await db.execute(
+        select(Project, Studio.name)
+        .join(Studio, Studio.id == Project.studio_id)
+        .where(
+            Project.product_id == product.id,
+            Project.workspace_id == product.workspace_id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    for project, studio in rows:
+        new = project_rules.renamed(project.name, studio, product.name, previous)
+        if new:
+            project.name = new
+
+
+async def name_project(
+    db: AsyncSession, project: Project, previous_product: uuid.UUID | None
+) -> None:
+    """Le projet vient de recevoir un produit : il prend son nom, si son nom est encore
+    automatique (nom de création, ou nom tiré du produit précédent)."""
+    product = await db.get(Product, project.product_id) if project.product_id else None
+    if product is None:
+        return
+    previous = await db.get(Product, previous_product) if previous_product else None
+    studio = await db.scalar(select(Studio.name).where(Studio.id == project.studio_id))
+    new = project_rules.renamed(
+        project.name, studio or "", product.name, previous.name if previous else None
+    )
+    if new:
+        project.name = new
 
 
 async def delete_product(db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID) -> None:
