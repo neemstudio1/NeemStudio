@@ -4,9 +4,9 @@
 # id : uuid fixe, clé du seed : ne jamais le modifier (jamais de slug).
 # identity_prompt : description physique stable, en anglais, reprise dans le prompt de chaque plan.
 # seed : graine des générations d'images, pour garder le même visage d'un plan à l'autre.
-# voice_id : voix ElevenLabs. Voix de départ prises parmi les voix par défaut d'ElevenLabs (modèle
-#   multilingue, qui parle français) ; à remplacer par une voix de la bibliothèque plus proche de
-#   la description (accent, âge, timbre) dès qu'une clé ElevenLabs est disponible.
+# voice_id : voix de la bibliothèque ElevenLabs, choisie au plus près de la fiche (genre, âge,
+#   langue, accent d'Afrique de l'Ouest ou nigérian, ton) ; ajoutée au compte NEEM. Exige une
+#   offre payante ElevenLabs (les voix de la bibliothèque ne passent pas par l'API en gratuit).
 # images : place → fichier de data/images (sans l'extension). portrait est obligatoire.
 
 talents:
@@ -26,7 +26,7 @@ talents:
     small rounded afro, slim build. Default outfit: loose light beige linen shirt, small gold stud
     earrings, minimal jewelry. Warm, friendly expression.
   seed: 120731
-  voice_id: EXAVITQu4vr4xnSDxMaL
+  voice_id: 2mKBTbY0l488i1XZBHuM  # ElevenLabs : Sandra Madie - Calm Warm Narrator
   voice_label: Douce · FR-CI
   images:
     portrait: cs_front
@@ -56,7 +56,7 @@ talents:
     voluminous shoulder-length natural curly black afro, dark eyes. Default outfit: cream linen
     shirt with an open collar, small gold hoop earrings. Radiant, reassuring expression.
   seed: 230418
-  voice_id: FGY2WhTYpPnrIDTdsKH5
+  voice_id: EXSbulqzBlzMUWQhag8z  # ElevenLabs : Awa - Sunny and Playful
   voice_label: Lumineuse · FR-TG
   images:
     portrait: tal_aicha
@@ -76,7 +76,7 @@ talents:
     neatly trimmed short full beard, broad friendly smile, athletic build. Default outfit: navy
     blue overshirt over a dark grey t-shirt, thin leather bracelet. Calm, credible demeanor.
   seed: 340925
-  voice_id: JBFqnCBsd6RMkjVDRZzb
+  voice_id: CaroURy2Tqx0hGMqPyp8  # ElevenLabs : Taiwo - Natural African Voice
   voice_label: Grave · EN-GH
   images:
     portrait: tal_kofi
@@ -97,7 +97,7 @@ talents:
     orange, green, yellow). Default outfit: matching colorful wax-print boubou with gold
     embroidery around the neckline. Kind, motherly authority.
   seed: 451137
-  voice_id: XrExE9yKIg1WjnnlVkGX
+  voice_id: Vza9yt3uSx3RXnRx6YfI  # ElevenLabs : Fatou - Radiant and Gentle
   voice_label: Chaude · FR-SN
   images:
     portrait: tal_mariama
@@ -117,7 +117,7 @@ talents:
     top fade, light stubble beard, big expressive grin, slim athletic build. Default outfit:
     charcoal grey hoodie with drawstrings. Energetic, playful attitude.
   seed: 562248
-  voice_id: TX3LPaxmHKxFdv7VOQHJ
+  voice_id: fsYODoWLWYJ5ai6CAN3M  # ElevenLabs : Tony - Punchy Ad & Social
   voice_label: Vive · FR-CM
   images:
     portrait: tal_yann
@@ -137,7 +137,7 @@ talents:
     shoulders, dark eyes, soft confident smile, natural makeup. Default outfit: tailored camel
     blazer over a cream silk blouse, black trousers, thin gold bracelet. Poised, premium look.
   seed: 673359
-  voice_id: pFZP5JQG7iQjIQuC4Bku
+  voice_id: vUH2A53pJe77Jd2xNGHv  # ElevenLabs : Shana - Neutral & Professional
   voice_label: Claire · FR-MA
   images:
     portrait: tal_nadia
@@ -157,7 +157,7 @@ talents:
     pepper beard, warm broad smile, sturdy build. Default outfit: plain white kaftan with a round
     collar and subtle tone-on-tone embroidery. Jovial, trustworthy presence.
   seed: 784460
-  voice_id: pqHfZKP75CvOlQylNhV4
+  voice_id: kRnE5e47lbU8Zg2MPQPm  # ElevenLabs : Moussa - Warm and Resonant
   voice_label: Ronde · FR-ML
   images:
     portrait: tal_moussa
@@ -177,7 +177,7 @@ talents:
     bright open laughing smile, small gold hoop earrings, layered thin gold necklaces. Default
     outfit: leopard-print top. Lively, curious energy.
   seed: 895571
-  voice_id: cgSgspJ2msm6clMCkdW9
+  voice_id: bm5UYAmfvpfXV2BVwCRY  # ElevenLabs : Aissatou - Lively and Genuine
   voice_label: Pétillante · FR-SN
   images:
     portrait: pc_1
@@ -197,7 +197,7 @@ talents:
     joyful laugh, over-ear studio headphones. Default outfit: short-sleeved shirt in a dark wax
     print with orange and green patterns, wooden bead bracelet. Funny, warm presence.
   seed: 906682
-  voice_id: nPczCjzI2devNBz1zQrb
+  voice_id: 8SX4tmi3JMQl9M0f6Ixd  # ElevenLabs : Aziz - Senegalese accent
   voice_label: Chaude · FR-SN
   images:
     portrait: pc_2
@@ -217,7 +217,7 @@ talents:
     build, confident friendly smile. Default outfit: light pink patterned blouse, black trousers,
     small brown crossbody bag, holding a handheld reporter microphone. Lively, approachable.
   seed: 117793
-  voice_id: Xb7hH8MSUJpSbSDYk0k2
+  voice_id: 4SFJvuIUvxaPLgk8FoK3  # ElevenLabs : Alimata - Professional and Welcoming
   voice_label: Claire · FR-SN
   images:
     portrait: iv_1
@@ -237,7 +237,7 @@ talents:
     and furrowed brows, slim build. Default outfit: dark navy dress with a small floral print.
     Intense, emotional presence.
   seed: 228804
-  voice_id: XB0fDUnXU5powFXDhCwa
+  voice_id: HxtSj8afoLyuiTlf3fcY  # ElevenLabs : Lumina - Clear, Strong & Direct
   voice_label: Intense · EN-NG
   images:
     portrait: dr_1
@@ -257,7 +257,7 @@ talents:
     expression, medium build. Default outfit: dark brown short-sleeved polo shirt with a fine
     pattern, dark trousers. Reserved, then touching.
   seed: 339915
-  voice_id: onwK4e9ZLuTAKqWW03F9
+  voice_id: 8P18CIVcRlwP98FOjZDm  # ElevenLabs : Ola - Nigerian Storyteller
   voice_label: Grave · EN-NG
   images:
     portrait: dr_2
