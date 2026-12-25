@@ -13,12 +13,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_settings
-from app.core.db import SessionLocal, engine
+from app.core.db import SessionLocal, engine, import_all_models
 from app.modules.media.storage import build_storage
 from app.modules.talents.seed import seed_talents
 
 
 async def main(with_images: bool) -> None:
+    import_all_models()  # les clés étrangères des talents visent workspaces, users, media
     storage = build_storage(get_settings()) if with_images else None
     try:
         async with SessionLocal() as session, session.begin():
