@@ -1,5 +1,7 @@
 """Profil d'un Studio (colonne studios.profile) : casting, rôles, type de script, décors."""
 
+import uuid
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.catalog.rules import SCRIPT_KIND_LABEL, Casting, ScriptKind
@@ -19,8 +21,8 @@ class Role(BaseModel):
     key: str = Field(pattern=r"^[a-z0-9_]{1,20}$")
     label: str = Field(max_length=60)
     description: str = Field(max_length=200)
-    # Talent proposé par défaut (identifiant stable ; la table des talents arrive plus tard).
-    default_talent: str | None = Field(default=None, max_length=40)
+    # Talent proposé par défaut : uuid d'un talent public (talents/data/talents.yaml).
+    default_talent: uuid.UUID | None = None
 
 
 class Setting(BaseModel):

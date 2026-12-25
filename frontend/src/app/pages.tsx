@@ -8,14 +8,7 @@ import { PlaceholderPage } from './PlaceholderPage'
 const linkCard =
   'flex items-center gap-3 rounded-tile border border-(--card-line) bg-panel px-4 py-3 text-sm font-medium transition-colors hover:bg-(--ctl-h)'
 
-export function TalentsPage() {
-  return (
-    <PlaceholderPage
-      title="AI Talent"
-      upcoming="La bibliothèque de talents IA arrive dans une prochaine tâche."
-    />
-  )
-}
+export { TalentsPage } from '@/features/talents/TalentsPage'
 
 export function AudioPage() {
   return (

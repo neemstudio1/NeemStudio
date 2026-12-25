@@ -1,0 +1,31 @@
+# ElevenLabs : voix (text-to-speech), appelée directement.
+# Clé dans backend/.env : AI_KEYS__ELEVENLABS=…   Voix : AI_TTS=elevenlabs:<modèle ci-dessous>
+# Documentation : https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps
+
+auth:
+  xi-api-key: "{key}"
+
+timeout_s: 60
+
+errors:
+  paths: [detail.status]
+  invalid: [invalid_request, voice_not_found, text_too_long]
+  temporary: [system_busy, too_many_concurrent_requests]
+  refused: [content_against_policy]
+
+# La réponse contient directement le son (en base64) : pas de suivi.
+jobs:
+  url: "https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps"
+  query: {output_format: mp3_44100_128}
+  outputs:
+    paths: [audio_base64]
+    encoding: base64
+    mime: audio/mpeg
+
+models:
+  eleven_multilingual_v2:
+    body:
+      text: "{text}"
+      model_id: "{model}"
+      language_code: "{language}"
+      voice_settings: {speed: "{speed}"}

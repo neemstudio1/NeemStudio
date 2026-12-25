@@ -19,6 +19,7 @@ from app.modules.media.router import router as media_router
 from app.modules.products.router import router as products_router
 from app.modules.projects.router import me_router as my_projects_router
 from app.modules.projects.router import router as projects_router
+from app.modules.talents.router import router as talents_router
 
 API_PREFIX = "/api"
 
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     api.include_router(my_projects_router)
     api.include_router(products_router)
     api.include_router(creative_router)
+    api.include_router(talents_router)
     api.include_router(jobs_router)
     api.include_router(credits_router)
     if not settings.is_production:

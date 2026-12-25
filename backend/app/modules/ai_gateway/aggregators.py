@@ -22,6 +22,8 @@ Scalar = str | int | float | bool | None
 MEDIA_VARIABLES = {
     *("prompt", "image", "images", "end_image", "n", "seed"),
     *("ratio", "duration", "resolution", "audio", "webhook_url"),
+    # Voix : texte à dire, voix du fournisseur, langue, vitesse.
+    *("text", "voice", "language", "speed"),
 }
 LLM_VARIABLES = {"model", "messages", "system", "max_tokens", "temperature", "schema"}
 

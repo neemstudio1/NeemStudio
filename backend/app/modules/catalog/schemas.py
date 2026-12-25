@@ -25,7 +25,7 @@ class RoleOut(BaseModel):
     key: str
     label: str
     description: str
-    default_talent: str | None
+    default_talent: uuid.UUID | None
 
 
 class SettingOut(BaseModel):

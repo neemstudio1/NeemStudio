@@ -343,6 +343,28 @@ répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le 
 - **Mode factice** : sans IA (`AI_PROVIDER_MODE=fake`), un script d’exemple conforme aux règles
   est renvoyé. **Test réel** : `AI_PROVIDER_MODE=real uv run pytest -m live tests/test_scripts.py`.
 
+### Talents (bibliothèque AI Talent)
+
+Des personnages réutilisables d’une pub à l’autre : même visage, même style, même voix. Module
+`backend/app/modules/talents/`, page `/talents`.
+
+- **Talents publics NEEM** : les 12 du prototype, dans `talents/data/talents.yaml` (uuid fixes,
+  `identity_prompt` en anglais repris dans chaque plan, `seed` d’image, voix ElevenLabs) et leurs
+  images dans `talents/data/images/`. Chargement : `uv run python scripts/seed_talents.py`.
+  `workspace_id` vide : visibles par tous les espaces, jamais modifiables (403 `talent_public`).
+- **Images et voix** : dans `media`, avec `talent_id` et `talent_slot` (portrait, face,
+  trois-quarts, profil, en pied, 6 expressions, `voice_sample`). Les fichiers NEEM n’ont pas
+  d’espace (`source = system`, contrôlé par la base) et n’apparaissent jamais dans la
+  médiathèque d’un espace.
+- **API** : `GET /api/talents?tag=&q=` (publics + ceux de l’espace), `GET /api/talents/{id}`
+  (fiche, URL signées), `GET /api/talents/{id}/voice-sample` (extrait généré à la 1re écoute,
+  puis réutilisé), `PATCH /api/talents/{id}` (talents de l’espace seulement).
+- **Propriété** : un talent appartient à son espace ; `created_by` garde son auteur (uuid) ; les
+  droits viennent du rôle dans l’espace. Compte supprimé : `created_by` vide, le talent reste.
+- **Voix** : `aggregators/elevenlabs.yaml`, `AI_TTS=elevenlabs:eleven_multilingual_v2` et
+  `AI_KEYS__ELEVENLABS=…` ; en mode `fake`, un son d’exemple. Les `voice_id` du YAML sont des
+  voix par défaut d’ElevenLabs, à remplacer par des voix plus proches de chaque talent.
+
 ### Catalogue (Studios, modèles IA, formats)
 
 Le catalogue est une donnée de référence, versionnée dans le dépôt :

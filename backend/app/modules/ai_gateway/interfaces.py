@@ -178,7 +178,7 @@ class VideoProvider(JobProvider):
 
 
 class TTSProvider(JobProvider):
-    """Voix : implémentée en J19."""
+    """Voix : un texte dit par une voix du fournisseur (extraits des talents ; doublage en J19)."""
 
     @abstractmethod
     async def generate(
