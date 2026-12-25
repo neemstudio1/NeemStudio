@@ -58,6 +58,7 @@ class StudioEntry(BaseModel):
     name: str = Field(max_length=120)
     description: str
     video_prompt: str | None = Field(default=None, pattern=r"\S")
+    script_prompt: str | None = Field(default=None, pattern=r"\S")
     format_code: str | None = Field(default=None, max_length=10)
     image: str | None = None
     categories: list[StudioCategory] = Field(min_length=1)
@@ -267,6 +268,7 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
             "name": entry.name,
             "description": entry.description,
             "video_prompt": entry.video_prompt,
+            "script_prompt": entry.script_prompt,
             "format_code": entry.format_code,
             "image_key": image_key(entry.image) if entry.image else None,
             "categories": [category.value for category in entry.categories],

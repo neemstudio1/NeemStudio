@@ -3,6 +3,8 @@
 # id : uuid fixe, clé du seed : ne jamais le modifier (nouveau Studio : python -c "import uuid; print(uuid.uuid4())").
 # video_prompt : notre prompt qui guide l'IA vidéo pour ce type de vidéo (interne, jamais montré au
 # client). Première version, à ajuster par l'équipe NEEM ; null : pas encore rédigé.
+# script_prompt : notre prompt qui guide l'IA qui écrit le script de ce Studio (ton, structure,
+# qui parle) ; ajouté aux règles communes (creative/prompts/_regles.md). Interne.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
 # image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
 
@@ -17,6 +19,13 @@ studios:
     Déroulé : accroche dès la première seconde, problème vécu, découverte du produit, utilisation à l'écran, résultat ressenti, recommandation.
     Produit : tenu en main, étiquette lisible, montré en utilisation au moins une fois.
     À éviter : sourire figé, mouvements de caméra de cinéma, promesse exagérée.
+  script_prompt: |
+    Script UGC : une vraie cliente raconte son expérience à la caméra de son téléphone, comme à une amie.
+    Voix : une seule personne, le rôle du brief, à la première personne. Phrases courtes, à l'oral, petites hésitations permises, jamais un ton de publicité.
+    Déroulé : accroche vécue dès la première phrase, problème du quotidien, découverte du produit, utilisation (geste simple, texture), ce qu'elle ressent, recommandation et offre.
+    Preuve : son ressenti, et ce que disent les autres clientes (avis reformulés).
+    Direction : selfie ou téléphone posé, décor de vie ordinaire, produit en main et utilisé à l'écran.
+    À éviter : superlatifs, jargon, promesse de résultat.
   format_code: F20
   image: st_ugc
   categories: [paid, ugc]
@@ -45,6 +54,13 @@ studios:
     Déroulé : question qui accroche, deux ou trois réponses contrastées, le produit est montré ou essayé, le sceptique change d'avis, mot de la fin.
     Raccords : coupes franches entre passants ; garder la même présentatrice, la même tenue et le même micro d'un plan à l'autre.
     À éviter : figurants qui regardent la caméra, réponses récitées, plusieurs personnes qui parlent en même temps.
+  script_prompt: |
+    Script de micro-trottoir : une présentatrice interroge des passants dans la rue, puis leur fait découvrir le produit.
+    Voix : la présentatrice pose une question simple et relance ; les passants répondent spontanément, chacun avec sa personnalité (drôle, sceptique, enthousiaste).
+    Déroulé : question du jour, deux ou trois réponses variées, révélation du produit, réaction en direct (on le sent, on le touche, on l'essaie), conclusion de la présentatrice avec l'offre.
+    Ton : léger, vivant, réponses courtes qui se coupent la parole.
+    Direction : caméra épaule, micro dans le champ, rue animée, réactions en gros plan.
+    À éviter : réponses qui récitent les arguments du produit.
   format_code: F03
   image: st_interview
   categories: [paid, organic, story]
@@ -82,6 +98,13 @@ studios:
     Produit : posé sur la table ou pris en main au moment où il est cité, jamais présenté comme une coupure publicitaire.
     Raccords : garder les places, les tenues, les micros et la lumière identiques dans tous les plans.
     À éviter : deux voix superposées, ton de présentateur télé.
+  script_prompt: |
+    Script de podcast filmé : deux hôtes discutent face à leurs micros, comme un extrait coupé d'une émission.
+    Voix : l'hôte principal mène l'échange et pose les questions ; le co-hôte réagit, doute et apporte l'humour. Chaque réplique est dite par l'un des deux.
+    Déroulé : question qui interpelle, réaction, problème partagé, le produit raconté comme une expérience personnelle, objection sincère du co-hôte levée par une information du produit, appel à l'action dit naturellement.
+    Ton : conversation vraie, complicité, relances courtes.
+    Direction : plan large du plateau, gros plans alternés, produit montré au micro.
+    À éviter : publicité lue, échange trop poli.
   format_code: F18
   image: st_podcast
   categories: [organic, story]
@@ -115,6 +138,13 @@ studios:
     Produit : il a un rôle dans l'histoire ; il apparaît au moment du retournement, en gros plan.
     Raccords : mêmes visages, tenues, décor et heure du jour dans toute la scène.
     À éviter : violence physique, humiliation, surjeu permanent, produit plaqué sans lien avec l'intrigue.
+  script_prompt: |
+    Script de mini-drama : un épisode de série courte avec des personnages, une tension et un retournement.
+    Voix : les personnages du brief se parlent ; une voix off est permise pour la fin et l'appel à l'action.
+    Déroulé : situation qui intrigue dès la première réplique (soupçon, gêne, conflit), montée de la tension, retournement où le produit apporte la solution sans miracle, résolution émotionnelle, appel à l'action.
+    Ton : émotion sincère, dialogues courts et naturels, ancrés dans la vie de famille ou de couple.
+    Direction : décor et émotion de chaque scène, regards, silences.
+    À éviter : mélodrame, produit présenté comme un remède.
   format_code: F16
   image: st_drama
   categories: [paid, story]
@@ -151,6 +181,13 @@ studios:
     Déroulé : situation comprise en deux secondes, quiproquo ou exagération, escalade, chute amenée par le produit, dernière réaction muette.
     Produit : il provoque ou résout le gag, visible clairement au moment de la chute.
     À éviter : moquerie d'une ethnie, d'une religion, d'un accent ou d'un physique ; blague qui demande une longue explication.
+  script_prompt: |
+    Script de sketch comique : une situation du quotidien qui tourne mal, avec une chute où le produit sauve la mise.
+    Voix : le personnage du brief joue la scène, et peut faire plusieurs rôles ; une voix off est permise pour la chute ou l'appel à l'action.
+    Déroulé : situation reconnaissable dès la première réplique, quiproquo ou exagération drôle, moment de galère, le produit arrive comme la solution, chute, appel à l'action.
+    Ton : humour bienveillant, expressions d'ici si elles viennent naturellement, rythme rapide.
+    Direction : jeu expressif, réactions en gros plan, situations familiales.
+    À éviter : humour qui se moque d'un groupe, caricature.
   format_code: F02
   image: st_skit
   categories: [paid, organic, story]
@@ -168,6 +205,13 @@ studios:
     Produit : même forme, mêmes couleurs et même étiquette que le vrai, intégré au style de l'univers.
     Raccords : garder le même modèle de personnage, les mêmes proportions et les mêmes vêtements partout.
     À éviter : personnage ou style d'une œuvre existante, mélange de prise de vue réelle et d'animation.
+  script_prompt: |
+    Script de publicité animée : un récit stylisé porté par un personnage original, raconté en voix off ou par ce personnage.
+    Voix : une voix off qui raconte, ou le rôle du brief s'il parle à l'image.
+    Déroulé : univers posé en une phrase, petit problème du héros, rencontre avec le produit, transformation simple et visuelle, appel à l'action.
+    Ton : conte moderne, phrases imagées mais courtes, chaleureux.
+    Direction : décrire chaque image animée (personnage, couleurs, mouvement), produit fidèle à sa référence.
+    À éviter : promesse magique présentée comme un vrai résultat.
   format_code: F17
   image: st_anim
   categories: [anim, story]
@@ -185,6 +229,13 @@ studios:
     Voix : narration hors champ, une idée par plan, l'image montre exactement ce qui est dit.
     Produit : toujours au centre, proportions exactes, étiquette lisible.
     À éviter : visage au premier plan, mains déformées, effet impossible dans la réalité.
+  script_prompt: |
+    Script de démonstration : le produit montré en action, sans personnage obligatoire, porté par une voix off.
+    Voix : voix off posée et claire ; chaque réplique accompagne un geste ou un plan.
+    Déroulé : accroche sur le besoin, présentation du produit, gestes d'utilisation pas à pas (deux ou trois), détail qui rassure (texture, matière, format), bénéfice, appel à l'action avec l'offre.
+    Ton : précis, concret, sans emphase.
+    Direction : gros plans sur les mains et le produit, textes courts à l'écran qui reprennent les gestes.
+    À éviter : caractéristiques absentes de la fiche, chiffres inventés.
   format_code: F05
   image: st_demo
   categories: [paid, product]
@@ -208,6 +259,13 @@ studios:
     Voix : narration hors champ claire et simple, sans jargon, synchronisée avec le mouvement.
     Produit : volumes et proportions exacts ; il se démonte et se remonte sans changer de forme.
     À éviter : schéma surchargé, image médicale choquante, mécanisme inventé qui ne figure pas dans les informations du produit.
+  script_prompt: |
+    Script d'explication en 3D : on montre comment le produit est fait ou comment il agit, en images de synthèse.
+    Voix : voix off pédagogique, phrases courtes, un seul message par plan.
+    Déroulé : question ou accroche visuelle, vue d'ensemble du produit, vue éclatée ou zoom sur ce qui le compose (seulement ce que dit la fiche), utilisation dans la vie réelle, bénéfice, appel à l'action.
+    Ton : clair, curieux, assuré.
+    Direction : décrire chaque mouvement de caméra 3D (rotation, éclaté, zoom), textes à l'écran.
+    À éviter : mécanisme scientifique non prouvé, effet présenté comme médical.
   format_code: F04
   image: st_3d
   categories: [product, anim]
@@ -230,6 +288,13 @@ studios:
     Déroulé : accroche en une phrase, astuce ou tendance du jour, produit utilisé naturellement, question finale pour faire réagir.
     Identité : visage, coiffure, voix et attitude strictement identiques à la fiche du talent ; seuls la tenue et le décor peuvent changer d'un épisode à l'autre.
     À éviter : ressemblance avec une personnalité réelle, ton de vendeur, plans trop longs.
+  script_prompt: |
+    Script de short d'influenceuse : un talent virtuel récurrent parle à sa communauté, dans un format court et régulier.
+    Voix : le rôle du brief, à la première personne, tutoiement, énergie de réseau social.
+    Déroulé : accroche tendance, ce qu'elle teste ou recommande aujourd'hui, démonstration rapide, avis honnête avec un petit bémol réaliste, appel à l'action.
+    Ton : complice, dynamique, expressions naturelles, un emoji au plus dans les textes à l'écran.
+    Direction : face caméra, cadrages rapides, produit montré et utilisé.
+    À éviter : se faire passer pour une vraie personne connue, promesses de résultat.
   format_code: F20
   image: st_influencer
   categories: [organic, ugc]
@@ -247,6 +312,13 @@ studios:
     Produit : utilisé pendant le récit, de façon naturelle, sans interrompre l'histoire.
     Raccords : l'avancement de la coiffure ou du maquillage suit l'ordre de l'histoire.
     À éviter : ton publicitaire, fin annoncée dès le début, changement de décor inutile.
+  script_prompt: |
+    Script de storytime : une personne raconte face caméra une histoire vécue, une confidence ou sa routine en se préparant.
+    Voix : le rôle du brief, à la première personne, comme une confidence.
+    Déroulé : phrase qui donne envie d'entendre la suite, contexte de l'histoire, moment de bascule, place du produit dans l'histoire, ce qui a changé pour elle, appel à l'action.
+    Ton : intime, sincère, rythme de récit avec une petite pause avant la bascule.
+    Direction : facecam, chambre ou salle de bain, gestes de la routine pendant le récit.
+    À éviter : histoire de transformation spectaculaire, promesse de résultat.
   format_code: F01
   image: st_storytime
   categories: [organic, ugc, story]
@@ -284,6 +356,13 @@ studios:
     Produit : coupe, motif, couleur et matière identiques à la référence dans tous les plans, y compris en mouvement.
     Transitions : raccord dans le mouvement (tour sur soi, main devant l'objectif, pas vers la caméra).
     À éviter : pose suggestive, corps irréaliste, motif du tissu qui change, décor plus visible que la tenue.
+  script_prompt: |
+    Script mode et lifestyle : lookbook, essayage ou édito, où l'image prime sur la parole.
+    Voix : peu de paroles ; le rôle du brief commente en phrases très courtes, ou une voix off pose l'ambiance.
+    Déroulé : première image forte, présentation de la pièce ou du produit, changements de tenue ou de situation, détails (matière, coupe, couleur), le produit porté dans la vie réelle, appel à l'action.
+    Ton : élégant, assuré, aspirationnel sans être distant.
+    Direction : décrire chaque tenue, chaque transition et la lumière.
+    À éviter : longs textes, corps idéalisé, détails absents de la fiche.
   format_code: F13
   image: st_fashion
   categories: [paid, product]
@@ -301,6 +380,13 @@ studios:
     Rythme : une idée par plan, un changement de cadre toutes les trois à cinq secondes.
     Preuves : uniquement les chiffres, avis et garanties fournis dans la fiche du produit.
     À éviter : fausse urgence, faux témoignage, promesse de résultat garanti, plusieurs appels à l'action.
+  script_prompt: |
+    Script de vidéo de vente (VSL) : une personne convainc face caméra, avec une structure de vente complète.
+    Voix : le rôle du brief, ton convaincant mais honnête, il parle directement à l'acheteur.
+    Déroulé : accroche sur le problème, agitation (ce que ce problème coûte au quotidien), solution (le produit), preuves (avis reformulés, informations vérifiées de la fiche), réponse à l'objection principale, offre, appel à l'action clair.
+    Ton : direct, rythmé, sans pression abusive.
+    Direction : plan face caméra, inserts du produit et de son utilisation, textes à l'écran pour l'offre.
+    À éviter : urgence inventée, prix ou réduction non confirmés, témoignages inventés.
   format_code: F14
   image: hero
   categories: [paid]
@@ -328,6 +414,13 @@ studios:
     Voix : narration hors champ factuelle et calme, une phrase par critère.
     Alternative : produit générique sans marque, ou ancienne méthode ; aucun logo ni emballage reconnaissable d'un concurrent.
     À éviter : dénigrement, test truqué, côté adverse volontairement enlaidi, avantage qui ne figure pas dans la fiche du produit.
+  script_prompt: |
+    Script de comparaison : le produit face à une alternative, critère par critère, sans dénigrer de marque.
+    Voix : voix off neutre et factuelle.
+    Déroulé : accroche sur le choix à faire, deux ou trois critères qui comptent pour l'acheteur, pour chacun ce que l'habitude ou l'alternative implique et ce qu'apporte le produit (seulement d'après la fiche), conclusion, appel à l'action.
+    Ton : honnête, clair, l'alternative reste générique (« une crème classique », « les autres méthodes »).
+    Direction : écran partagé ou plans alternés, textes courts des critères.
+    À éviter : nommer une marque concurrente, chiffres ou résultats inventés.
   format_code: null
   image: prd_serum
   categories: [paid, product]

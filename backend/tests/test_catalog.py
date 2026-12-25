@@ -161,6 +161,13 @@ async def test_prompt_video_d_un_studio(db_session: AsyncSession) -> None:
     assert prompts[vsl.id] == "Vidéo de vente, plan serré."
 
 
+def test_chaque_studio_a_son_prompt_de_script() -> None:
+    missing = [s.name for s in CATALOG.studios if not s.script_prompt]
+    assert missing == ["Voice / WhatsApp"]  # Studio à retirer du catalogue
+    prompts = [s.script_prompt for s in CATALOG.studios if s.script_prompt]
+    assert len(set(prompts)) == len(prompts)  # tous différents
+
+
 def test_un_prompt_video_vide_est_refuse() -> None:
     from pydantic import ValidationError
 
@@ -250,7 +257,8 @@ async def test_liste_des_studios_et_filtres(client: AsyncClient) -> None:
         "Produit", "Script", "Casting", "Références", "Storyboard", "Génération", "Aperçu & Export",
     ]  # fmt: skip
     assert "slug" not in ugc
-    assert all("video_prompt" not in studio for studio in studios)  # prompt interne
+    assert all("video_prompt" not in studio for studio in studios)  # prompts internes
+    assert all("script_prompt" not in studio for studio in studios)
     assert ugc["profile"]["casting"] == "single"
 
     for category in ("paid", "organic", "ugc", "product", "story", "anim"):

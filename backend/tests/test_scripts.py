@@ -166,6 +166,7 @@ def brief(kind: ScriptKind, **changes: Any) -> Brief:
     values: Json = {
         "kind": kind,
         "studio": "Studio",
+        "studio_prompt": f"Consignes du Studio pour un {kind.value}.",
         "roles": [{"key": r, "label": r.upper(), "description": ""} for r in roles],
         "allowed": roles,
         "target_s": 30,
@@ -182,8 +183,9 @@ def brief(kind: ScriptKind, **changes: Any) -> Brief:
 async def test_chaque_type_de_script_respecte_le_schema(kind: ScriptKind) -> None:
     written = await generation.write(FakeLLM(delay_s=0), brief(kind))
     draft = written.draft
-    assert written.prompt_version.startswith(f"{kind.value}.")
-    assert generation.template(kind)[0].count("<brief>") >= 1  # règles communes incluses
+    assert written.prompt_version.startswith("r2-") and written.prompt_version != "r2-aucun"
+    system = generation.instructions(brief(kind))[0]
+    assert "<brief>" in system and f"Consignes du Studio pour un {kind.value}." in system
     assert 2 <= len(draft.versions) <= 3 and len(draft.hooks) == 4
     schema = draft_model(brief(kind))
     schema.model_validate(draft.model_dump())  # rôles du Studio ou voix off seulement
@@ -194,6 +196,15 @@ async def test_chaque_type_de_script_respecte_le_schema(kind: ScriptKind) -> Non
         assert roles == {None}
     assert all(not rules.hook_too_long(h) for h in draft.hooks)
     assert any(OFFER in b.text.lower() for b in draft.versions[0].beats)
+
+
+def test_chaque_studio_a_ses_consignes() -> None:
+    ugc = generation.instructions(brief(ScriptKind.MONOLOGUE, studio_prompt="Ton UGC."))
+    vsl = generation.instructions(brief(ScriptKind.MONOLOGUE, studio_prompt="Ton VSL."))
+    assert "Ton UGC." in ugc[0] and "Ton VSL." in vsl[0]
+    assert ugc[1] != vsl[1]  # même type de script, consignes et version différentes
+    bare = generation.instructions(brief(ScriptKind.MONOLOGUE, studio_prompt=None))
+    assert bare[1] == "r2-aucun" and "Consignes du Studio" not in bare[0]
 
 
 def test_le_schema_refuse_un_role_inconnu() -> None:
@@ -297,7 +308,7 @@ async def test_ugc_serum_quatre_hooks_et_versions_de_30_s(
     assert len(step["versions"]) >= 2
     for version in step["versions"]:
         assert version["kind"] == "monologue" and version["source"] == "generated"
-        assert version["prompt_version"].startswith("monologue.")
+        assert version["prompt_version"].startswith("r2-")
         assert 20 <= version["duration_s"] <= 36 and not version["too_long"]
         assert all(b["speaker_role"] == "host" for b in version["beats"])
         assert [b["position"] for b in version["beats"]] == list(range(len(version["beats"])))
@@ -315,6 +326,9 @@ async def test_ugc_serum_quatre_hooks_et_versions_de_30_s(
     assert "Texture légère" in data and "peau plus douce" in data
     assert EXCLUDED not in data and TO_CONFIRM not in data and "25000" not in data
     assert OFFER in data and "Côte d'Ivoire" in data and '"duree_cible_s": 30' in data
+    # Les consignes du Studio UGC (catalogue) suivent les règles communes.
+    system = sent[0][0].content
+    assert "Consignes du Studio « UGC Studio »" in system and "vraie cliente" in system
 
 
 async def test_podcast_dialogue_h1_ou_h2(aicha: User, worker: Tools, storage: FakeStorage) -> None:
