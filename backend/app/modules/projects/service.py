@@ -10,16 +10,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.accounts.models import Membership, User, Workspace
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
 from app.modules.creative import service as creative
 from app.modules.media import service as media_service
+from app.modules.media.models import Media
 from app.modules.media.storage import StorageBackend
 from app.modules.products import service as products
 from app.modules.projects import workflow
 from app.modules.projects.models import Project, ProjectStepRow, ProjectVersion
-from app.modules.projects.rules import ProjectStatus, StepStatus, VersionReason
+from app.modules.projects.rules import (
+    IN_PROGRESS,
+    NAME_MAX,
+    ProjectStatus,
+    StepStatus,
+    VersionReason,
+    default_name,
+)
 from app.modules.projects.schemas import (
     SETTINGS,
     ProjectOut,
@@ -27,11 +36,12 @@ from app.modules.projects.schemas import (
     ProjectStepOut,
     ProjectSummary,
     ProjectUpdate,
+    RecentProject,
     StudioRef,
+    WorkspaceRef,
 )
 
 COPY_SUFFIX = " (copie)"
-NAME_MAX = 120
 
 
 # ── Chargement ──────────────────────────────────────────────────────────────
@@ -148,7 +158,7 @@ async def create_project(
     project = Project(
         workspace_id=ctx.workspace.id,
         studio_id=studio.id,
-        name=name or f"Nouveau projet · {studio.name}"[:NAME_MAX],
+        name=name or default_name(studio.name),
         current_step=studio.steps[0].key,
         created_by=ctx.user.id,
     )
@@ -214,6 +224,52 @@ async def list_projects(
     )
 
 
+async def recent_projects(
+    db: AsyncSession, user: User, storage: StorageBackend, *, limit: int
+) -> list[RecentProject]:
+    """Projets commencés et pas finis, dans tous les espaces de l'utilisateur, du plus
+    récemment modifié au plus ancien. Sert à « Reprendre » : un projet ne se perd plus parce
+    qu'il est dans un autre espace que l'espace actif."""
+    counts = (
+        select(
+            func.count().label("total"),
+            func.count().filter(ProjectStepRow.status == StepStatus.DONE.value).label("done"),
+        )
+        .where(ProjectStepRow.project_id == Project.id)
+        .lateral()
+    )
+    rows = (
+        await db.execute(
+            select(Project, Studio, Workspace, counts.c.done, counts.c.total)
+            # Seulement les espaces dont l'utilisateur est membre (tous les rôles lisent).
+            .join(
+                Membership,
+                (Membership.workspace_id == Project.workspace_id) & (Membership.user_id == user.id),
+            )
+            .join(Workspace, Workspace.id == Project.workspace_id)
+            .join(Studio, Studio.id == Project.studio_id)
+            .join(counts, counts.c.total > 0)
+            .where(Project.deleted_at.is_(None), Project.status.in_(IN_PROGRESS))
+            .order_by(Project.updated_at.desc(), Project.id)
+            .limit(limit)
+        )
+    ).all()
+    # Couvertures : déjà filtrées par les projets ci-dessus, tous dans les espaces de l'utilisateur.
+    ids = [row[0].cover_media_id for row in rows if row[0].cover_media_id]
+    medias = list(
+        await db.scalars(select(Media).where(Media.id.in_(ids), Media.deleted_at.is_(None)))
+    )
+    signed = await media_service.sign(storage, medias) if medias else []
+    covers = {s.media.id: s.thumbnail_url or s.url for s in signed}
+    return [
+        RecentProject(
+            **dict(_summary(project, studio, storage, covers, done=done, total=total)),
+            workspace=WorkspaceRef(id=workspace.id, name=workspace.name, kind=workspace.kind),
+        )
+        for project, studio, workspace, done, total in rows
+    ]
+
+
 async def get_project(
     db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, project_id: uuid.UUID
 ) -> ProjectOut:
@@ -229,6 +285,7 @@ async def update_project(
     changes: ProjectUpdate,
 ) -> ProjectOut:
     project = await _get(db, ctx, project_id, lock=True)
+    previous_product = project.product_id
     sent = changes.model_dump(exclude_unset=True, mode="json")
     if sent.get("product_id"):
         await products.ensure_in_workspace(db, ctx, uuid.UUID(sent["product_id"]))
@@ -240,6 +297,8 @@ async def update_project(
         elif value is not None or field in ("target_duration_s", "product_id"):
             setattr(project, field, getattr(changes, field))
     project.settings = {k: v for k, v in settings.items() if v not in (None, "")}
+    if project.product_id and project.product_id != previous_product and "name" not in sent:
+        await products.name_project(db, project, previous_product)
     await db.flush()
     return await _detail(db, ctx, storage, project, await _steps(db, project))
 

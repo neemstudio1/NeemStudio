@@ -107,15 +107,6 @@ export function useProjects(statuses: readonly ProjectStatus[], q: string) {
 }
 
 /** Les derniers projets en cours, pour « Reprendre ». */
-export function useRecentProjects(limit: number) {
-  const workspaceId = useWorkspaceId()
-  return useQuery({
-    queryKey: [...listKey(workspaceId), 'recent', limit],
-    queryFn: () => apiFetch<ProjectPage>(listPath(IN_PROGRESS, '', limit, 0)),
-    enabled: workspaceId !== '',
-  })
-}
-
 export function useProject(id: string) {
   const workspaceId = useWorkspaceId()
   return useQuery({
@@ -126,6 +117,8 @@ export function useProject(id: string) {
 }
 
 function refreshLists(queryClient: QueryClient, workspaceId: string) {
+  // « Reprendre » couvre tous les espaces : relu lui aussi.
+  void queryClient.invalidateQueries({ queryKey: myRecentKey })
   return queryClient.invalidateQueries({ queryKey: listKey(workspaceId) })
 }
 
@@ -201,5 +194,22 @@ export function saveStep(workspaceId: string, id: string, step: ProjectStep, dat
     method: 'PUT',
     json: { data },
     headers: { 'X-Workspace-Id': workspaceId },
+  })
+}
+
+// ── Reprendre : projets en cours dans tous mes espaces ──────────────────────
+
+/** Un projet en cours, avec l'espace où il se trouve. */
+export interface RecentProject extends ProjectSummary {
+  workspace: { id: string; name: string; kind: string }
+}
+
+export const myRecentKey = ['me', 'projects', 'recent'] as const
+
+/** Mes projets commencés et pas finis, dans tous mes espaces, du plus récent au plus ancien. */
+export function useMyRecentProjects(limit = 8) {
+  return useQuery({
+    queryKey: [...myRecentKey, limit],
+    queryFn: () => apiFetch<RecentProject[]>(`/me/projects/recent?limit=${String(limit)}`),
   })
 }

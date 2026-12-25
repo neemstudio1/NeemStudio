@@ -383,6 +383,14 @@ Dans le frontend (`src/features/projects/`), `StepShell` est le cadre commun et 
 enregistre la saisie 800 ms après la dernière frappe. Pour ajouter l’écran d’une étape, remplacer
 son contenu dans `StepContent` et sa liste « À faire » dans `checklist.ts`.
 
+- **Reprendre** : `GET /api/me/projects/recent` renvoie mes projets commencés et pas finis dans
+  **tous** mes espaces, avec leur espace (section « Reprendre » de l’accueil). Ouvrir un projet
+  d’un autre espace bascule dans cet espace et ouvre l’étape où il s’est arrêté. La page
+  Projets rappelle l’espace affiché et signale les projets en cours ailleurs.
+- **Nom automatique** : « Nouveau projet · UGC Studio » devient « <produit> · UGC Studio » dès
+  que le produit est connu (choisi, nommé ou analysé), et suit ses changements de nom. Un nom
+  choisi par l’utilisateur n’est jamais remplacé.
+
 ### Conventions de l’API
 
 - Toutes les routes sont préfixées par `/api`.

@@ -1,7 +1,13 @@
 /** Fausse API des projets pour les tests : mêmes règles que le serveur, en mémoire. */
 import { STUDIOS } from '@/features/catalog/fixtures'
 
-import type { Project, ProjectSummary, StepData } from './api'
+import {
+  IN_PROGRESS,
+  type Project,
+  type ProjectSummary,
+  type RecentProject,
+  type StepData,
+} from './api'
 
 export const PROJECT_ID = '0b6d6a2e-1c1f-4b5e-9a51-6d1f3c2a1001'
 const DATE = '2026-12-19T10:00:00Z'
@@ -55,6 +61,8 @@ export class FakeProjects {
   calls: { method: string; path: string; body: unknown; workspace: string | null }[] = []
   /** Prochain enregistrement refusé. */
   failNextSave = false
+  /** Projets en cours rangés dans d'autres espaces de l'utilisateur (« Reprendre »). */
+  elsewhere: RecentProject[] = []
   private clock = 0
 
   constructor(projects: Project[] = []) {
@@ -70,6 +78,7 @@ export class FakeProjects {
   /** undefined si le chemin n'est pas celui d'un projet. */
   reply(path: string, init: RequestInit = {}): Response | undefined {
     const url = new URL(path, 'http://test')
+    if (url.pathname === '/api/me/projects/recent') return this.recent(init)
     if (!url.pathname.startsWith('/api/projects')) return undefined
     const method = init.method ?? 'GET'
     const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
@@ -88,6 +97,18 @@ export class FakeProjects {
       return json(stored)
     }
 
+    // Étape Script (testée à part, dans scripts.test.tsx) : encore aucune version.
+    if (url.pathname.endsWith('/script'))
+      return json({
+        kind: 'monologue',
+        kind_label: 'Monologue face caméra',
+        target_duration_s: 30,
+        roles: [],
+        versions: [],
+        hooks: [],
+        notes: [],
+        job: null,
+      })
     if (method === 'GET') return json(project)
     if (method === 'PATCH') return store({ ...project, ...(body as Partial<Project>) })
     if (method === 'DELETE') {
@@ -117,6 +138,15 @@ export class FakeProjects {
         return i >= at ? { ...s, status: 'todo' } : s
       }),
     })
+  }
+
+  /** Mes projets en cours, tous espaces : ceux de l'espace actif, puis ceux d'ailleurs. */
+  private recent(init: RequestInit) {
+    const id = new Headers(init.headers).get('X-Workspace-Id') ?? 'espace-actif'
+    const here = this.projects
+      .filter((project) => IN_PROGRESS.includes(project.status))
+      .map((project) => ({ ...project, workspace: { id, name: 'Lumi Skin', kind: 'brand' } }))
+    return json([...here, ...this.elsewhere])
   }
 
   private add(project: Project) {

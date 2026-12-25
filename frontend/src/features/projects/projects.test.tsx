@@ -17,6 +17,8 @@ import { FakeProjects, makeProject, PROJECT_ID } from './fixtures'
 
 const WORKSPACE = '11111111-0000-4000-8000-000000000000'
 let api: FakeProjects
+const MY_SPACE = '33333333-0000-4000-8000-000000000000'
+let otherSpaces: { id: string; name: string; kind: string; role: string }[] = []
 let role: Role
 
 function renderAt(path: string) {
@@ -37,6 +39,7 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   api = new FakeProjects()
+  otherSpaces = []
   role = 'creative'
   useActiveWorkspaceStore.setState({ workspaceId: WORKSPACE })
   HTMLDialogElement.prototype.showModal = function () {
@@ -53,12 +56,12 @@ beforeEach(() => {
       display_name: 'Aïcha',
       avatar_url: null,
       is_platform_admin: false,
-      workspaces: [{ id: WORKSPACE, name: 'Lumi Skin', kind: 'brand', role }],
+      workspaces: [{ id: WORKSPACE, name: 'Lumi Skin', kind: 'brand', role }, ...otherSpaces],
     }
     const reply =
       catalogReply(path) ??
       api.reply(path, init) ??
-      new Response(JSON.stringify(me), { status: 200 })
+      new Response(JSON.stringify(path === '/api/me' ? me : []), { status: 200 })
     return Promise.resolve(reply)
   })
 })
@@ -242,6 +245,37 @@ describe('liste des projets', () => {
     })
     expect(api.projects.map(({ name }) => name)).toEqual(['Sérum Éclat (copie)'])
     expect(await screen.findByText('Projet supprimé')).toBeVisible()
+  })
+
+  it('« Reprendre » montre aussi un projet d’un autre espace, et y bascule', async () => {
+    const mine = '0b6d6a2e-1c1f-4b5e-9a51-6d1f3c2a1003'
+    otherSpaces = [{ id: MY_SPACE, name: 'Mon espace', kind: 'personal', role: 'owner' }]
+    api.elsewhere = [
+      {
+        ...makeProject(1, { id: mine, name: 'Sérum · UGC Studio' }),
+        workspace: { id: MY_SPACE, name: 'Mon espace', kind: 'personal' },
+      },
+    ]
+    const { router } = renderAt('/')
+    const section = await screen.findByRole('region', { name: 'Reprendre' })
+    const card = within(section).getByRole('link', { name: 'Sérum · UGC Studio' })
+    expect(within(section).getByText('Mon espace')).toBeVisible()
+    await userEvent.click(card)
+    expect(useActiveWorkspaceStore.getState().workspaceId).toBe(MY_SPACE)
+    expect(router.state.location.pathname).toBe(`/projets/${mine}/script`)
+  })
+
+  it('la page Projets signale les projets en cours des autres espaces', async () => {
+    otherSpaces = [{ id: MY_SPACE, name: 'Mon espace', kind: 'personal', role: 'owner' }]
+    api.elsewhere = [
+      { ...makeProject(1), workspace: { id: MY_SPACE, name: 'Mon espace', kind: 'personal' } },
+    ]
+    renderAt('/projets')
+    expect(await screen.findByText(/Projets de l’espace/)).toHaveTextContent('Lumi Skin')
+    await userEvent.click(
+      await screen.findByRole('button', { name: '1 projet en cours dans Mon espace' }),
+    )
+    expect(useActiveWorkspaceStore.getState().workspaceId).toBe(MY_SPACE)
   })
 
   it('l’accueil propose de reprendre les projets en cours', async () => {

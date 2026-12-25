@@ -10,7 +10,9 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { useActiveWorkspace } from '@/features/accounts/api'
 import { canWriteProjects } from '@/features/accounts/roles'
 
-import { IN_PROGRESS, useProjects, type ProjectStatus } from './api'
+import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
+
+import { IN_PROGRESS, useMyRecentProjects, useProjects, type ProjectStatus } from './api'
 import { ProjectCard } from './ProjectCard'
 import { ProjectsError } from './ProjectsError'
 
@@ -59,6 +61,7 @@ export function ProjectsPage() {
           )
         }
       />
+      {workspace && <SpaceNotice activeId={workspace.id} activeName={workspace.name} />}
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Filtrer les projets" className="flex gap-1.5">
           {FILTERS.map((option) => (
@@ -134,6 +137,41 @@ export function ProjectsPage() {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+/** Rappelle l'espace affiché, et signale les projets en cours rangés dans mes autres espaces :
+ * un clic bascule dans l'espace concerné. */
+function SpaceNotice({ activeId, activeName }: { activeId: string; activeName: string }) {
+  const { data = [] } = useMyRecentProjects(24)
+  const setWorkspaceId = useActiveWorkspaceStore((state) => state.setWorkspaceId)
+  const elsewhere = new Map<string, { name: string; count: number }>()
+  for (const { workspace } of data) {
+    if (workspace.id === activeId) continue
+    const known = elsewhere.get(workspace.id)
+    elsewhere.set(workspace.id, { name: workspace.name, count: (known?.count ?? 0) + 1 })
+  }
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-tile bg-panel-2 px-3 py-2.5 text-sm text-t2"
+    >
+      <span>
+        Projets de l’espace <b className="text-t1">{activeName}</b>.
+      </span>
+      {[...elsewhere].map(([id, { name, count }]) => (
+        <button
+          key={id}
+          type="button"
+          className="font-semibold text-acc"
+          onClick={() => {
+            setWorkspaceId(id)
+          }}
+        >
+          {count} projet{count > 1 ? 's' : ''} en cours dans {name}
+        </button>
+      ))}
     </div>
   )
 }

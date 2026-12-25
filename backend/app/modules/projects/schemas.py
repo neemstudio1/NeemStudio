@@ -79,6 +79,18 @@ class ProjectSummary(BaseModel):
     updated_at: datetime
 
 
+class WorkspaceRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+
+
+class RecentProject(ProjectSummary):
+    """Un projet en cours, avec l'espace où il se trouve (section « Reprendre »)."""
+
+    workspace: WorkspaceRef
+
+
 class ProjectPage(BaseModel):
     items: list[ProjectSummary]
     total: int

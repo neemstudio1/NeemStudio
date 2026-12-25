@@ -17,6 +17,7 @@ from app.modules.jobs.router import demo_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.media.router import router as media_router
 from app.modules.products.router import router as products_router
+from app.modules.projects.router import me_router as my_projects_router
 from app.modules.projects.router import router as projects_router
 
 API_PREFIX = "/api"
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     api.include_router(media_router)
     api.include_router(catalog_router)
     api.include_router(projects_router)
+    api.include_router(my_projects_router)
     api.include_router(products_router)
     api.include_router(creative_router)
     api.include_router(jobs_router)

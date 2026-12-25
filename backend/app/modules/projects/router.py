@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.core.db import DbSession
 from app.modules.accounts.context import WorkspaceContext, require_permission
+from app.modules.accounts.dependencies import Account
 from app.modules.catalog.rules import ProjectStep
 from app.modules.media.storage import StorageBackend, get_storage
 from app.modules.projects import service
@@ -16,11 +17,14 @@ from app.modules.projects.schemas import (
     ProjectOut,
     ProjectPage,
     ProjectUpdate,
+    RecentProject,
     StepDataIn,
     StepSaved,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+# Hors de l'espace actif : ce qui concerne l'utilisateur dans tous ses espaces.
+me_router = APIRouter(prefix="/me", tags=["projects"])
 
 Reader = Annotated[WorkspaceContext, Depends(require_permission("projects:read"))]
 Writer = Annotated[WorkspaceContext, Depends(require_permission("projects:write"))]
@@ -99,3 +103,14 @@ async def reopen_step(
 ) -> ProjectOut:
     """Rouvre une étape validée : toutes les suivantes repassent à faire."""
     return await service.reopen_step(db, ctx, storage, project_id, step)
+
+
+@me_router.get("/projects/recent")
+async def recent_projects(
+    user: Account,
+    db: DbSession,
+    storage: Storage,
+    limit: Annotated[int, Query(ge=1, le=24)] = 8,
+) -> list[RecentProject]:
+    """Mes projets en cours dans tous mes espaces (« Reprendre »), avec leur espace."""
+    return await service.recent_projects(db, user, storage, limit=limit)
