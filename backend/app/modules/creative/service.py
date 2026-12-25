@@ -74,7 +74,7 @@ def _ensure_editable(steps: list[ProjectStepRow], row: ProjectStepRow) -> None:
 
 
 async def brief_of(db: AsyncSession, project: Project) -> Brief:
-    """Ce que reçoit le gabarit : la fiche validée, la cible et le casting du Studio."""
+    """Ce que reçoit l'IA : la fiche validée, la cible, le casting et les consignes du Studio."""
     studio = await db.get_one(Studio, project.studio_id)
     default = None
     if studio.profile is None:
@@ -91,7 +91,7 @@ async def brief_of(db: AsyncSession, project: Project) -> Brief:
                 Product.deleted_at.is_(None),
             )
         )
-    return context.build(project, product, profile, studio.name)
+    return context.build(project, product, profile, studio.name, studio.script_prompt)
 
 
 async def _scripts(db: AsyncSession, project_id: uuid.UUID) -> list[Script]:

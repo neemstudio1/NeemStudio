@@ -2,8 +2,8 @@
 
 Parcours (appelé par handlers.generate) :
 
-    1. template()  lit les consignes : prompts/_regles.md (communes) + prompts/<type>.md
-                   (monologue, dialogue…), deux fichiers versionnés ;
+    1. instructions()  assemble les consignes : prompts/_regles.md (règles communes, versionné)
+                   + le prompt du Studio du projet (studios.script_prompt, dans le catalogue) ;
     2. messages()  construit ce qu'on envoie : consignes (message « system ») + brief du projet
                    (message « user ») préparé par context.build ;
     3. write()     envoie à l'IA choisie dans .env (AI_LLM), contrôle la réponse avec check()
@@ -13,6 +13,7 @@ Parcours (appelé par handlers.generate) :
 Ce fichier ne sait pas quelle IA répond : il passe par ai_gateway (get_llm).
 """
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -41,9 +42,9 @@ from app.modules.creative.rules import (
     TEXT_MAX,
 )
 
-# Dossier des consignes. Des fichiers du dépôt, pas une table : relus en revue de code, et leur
-# version est notée sur chaque version de script (scripts.prompt_version).
-PROMPTS = Path(__file__).parent / "prompts"
+# Règles communes à tous les Studios : un fichier du dépôt, relu en revue de code. Ce qui change
+# d'un Studio à l'autre est dans le catalogue (studios.script_prompt).
+RULES_FILE = Path(__file__).parent / "prompts" / "_regles.md"
 
 
 # ── Schéma de sortie ────────────────────────────────────────────────────────
@@ -103,30 +104,38 @@ def draft_model(brief: Brief) -> type[Draft]:
 # ── Gabarits ────────────────────────────────────────────────────────────────
 
 
-def _read(name: str) -> tuple[str, str]:
-    """Texte d'un fichier de consignes et sa version (1re ligne : « <!-- version: 1 -->»)."""
-    text = (PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+@cache
+def rules() -> tuple[str, str]:
+    """Règles communes et leur version (1re ligne du fichier : « <!-- version: 2 -->»).
+
+    Lu une seule fois par processus (@cache) : après une modification, redémarrer l'API et le
+    worker.
+    """
+    text = RULES_FILE.read_text(encoding="utf-8")
     found = re.search(r"version:\s*(\w+)", text.splitlines()[0])
     return text, found.group(1) if found else "?"
 
 
-@cache
-def template(kind: ScriptKind) -> tuple[str, str]:
-    """Consignes d'un type de script : règles communes + consignes du type, et leur version.
+def instructions(brief: Brief) -> tuple[str, str]:
+    """Consignes envoyées à l'IA : règles communes + prompt du Studio, et leur version.
 
-    La version combine les deux fichiers : « monologue.1+1 » = monologue.md en version 1,
-    _regles.md en version 1. Lu une seule fois par processus (@cache) : après une
-    modification, redémarrer l'API et le worker.
+    La version, notée sur chaque script (scripts.prompt_version), dit quelles consignes l'ont
+    écrit : « r2-1a2b3c4d » = règles en version 2 + empreinte du prompt du Studio (elle change
+    dès que ce prompt change dans le catalogue). Sans prompt de Studio : « r2-aucun ».
     """
-    rules, rules_version = _read("_regles")
-    body, version = _read(kind.value)
-    return f"{rules}\n\n{body}", f"{kind.value}.{version}+{rules_version}"
+    common, version = rules()
+    studio = (brief.studio_prompt or "").strip()
+    if not studio:
+        return common, f"r{version}-aucun"
+    digest = hashlib.sha256(studio.encode()).hexdigest()[:8]
+    text = f"{common}\n\nConsignes du Studio « {brief.studio} » :\n\n{studio}"
+    return text, f"r{version}-{digest}"
 
 
 def messages(brief: Brief, feedback: list[str] | None = None) -> list[LLMMessage]:
     """Construit les messages envoyés à l'IA.
 
-    - « system » : les consignes du type de script ;
+    - « system » : les règles communes et les consignes du Studio ;
     - « user »   : le brief du projet en JSON, entre balises <brief> (fiche produit vérifiée,
       marché, langue, offre, durée, rôles), puis la demande ;
     - au 2e essai seulement, un dernier message liste les fautes du 1er (feedback).
@@ -134,7 +143,7 @@ def messages(brief: Brief, feedback: list[str] | None = None) -> list[LLMMessage
     data = json.dumps(brief.to_prompt(), ensure_ascii=False, indent=1).replace("</brief>", "")
     ask = "Écris les versions du script et les 4 hooks de ce projet."
     result = [
-        LLMMessage("system", template(brief.kind)[0]),
+        LLMMessage("system", instructions(brief)[0]),
         LLMMessage("user", f"<brief>\n{data}\n</brief>\n\n{ask}"),
     ]
     if feedback:
@@ -207,7 +216,7 @@ async def write(llm: LLMProvider, brief: Brief) -> Written:
                 draft=result.output,
                 model=result.model,
                 cost_usd=cost,
-                prompt_version=template(brief.kind)[1],
+                prompt_version=instructions(brief)[1],
             )
     raise ProviderFailed(
         code="script_rules", retryable=False, detail="; ".join(feedback or [])[:500]

@@ -50,6 +50,8 @@ class Brief:
 
     kind: ScriptKind
     studio: str
+    # Consignes d'écriture du Studio (studios.script_prompt) ; None : pas encore rédigées.
+    studio_prompt: str | None
     # Rôles proposés au gabarit : {key, label, description}.
     roles: list[dict[str, str]]
     allowed: tuple[str, ...]
@@ -117,7 +119,13 @@ def _price_text(amount: Decimal, currency: str) -> str:
     return f"{whole} {currency}"
 
 
-def build(project: Project, product: Product | None, profile: Profile, studio: str) -> Brief:
+def build(
+    project: Project,
+    product: Product | None,
+    profile: Profile,
+    studio: str,
+    studio_prompt: str | None = None,
+) -> Brief:
     """Prépare le brief d'un projet à partir de sa fiche produit, de ses réglages (marché,
     langue, offre…) et du profil de son Studio.
 
@@ -170,6 +178,7 @@ def build(project: Project, product: Product | None, profile: Profile, studio: s
     return Brief(
         kind=kind,
         studio=studio,
+        studio_prompt=studio_prompt,
         roles=roles,
         allowed=tuple(r["key"] for r in roles),
         target_s=target,

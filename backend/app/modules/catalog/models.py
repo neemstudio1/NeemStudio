@@ -46,6 +46,10 @@ class Studio(UUIDPrimaryKey, Timestamps, Base):
     # Notre prompt qui guide l'IA vidéo pour ce type de vidéo. NULL : pas encore rédigé.
     # Interne : jamais renvoyé par l'API.
     video_prompt: Mapped[str | None] = mapped_column(Text)
+    # Notre prompt qui guide l'IA qui écrit le script de ce Studio : ton, structure du récit, qui
+    # parle. Ajouté aux règles communes (creative/prompts/_regles.md). Interne, jamais montré au
+    # client. NULL : pas encore rédigé, seules les règles communes s'appliquent.
+    script_prompt: Mapped[str | None] = mapped_column(Text)
     # Format étudié du référentiel Creative Strategist (F20, F03…).
     format_code: Mapped[str | None] = mapped_column(String(10))
     image_key: Mapped[str | None] = mapped_column(String(512))

@@ -226,9 +226,10 @@ script = (await get_llm().complete(messages, schema=Script)).output   # objet Py
   activée sur le projet Google (pas d’offre gratuite).
 - **Consignes données à l’IA (prompts)** : des fichiers Markdown du dépôt, jamais en base ni
   écrites dans le code Python : `products/prompts/product_analysis.md` (étape Produit),
-  `creative/prompts/_regles.md` + un fichier par type de script (étape Script). La 1re ligne
-  porte la version (`<!-- version: 1 -->`), notée avec chaque résultat. Les modifier : changer
-  la version, faire relire, redémarrer l’API et le worker.
+  `creative/prompts/_regles.md` (règles communes des scripts) ; le prompt de script de chaque
+  Studio est dans le catalogue (`studios.script_prompt`, depuis `catalog/data/studios.yaml`, puis
+  `scripts/seed_catalog.py`). La 1re ligne d’un fichier porte sa version (`<!-- version: 2 -->`),
+  notée avec chaque résultat. Les modifier : faire relire, puis redémarrer l’API et le worker.
 - **Erreurs** : `ProviderRateLimited`, `ProviderInvalidInput`, `ProviderFailed`,
   `ProviderTimeout`. `retryable` dit si relancer a un sens ; un dépôt resté sans réponse ne
   l’est pas, pour ne pas payer deux fois.
@@ -320,11 +321,12 @@ répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le 
   (gratuit pour l’utilisateur ; coût réel noté sur le job). Il écrit 2 ou 3 versions et 4 hooks,
   rangés dans `project_steps.data` de l’étape Script. `{"replace": true}` remplace les versions
   existantes (l’écran demande confirmation).
-- **Gabarits** : un par type de script (`prompts/monologue.md`, `dialogue.md`, `interview.md`,
-  `scenes.md`, `voice.md`, `voiceover.md`) et les règles communes (`prompts/_regles.md`), chacun
-  versionné ; la version utilisée est notée sur chaque version (`prompt_version`, ex.
-  `monologue.1+1`). Schéma de sortie commun : `versions[] {name, summary, beats[] {key,
-  speaker_role, text, direction}}` + `hooks[4]`.
+- **Consignes** : les règles communes (`prompts/_regles.md`, versionné) + le prompt du Studio du
+  projet (`studios.script_prompt`, rédigé dans `catalog/data/studios.yaml`) : c'est lui qui
+  rend un script UGC différent d'un VSL ou d'un sketch. La version utilisée est notée sur chaque
+  version (`prompt_version`, ex. `r2-1a2b3c4d` : règles v2 + empreinte du prompt du Studio).
+  Schéma de sortie commun : `versions[] {name, summary, beats[] {key, speaker_role, text,
+  direction}}` + `hooks[4]`.
 - **Ce que reçoit l’IA** : seulement la fiche validée à l’étape Produit, informations
   « vérifiées » uniquement (une information confirmée devient vérifiée), le prix seulement s’il
   est confirmé, les avis pour les répliques « Preuve » ; marché, langue, public, offre, objectif,
