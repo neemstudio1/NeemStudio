@@ -1,0 +1,47 @@
+# Anthropic (Claude), appelé directement : API Messages.
+# Clé dans backend/.env : AI_KEYS__ANTHROPIC=…   Textes : AI_LLM=anthropic:<modèle ci-dessous>
+# Documentation : https://docs.claude.com/en/api/messages
+
+auth:
+  x-api-key: "{key}"
+
+# Une réponse longue (script, fiche) peut prendre plus d'une minute.
+timeout_s: 110
+
+errors:
+  paths: [error.type]
+  invalid: [invalid_request_error]
+  temporary: [overloaded_error, api_error, rate_limit_error]
+  timeout: [timeout_error]
+
+llm:
+  url: "https://api.anthropic.com/v1/messages"
+  headers:
+    anthropic-version: "2023-06-01"
+  # Pas de temperature : les modèles Claude récents la refusent. La réflexion du modèle reste
+  # active (adaptative) ; effort règle sa profondeur.
+  body:
+    model: "{model}"
+    max_tokens: "{max_tokens}"
+    system: "{system}"
+    messages: "{messages}"
+    output_config:
+      effort: medium
+  system: field
+  # Réponse JSON garantie par l'API (sorties structurées).
+  schema_body:
+    output_config:
+      format: {type: json_schema, schema: "{schema}"}
+  # Seuls les blocs de texte : les blocs de réflexion n'ont pas de champ text.
+  text: content.*.text
+  stop: stop_reason
+  truncated: [max_tokens]
+  refused: [refusal]
+  tokens_in: usage.input_tokens
+  tokens_out: usage.output_tokens
+
+models:
+  # Dollars par million de jetons lus, écrits.
+  claude-opus-5-5: {price_in: 4, price_out: 20}
+  claude-sonnet-5-5: {price_in: 2, price_out: 10}
+  claude-haiku-5-5: {price_in: 0.10, price_out: 0.50}

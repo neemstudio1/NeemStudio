@@ -44,6 +44,10 @@ _CURRENCY = (
 
 @dataclass(frozen=True, slots=True)
 class Brief:
+    """Le « brief » d'un projet : tout ce que l'IA doit savoir pour écrire le script, et ce
+    que le contrôle doit vérifier dans sa réponse (allégations exclues, prix confirmé ou non).
+    Construit par build() ; jamais enregistré, recalculé à chaque génération."""
+
     kind: ScriptKind
     studio: str
     # Rôles proposés au gabarit : {key, label, description}.
@@ -60,9 +64,12 @@ class Brief:
 
     @property
     def role_labels(self) -> dict[str, str]:
+        """Clé du rôle → son nom à l'écran : {"h1": "Hôte principal", …}."""
         return {r["key"]: r["label"] for r in self.roles}
 
     def to_prompt(self) -> dict[str, Any]:
+        """Le brief tel que l'IA le reçoit (en JSON, entre balises <brief>), avec des clés en
+        français ; les valeurs vides sont retirées."""
         brief: dict[str, Any] = {
             "studio": self.studio,
             "format": SCRIPT_KIND_LABEL[self.kind],
@@ -80,6 +87,8 @@ class Brief:
 
 
 def _roles(kind: ScriptKind, profile: Profile) -> list[dict[str, str]]:
+    """Personnages que l'IA peut faire parler : les rôles du Studio (son « profile » dans le
+    catalogue). Aucun pour la voix off."""
     keys = allowed_roles(kind, [r.key for r in profile.roles])
     if kind is ScriptKind.VOICE and not profile.roles:
         return [{"key": k, "label": VOICE_PARTIES[k], "description": ""} for k in keys]
@@ -91,6 +100,8 @@ def _roles(kind: ScriptKind, profile: Profile) -> list[dict[str, str]]:
 
 
 def _options(product: Product, price_confirmed: bool) -> str | None:
+    """Déclinaisons du produit Shopify (tailles, couleurs…) en quelques lignes ; sans leurs
+    prix tant que le prix n'est pas confirmé."""
     fetched = parse(product.raw_payload or {})
     if fetched is None:
         return None
@@ -101,11 +112,19 @@ def _options(product: Product, price_confirmed: bool) -> str | None:
 
 
 def _price_text(amount: Decimal, currency: str) -> str:
+    """Prix lisible : 25000 XOF → « 25 000 XOF »."""
     whole = f"{amount:,.2f}".replace(",", " ").removesuffix(".00").replace(".", ",")
     return f"{whole} {currency}"
 
 
 def build(project: Project, product: Product | None, profile: Profile, studio: str) -> Brief:
+    """Prépare le brief d'un projet à partir de sa fiche produit, de ses réglages (marché,
+    langue, offre…) et du profil de son Studio.
+
+    De la fiche, ne passent que les lignes « vérifiées ». Les lignes exclues sont gardées à
+    part (excluded) pour vérifier qu'elles ne ressortent pas. Les notes de l'encadré
+    « À savoir » sont écrites ici (prix non confirmé, lignes exclues ou à confirmer…).
+    """
     kind = profile.script_kind
     roles = _roles(kind, profile)
     settings = dict(project.settings)

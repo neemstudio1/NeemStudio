@@ -44,6 +44,7 @@ from app.modules.projects.rules import StepStatus
 async def _project(
     db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, lock: bool = False
 ) -> Project:
+    """Projet de l'espace actif (404 sinon). lock : deux écritures passent l'une après l'autre."""
     query = scoped(
         select(Project).where(Project.id == project_id, Project.deleted_at.is_(None)), ctx
     )
@@ -54,6 +55,7 @@ async def _project(
 
 
 async def _step(db: AsyncSession, project: Project) -> tuple[list[ProjectStepRow], ProjectStepRow]:
+    """Les étapes du projet, dans l'ordre, et celle du Script."""
     steps = list(
         await db.scalars(
             select(ProjectStepRow)
@@ -65,6 +67,7 @@ async def _step(db: AsyncSession, project: Project) -> tuple[list[ProjectStepRow
 
 
 def _ensure_editable(steps: list[ProjectStepRow], row: ProjectStepRow) -> None:
+    """Refuse si l'étape Script est encore fermée (Produit pas validé) ou déjà validée."""
     workflow.ensure_open(steps, row)
     if row.status == StepStatus.DONE:
         raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
@@ -92,6 +95,7 @@ async def brief_of(db: AsyncSession, project: Project) -> Brief:
 
 
 async def _scripts(db: AsyncSession, project_id: uuid.UUID) -> list[Script]:
+    """Versions du projet : V1, V2…"""
     return list(
         await db.scalars(
             select(Script).where(Script.project_id == project_id).order_by(Script.version_no)
@@ -100,6 +104,7 @@ async def _scripts(db: AsyncSession, project_id: uuid.UUID) -> list[Script]:
 
 
 async def _beats(db: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[ScriptBeat]]:
+    """Répliques de ces versions, dans l'ordre, en une seule requête : {version: [répliques]}."""
     found: dict[uuid.UUID, list[ScriptBeat]] = {i: [] for i in ids}
     if ids:
         rows = await db.scalars(
@@ -113,6 +118,7 @@ async def _beats(db: AsyncSession, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, 
 
 
 async def _last_job(db: AsyncSession, project_id: uuid.UUID) -> Job | None:
+    """Génération en cours ou dernière génération du projet (barre de progression, échec)."""
     found: Job | None = await db.scalar(
         select(Job)
         .where(Job.project_id == project_id, Job.kind == GENERATE)
@@ -126,6 +132,8 @@ async def _last_job(db: AsyncSession, project_id: uuid.UUID) -> Job | None:
 
 
 def script_out(script: Script, beats: list[ScriptBeat], target_s: int) -> ScriptOut:
+    """Une version pour l'écran, avec ce qui se calcule : début de chaque réplique, durée
+    estimée (mots / 2,6) et alertes « trop long »."""
     texts = [b.text for b in beats]
     starts = rules.starts(texts)
     return ScriptOut(
@@ -158,6 +166,7 @@ def script_out(script: Script, beats: list[ScriptBeat], target_s: int) -> Script
 
 
 async def _view(db: AsyncSession, project: Project, row: ProjectStepRow) -> ScriptStepOut:
+    """Tout l'écran de l'étape : versions, hooks, rôles, notes « À savoir », génération."""
     brief = await brief_of(db, project)
     scripts = await _scripts(db, project.id)
     beats = await _beats(db, [s.id for s in scripts])
@@ -175,6 +184,7 @@ async def _view(db: AsyncSession, project: Project, row: ProjectStepRow) -> Scri
 
 
 async def get_step(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> ScriptStepOut:
+    """GET /api/projects/{id}/script."""
     project = await _project(db, ctx, project_id)
     _, row = await _step(db, project)
     return await _view(db, project, row)
@@ -186,7 +196,11 @@ async def get_step(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUI
 async def start_generation(
     db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, replace: bool
 ) -> JobOut:
-    """Crée le job (gratuit pour l'utilisateur). À faire après le commit : launch(job)."""
+    """POST …/script/generate : crée le job script.generate, que le worker exécute.
+
+    Gratuit pour l'utilisateur. Refusé si une génération tourne déjà, ou si des versions
+    existent et que replace n'est pas demandé (l'écran demande confirmation avant).
+    """
     project = await _project(db, ctx, project_id, lock=True)
     steps, row = await _step(db, project)
     _ensure_editable(steps, row)
@@ -221,7 +235,11 @@ async def save_draft(
     job_id: uuid.UUID,
     prompt_version: str,
 ) -> list[Script]:
-    """Remplace les versions du projet par celles écrites par l'IA ; la 1re est choisie."""
+    """Enregistre ce que l'IA a écrit (appelé par le job, pas par l'API).
+
+    Les anciennes versions sont remplacées, la V1 est choisie d'office, et les 4 hooks sont
+    rangés dans les données de l'étape Script (project_steps.data["hooks"]).
+    """
     project = await db.scalar(
         select(Project)
         .where(
@@ -278,6 +296,7 @@ async def save_draft(
 async def _editable_script(
     db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, script_id: uuid.UUID
 ) -> tuple[Project, ProjectStepRow, Script]:
+    """Une version de ce projet, modifiable (étape ouverte et pas validée)."""
     project = await _project(db, ctx, project_id, lock=True)
     steps, row = await _step(db, project)
     _ensure_editable(steps, row)
@@ -337,6 +356,7 @@ async def update_script(
 async def select_script(
     db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, script_id: uuid.UUID
 ) -> ScriptStepOut:
+    """POST …/script/{id}/select : cette version devient la seule choisie du projet."""
     project, row, script = await _editable_script(db, ctx, project_id, script_id)
     if not script.is_selected:
         for other in await _scripts(db, project.id):

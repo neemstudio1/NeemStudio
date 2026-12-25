@@ -139,6 +139,12 @@ async def get_video_provider(
 
 
 def get_llm(settings: Settings | None = None) -> LLMProvider:
+    """L'IA qui écrit les textes (fiche produit, scripts), choisie dans .env.
+
+    - AI_PROVIDER_MODE=fake : un faux modèle, sans appel ni coût (tests, développement) ;
+    - sinon AI_LLM=<fournisseur>:<modèle>, par exemple gemini:gemini-2.5-flash. Le fournisseur
+      est décrit par aggregators/<fournisseur>.yaml, sa clé est AI_KEYS__<FOURNISSEUR>.
+    """
     settings = settings or get_settings()
     if _is_fake(settings):
         return FakeLLM(delay_s=settings.AI_FAKE_DELAY_S, fail_rate=settings.AI_FAKE_FAIL_RATE)

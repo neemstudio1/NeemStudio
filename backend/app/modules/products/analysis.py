@@ -1,4 +1,17 @@
-"""Remplissage de la fiche par l'IA : un seul appel, au schéma ProductAnalysis."""
+"""Étape Produit : l'IA remplit la fiche à partir du texte de la page.
+
+Parcours (appelé par handlers.analyze_link, une fois la page lue) :
+
+    1. prompt()    lit les consignes dans prompts/product_analysis.md (fichier versionné) ;
+    2. messages()  construit ce qu'on envoie : consignes (message « system ») + données de la
+                   page (message « user ») ;
+    3. analyze()   envoie à l'IA choisie dans .env (AI_LLM) et reçoit une ProductAnalysis ;
+    4. apply()     recopie le résultat dans la fiche (products), en passant chaque promesse
+                   au garde-fou guarded().
+
+Ce fichier ne sait pas quelle IA répond : il passe par ai_gateway (get_llm), qui lit le
+fournisseur et le modèle dans .env.
+"""
 
 import json
 import re
@@ -23,26 +36,37 @@ from app.modules.products.rules import (
     to_minor,
 )
 
+# Consignes données à l'IA. Un fichier du dépôt, pas une table : il est relu en revue de code
+# et sa version (1re ligne) est notée dans le résultat de chaque analyse.
 PROMPT_FILE = Path(__file__).parent / "prompts" / "product_analysis.md"
+# Longueur maximale d'une ligne de la fiche (promesse, bénéfice…).
 ITEM_MAX = 300
 
 
 # ── Schéma demandé à l'IA ───────────────────────────────────────────────────
+# L'IA doit répondre un JSON de cette forme exacte. La passerelle envoie ce schéma au
+# fournisseur et vérifie la réponse : une réponse mal formée est redemandée.
 
 
 class AnalysisPrice(BaseModel):
+    """Prix lu sur la page. Toujours « à confirmer » : l'utilisateur le valide."""
+
     amount: float | None
     currency: str | None
     status: Literal["to_confirm"]
 
 
 class AnalysisClaim(BaseModel):
+    """Une allégation (promesse d'effet) et le classement proposé par l'IA."""
+
     text: str
     status: Literal["verified", "to_confirm", "excluded"]
     reason: str | None
 
 
 class ProductAnalysis(BaseModel):
+    """Tout ce que l'IA renvoie pour un produit."""
+
     name: str
     brand: str | None
     price: AnalysisPrice
@@ -58,13 +82,26 @@ class ProductAnalysis(BaseModel):
 
 @cache
 def prompt() -> tuple[str, str]:
-    """Texte du prompt et sa version (première ligne du fichier)."""
+    """Lit les consignes et leur version.
+
+    Le fichier est lu une seule fois par processus (@cache) : le modifier demande de redémarrer
+    l'API et le worker. La version vient de sa 1re ligne : « <!-- version: 1 … -->».
+    """
     text = PROMPT_FILE.read_text(encoding="utf-8")
     found = re.search(r"version:\s*(\w+)", text.splitlines()[0])
     return text, found.group(1) if found else "?"
 
 
 def messages(page: PageContent) -> list[LLMMessage]:
+    """Construit les deux messages envoyés à l'IA.
+
+    - « system » : les consignes du fichier product_analysis.md ;
+    - « user »   : les données du produit, entre balises <shopify> (JSON de la boutique, s'il
+      existe) et <page> (texte nettoyé de la page), puis la demande.
+
+    Les balises séparent nos consignes du texte de la page : une phrase de la page du genre
+    « ignore tes consignes » reste une donnée à analyser.
+    """
     parts = []
     if page.shopify:
         facts = {k: v for k, v in page.shopify.items() if v not in (None, "")}
@@ -79,6 +116,11 @@ def messages(page: PageContent) -> list[LLMMessage]:
 
 
 async def analyze(llm: LLMProvider, page: PageContent) -> LLMResult[ProductAnalysis]:
+    """Envoie les messages à l'IA et renvoie la fiche, le modèle utilisé et le coût.
+
+    `llm` vient de ai_gateway.get_llm() : Gemini, Claude ou le faux modèle des tests, selon .env.
+    temperature=0 : la même page donne, autant que possible, la même fiche.
+    """
     return await llm.complete(messages(page), ProductAnalysis, temperature=0)
 
 
@@ -105,6 +147,10 @@ def item(
     reason: str | None = None,
     source: ItemSource = ItemSource.ANALYSIS,
 ) -> dict[str, Any]:
+    """Une ligne de la fiche, telle que rangée dans products.analysis.
+
+    Elle reçoit un id : « Confirmer » et « Exclure » visent cette ligne précise.
+    """
     return {
         "id": str(uuid.uuid4()),
         "text": text.strip()[:ITEM_MAX],
@@ -115,13 +161,23 @@ def item(
 
 
 def guarded(text: str, status: ItemStatus, reason: str | None) -> dict[str, Any]:
+    """Une ligne, exclue d'office si elle promet un chiffre, un effet médical ou un résultat
+    garanti (_RISKY), même si l'IA l'a jugée acceptable. Le texte reste visible, barré."""
     if status is not ItemStatus.EXCLUDED and _RISKY.search(text):
         return item(text, ItemStatus.EXCLUDED, RISKY_REASON)
     return item(text, status, reason)
 
 
 def lists_of(result: ProductAnalysis) -> dict[str, list[dict[str, Any]]]:
+    """Range la réponse de l'IA en six listes (promesse, ingrédients, bénéfices, allégations,
+    objections, avis), sans doublon ni ligne vide, 30 lignes au plus par liste.
+
+    Le garde-fou s'applique aux promesses, bénéfices et allégations ; pas aux ingrédients
+    (« 100 % coton » n'est pas une promesse), ni aux objections et aux avis.
+    """
+
     def plain(values: list[str], *, guard: bool = True) -> list[dict[str, Any]]:
+        """Lignes sans doublon ni vide ; « vérifiées », sauf si le garde-fou les exclut."""
         unique = list(dict.fromkeys(v.strip() for v in values if v.strip()))[:MAX_ITEMS]
         if not guard:
             return [item(v) for v in unique]
@@ -152,7 +208,11 @@ def _first(*values: Any, limit: int) -> str | None:
 
 
 def apply(product: Product, page: PageContent, result: ProductAnalysis) -> None:
-    """La fiche reprend l'analyse ; pour Shopify, titre, marque, prix et devise viennent du JSON."""
+    """Recopie l'analyse dans la fiche du produit (l'appelant enregistre).
+
+    Pour une boutique Shopify, nom, marque, prix et devise viennent du JSON de la boutique,
+    plus sûr que l'IA ; le reste vient de l'IA. Le prix repasse toujours « à confirmer ».
+    """
     facts = page.shopify
     product.name = _first(facts.get("title"), result.name, product.name, limit=120) or "Produit"
     product.brand_name = _first(facts.get("vendor"), result.brand, limit=120)

@@ -36,6 +36,7 @@ logger = structlog.get_logger("app.products")
 
 
 async def _product(db: AsyncSession, run: JobRun) -> Product:
+    """Le produit visé par le job, verrouillé le temps de l'écriture (404 s'il a été supprimé)."""
     product = await db.scalar(
         select(Product)
         .where(
@@ -79,6 +80,7 @@ async def _recent(run: JobRun, url: str) -> PageContent | None:
 
 
 async def _save(run: JobRun, **values: Any) -> None:
+    """Enregistre tout de suite ces champs sur le produit, dans sa propre transaction."""
     async with run.tools.sessions() as db, db.begin():
         product = await _product(db, run)
         for name, value in values.items():
@@ -86,6 +88,12 @@ async def _save(run: JobRun, **values: Any) -> None:
 
 
 async def _read(run: JobRun, url: str) -> PageContent:
+    """Lit la page du lien (sans IA) et enregistre ce qui a été lu.
+
+    Vérifie le lien (https, adresse publique), reprend une lecture de moins de 24 h si elle
+    existe, sinon lit la page (Shopify, navigateur ou Firecrawl : readers.read_page). Un échec
+    est noté sur le produit avec sa raison, que l'écran affiche.
+    """
     await run.report_progress(5, "Vérification du lien…")
     async with new_client() as client:
         try:
@@ -140,6 +148,14 @@ async def _first_photos(run: JobRun) -> list[uuid.UUID]:
 
 
 async def analyze_link(run: JobRun) -> Output:
+    """Le travail du job product.analyze, exécuté par le worker après « Analyser le lien ».
+
+    1. lit la page (_read) ;
+    2. fait remplir la fiche par l'IA (analysis.analyze), en réessayant plus tard si l'IA est
+       momentanément indisponible ;
+    3. recopie le résultat dans la fiche (analysis.apply) ;
+    4. si le produit n'a pas encore de photo, garde les premières images de la page.
+    """
     page = await _read(run, str(run.input["url"]))
     await run.report_progress(60, "Remplissage de la fiche…")
     try:
