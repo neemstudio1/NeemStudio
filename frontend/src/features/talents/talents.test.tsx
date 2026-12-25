@@ -30,10 +30,12 @@ const summary = (id: string, name: string, tags: TalentSummary['tags']): TalentS
   is_public: true,
 })
 
-const LIST = [summary(AICHA, 'Aïcha K.', ['ugc', 'beauty']), summary(KOFI, 'Kofi A.', ['tech'])]
+const AICHA_CARD = summary(AICHA, 'Aïcha K.', ['ugc', 'beauty'])
+const KOFI_CARD = summary(KOFI, 'Kofi A.', ['tech'])
+const LIST = [AICHA_CARD, KOFI_CARD]
 
 const aicha: Talent = {
-  ...LIST[0]!,
+  ...AICHA_CARD,
   style: 'Naturel, lin clair, bijoux fins',
   personality: 'Chaleureuse, spontanée, parle vite',
   languages: ['FR', 'Nouchi'],
@@ -57,7 +59,7 @@ function reply(path: string): Response | undefined {
   if (path === `/api/talents/${AICHA}/voice-sample`)
     return json({ url: 'https://cdn.test/voix.wav', mime_type: 'audio/wav', duration_ms: 3000 })
   if (path === `/api/talents/${AICHA}`) return json(aicha)
-  if (path.includes('tag=tech')) return json([LIST[1]])
+  if (path.includes('tag=tech')) return json([KOFI_CARD])
   return json(LIST)
 }
 
