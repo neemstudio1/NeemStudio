@@ -57,7 +57,7 @@ from app.modules.ai_gateway.service import (
 )
 from app.modules.catalog.models import AiModel
 from app.modules.catalog.rules import ModelKind
-from app.modules.catalog.seed import load_catalog, seed_catalog
+from app.modules.catalog.seed import ModelEntry, load_catalog, seed_catalog
 from app.modules.media.rules import MediaKind, MediaSource, MediaStatus
 from app.modules.media.storage import StorageBackend
 
@@ -829,6 +829,85 @@ async def test_fal_erreurs(fal: Settings, body: dict[str, Any], code: str) -> No
     done = await provider.refresh(await provider.generate(PROMPT, ratio="3:4"))
     assert done.status is JobStatus.FAILED
     assert done.error is not None and done.error.code == code
+
+
+FAL_IMAGES = [
+    m
+    for m in CATALOG.models
+    if (m.provider_ref or "").startswith("fal:")
+    and m.kind in (ModelKind.IMAGE, ModelKind.IMAGE_EDIT)
+]
+
+
+@respx.mock
+@pytest.mark.parametrize("model", FAL_IMAGES, ids=lambda m: f"{m.name} {m.kind.value}")
+async def test_fal_chaque_modele_d_image(fal: Settings, model: ModelEntry) -> None:
+    """Chaque format du studio est accepté, et le suivi vise la bonne adresse."""
+    provider = build_provider(model.kind, model.provider_ref, fal)
+    assert isinstance(provider, HttpImageProvider)
+    endpoint = (model.provider_ref or "").removeprefix("fal:")
+    app = "/".join(endpoint.split("/")[:2])
+    submit_route = respx.post(f"{FAL}/{endpoint}").respond(json={"request_id": "r1"})
+    respx.get(f"{FAL}/{app}/requests/r1/status").respond(json={"status": "COMPLETED"})
+    respx.get(f"{FAL}/{app}/requests/r1").respond(
+        json={"images": [{"url": "https://v3.fal.test/a.png"}]}
+    )
+    refs = [IMAGE] if model.kind is ModelKind.IMAGE_EDIT else []
+    for ratio in ("1:1", "3:4", "4:5", "9:16", "16:9"):
+        job = await provider.generate(PROMPT, refs, ratio=ratio, seed=7)
+        sent = json.loads(submit_route.calls.last.request.content)
+        assert sent["prompt"] == PROMPT
+        assert sent.get("image_urls") == ([IMAGE.url] if refs else None)
+        size = sent.get("image_size")
+        assert sent.get("aspect_ratio") == (None if size else ratio)
+        if size:
+            width, height = (int(part) for part in ratio.split(":"))
+            assert size["width"] / size["height"] == pytest.approx(width / height, rel=0.01)
+            assert size["width"] * size["height"] <= 2_601_123  # au-delà, Seedream coûte plus
+    done = await provider.refresh(job)
+    assert done.status is JobStatus.SUCCEEDED
+    assert done.real_cost == model.provider_cost_usd  # le même coût des deux côtés
+
+
+@respx.mock
+async def test_fal_cout_annonce_par_le_modele(fal: Settings) -> None:
+    provider = build_provider(ModelKind.IMAGE, "fal:google/nano-banana-3", fal)
+    assert isinstance(provider, HttpImageProvider)
+    respx.post(f"{FAL}/google/nano-banana-3").respond(json={"request_id": "r1"})
+    request = f"{FAL}/google/nano-banana-3/requests/r1"
+    respx.get(f"{request}/status").respond(json={"status": "COMPLETED"})
+    respx.get(request).respond(
+        json={"images": [{"url": "https://v3.fal.test/a.png"}], "usage": {"cost": 0.0521}}
+    )
+    done = await provider.refresh(await provider.generate(PROMPT, ratio="3:4"))
+    assert done.real_cost == Decimal("0.0521")
+
+
+@respx.mock
+async def test_fal_textes(fal: Settings) -> None:
+    """Toutes les IA de texte de fal.ai passent par une adresse, qui annonce son coût."""
+    route = respx.post("https://fal.run/openrouter/router/openai/v1/chat/completions").respond(
+        json={
+            "choices": [{"message": {"content": json.dumps(VALID)}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 40, "completion_tokens": 227, "cost": 0.0005795},
+        }
+    )
+    refs = [
+        m.provider_ref
+        for m in CATALOG.models
+        if m.kind is ModelKind.LLM and (m.provider_ref or "").startswith("fal:")
+    ]
+    assert len(refs) == 4
+    for ref in refs:
+        result = await get_llm(ref, fal).complete(MESSAGES, Script, temperature=0.8)
+        assert result.output == Script.model_validate(VALID)
+        assert result.real_cost == Decimal("0.0005795")
+        sent = route.calls.last.request
+        assert sent.headers["Authorization"] == "Key cle-fal"
+        body = json.loads(sent.content)
+        assert f"fal:{body['model']}" == ref
+        assert body["response_format"]["json_schema"]["strict"] is True
+        assert "temperature" not in body
 
 
 def test_fal_tailles_sous_un_megapixel() -> None:

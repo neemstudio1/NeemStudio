@@ -430,13 +430,14 @@ async def test_choisir_le_modele_du_script(
 ) -> None:
     project = await project_ready(aicha, storage)
     models = {m.name: str(m.id) for m in CATALOG.models if m.kind is ModelKind.LLM}
+    flux = next(str(m.id) for m in CATALOG.models if m.kind is ModelKind.IMAGE)
     path = f"/projects/{project['id']}/script/generate"
-    refused = await aicha.call("POST", path, {"model_id": models["Gemini 3.8 Flash"]})
-    assert refused.json()["error"]["code"] == "model_unavailable"  # inactif hors production
-    job = await aicha.ok("POST", path, {"model_id": models["Gemini 2.5 Flash"]})
-    assert (job["model_id"], job["credits_estimated"]) == (models["Gemini 2.5 Flash"], 1)
+    refused = await aicha.call("POST", path, {"model_id": flux})
+    assert refused.json()["error"]["code"] == "model_unavailable"  # ne fait pas de texte
+    job = await aicha.ok("POST", path, {"model_id": models["Claude Sonnet 5"]})
+    assert (job["model_id"], job["credits_estimated"]) == (models["Claude Sonnet 5"], 1)
     saved = await aicha.ok("GET", f"/projects/{project['id']}")
-    assert saved["steps"][1]["data"]["models"] == {"llm": models["Gemini 2.5 Flash"]}
+    assert saved["steps"][1]["data"]["models"] == {"llm": models["Claude Sonnet 5"]}
 
 
 async def test_etape_script_fermee_tant_que_le_produit_n_est_pas_valide(aicha: User) -> None:

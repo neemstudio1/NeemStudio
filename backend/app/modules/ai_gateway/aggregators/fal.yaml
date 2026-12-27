@@ -1,4 +1,4 @@
-# fal.ai : images (et vidéos à partir de la J18), par sa file d'attente.
+# fal.ai : textes, images (et vidéos à partir de la J18), par sa file d'attente.
 # Clé dans backend/.env : AI_KEYS__FAL=…   Dans models.yaml : provider_ref: fal:<modèle ci-dessous>
 # Documentation : https://fal.ai/docs/documentation/model-apis/inference/queue
 # Page d'un modèle, avec ses paramètres et son prix : https://fal.ai/models/<modèle>/llms.txt
@@ -6,7 +6,7 @@
 auth:
   Authorization: "Key {key}"
 
-timeout_s: 60
+timeout_s: 110
 
 errors:
   # Erreur du modèle : detail est une liste ; panne de la plateforme : error_type.
@@ -35,8 +35,35 @@ jobs:
   outputs:
     paths: [images.*.url]
 
+# Textes : toutes les IA de texte passent par un seul service de fal.ai, nommé « openrouter/router ».
+# fal.ai n'affiche pas de prix par IA : il annonce le coût de chaque appel (usage.cost).
+# Pas de temperature : certains modèles la refusent.
+llm:
+  url: "https://fal.run/openrouter/router/openai/v1/chat/completions"
+  body:
+    model: "{model}"
+    messages: "{messages}"
+    max_tokens: "{max_tokens}"
+  schema_body:
+    response_format:
+      type: json_schema
+      json_schema: {name: reponse, strict: true, schema: "{schema}"}
+  text: choices.0.message.content
+  stop: choices.0.finish_reason
+  truncated: [length]
+  refused: [content_filter]
+  tokens_in: usage.prompt_tokens
+  tokens_out: usage.completion_tokens
+  cost: usage.cost
+
 # Tailles : sous 1 mégapixel, car fal.ai facture chaque mégapixel commencé.
 models:
+  # Textes : rien à décrire, fal.ai annonce leur coût.
+  anthropic/claude-sonnet-5: {}
+  openai/gpt-6-sol: {}
+  openai/gpt-6-luna: {}
+  google/gemini-3.8-flash: {}
+
   fal-ai/flux/schnell:
     vars: {app: fal-ai/flux}
     body: {prompt: "{prompt}", image_size: "{ratio}", num_images: "{n}", seed: "{seed}"}
@@ -78,3 +105,83 @@ models:
       seed: "{seed}"
     values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
     price: {per: image, amount: 0.0398}
+
+  # Prix unique, quelle que soit la taille : l'image fait environ 2,4 mégapixels.
+  meta/muse-image-2:
+    vars: {app: meta/muse-image-2}
+    body: {prompt: "{prompt}", aspect_ratio: "{ratio}", num_images: "{n}", output_format: png}
+    values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    price: {per: image, amount: 0.01}
+
+  meta/muse-image-2/edit:
+    vars: {app: meta/muse-image-2}
+    body:
+      prompt: "{prompt}"
+      image_urls: "{images}"
+      aspect_ratio: "{ratio}"
+      num_images: "{n}"
+      output_format: png
+    max_images: 10
+    values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    price: {per: image, amount: 0.01}
+
+  # Une seule image par demande.
+  blackforestlabs/flux-3.1/fast/text-to-image:
+    vars: {app: blackforestlabs/flux-3.1}
+    body: {prompt: "{prompt}", aspect_ratio: "{ratio}", resolution: 1k, output_format: png}
+    values: {ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    price: {per: image, amount: 0.015}
+
+  blackforestlabs/flux-3.1/fast/edit-image:
+    vars: {app: blackforestlabs/flux-3.1}
+    body:
+      prompt: "{prompt}"
+      image_urls: "{images}"
+      aspect_ratio: "{ratio}"
+      resolution: 1k
+      output_format: png
+    max_images: 10
+    values: {ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    price: {per: image, amount: 0.015}
+
+  # Même prix jusqu'à 2 601 123 pixels.
+  bytedance/seedream/v5.5/text-to-image:
+    vars: {app: bytedance/seedream}
+    body: {prompt: "{prompt}", image_size: "{ratio}", num_images: "{n}"}
+    values:
+      n: [1, 2, 3, 4]
+      ratio: &grandes
+        "1:1": {width: 1536, height: 1536}
+        "3:4": {width: 1344, height: 1792}
+        "4:5": {width: 1408, height: 1760}
+        "9:16": {width: 1152, height: 2048}
+        "16:9": {width: 2048, height: 1152}
+    price: {per: image, amount: 0.03}
+
+  # 0,03 $ l'image, plus 0,012 $ par photo de référence : noté ici pour 2 photos.
+  bytedance/seedream/v5.5/edit:
+    vars: {app: bytedance/seedream}
+    body: {prompt: "{prompt}", image_urls: "{images}", image_size: "{ratio}", num_images: "{n}"}
+    max_images: 10
+    values: {n: [1, 2, 3, 4], ratio: *grandes}
+    price: {per: image, amount: 0.054}
+
+  # Facturé aux jetons : fal.ai annonce le coût de chaque image (usage.cost).
+  google/nano-banana-3:
+    vars: {app: google/nano-banana-3}
+    body: {prompt: "{prompt}", aspect_ratio: "{ratio}", num_images: "{n}", seed: "{seed}"}
+    values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    cost: {path: usage.cost}
+    price: {per: image, amount: 0.0413}
+
+  google/nano-banana-3/edit:
+    vars: {app: google/nano-banana-3}
+    body:
+      prompt: "{prompt}"
+      image_urls: "{images}"
+      aspect_ratio: "{ratio}"
+      num_images: "{n}"
+      seed: "{seed}"
+    values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
+    cost: {path: usage.cost}
+    price: {per: image, amount: 0.0413}

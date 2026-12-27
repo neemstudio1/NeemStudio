@@ -224,13 +224,16 @@ script = (await llm.complete(messages, schema=Script)).output   # objet Pydantic
   (`aggregators/gemini.yaml`, `aggregators/anthropic.yaml`), avec `AI_KEYS__GEMINI` ou
   `AI_KEYS__ANTHROPIC` dans `backend/.env`. Gemini demande la facturation activée sur le projet
   Google (pas d’offre gratuite).
-- **Images** : fal.ai (`aggregators/fal.yaml`), avec `AI_KEYS__FAL`. Les tailles demandées restent
-  sous 1 mégapixel, car fal.ai facture chaque mégapixel commencé.
+- **Images** : fal.ai (`aggregators/fal.yaml`), avec `AI_KEYS__FAL`. Les tailles demandées
+  restent dans le tarif de base de chaque modèle (sous 1 mégapixel pour FLUX schnell et Klein).
+- **Textes par fal.ai** : Claude, GPT et Gemini 3.8 passent par un seul service de fal.ai,
+  `openrouter/router`, avec la même clé. fal.ai n’affiche pas de prix par IA de texte : elles sont à
+  1 crédit, et le coût annoncé pour chaque appel est noté dans `jobs.provider_cost_usd`.
 - **Choix du modèle** : chaque génération accepte `model_id`, un modèle actif du bon usage
   (`llm`, `image`, `image_edit`, `video_ref`), sinon `422 model_unavailable`. Sans `model_id` :
   celui qui porte le badge « Recommandé », sinon le moins cher (`catalog.service.pick_model`).
-  L’étape retient le dernier choix dans `project_steps.data.models`. Hors production, le catalogue
-  ne propose que les modèles les moins chers (`environments` dans `models.yaml`).
+  L’étape retient le dernier choix dans `project_steps.data.models`. `environments`, dans
+  `models.yaml`, dit où un modèle est proposé (développement, production).
 - **Consignes données à l’IA (prompts)** : des fichiers Markdown du dépôt, jamais en base ni
   écrites dans le code Python : `products/prompts/product_analysis.md` (étape Produit),
   `creative/prompts/_regles.md` (règles communes des scripts) ; le prompt de script de chaque

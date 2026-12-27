@@ -21,6 +21,8 @@ from app.modules.credits.rules import unit_price
 PRICING_URL = "https://api.fal.ai/v1/models/pricing"
 MODEL_PAGE = "https://fal.ai/models/"
 BATCH = 50  # modèles par demande, au plus
+# Unités internes de fal.ai : leur prix ne se compare pas à celui d'une image ou d'une seconde.
+OPAQUE_UNITS = {"units", "1000 tokens", "compute seconds"}
 UNIT = {PricingUnit.PER_IMAGE: "image", PricingUnit.PER_CALL: "appel"}
 
 
@@ -55,7 +57,7 @@ async def read_prices(endpoints: Sequence[str], key: str) -> dict[str, Decimal]:
             response = await client.get(PRICING_URL, params={"endpoint_id": batch})
             response.raise_for_status()
             for price in response.json()["prices"]:
-                if price["currency"] == "USD":
+                if price["currency"] == "USD" and price.get("unit") not in OPAQUE_UNITS:
                     prices[price["endpoint_id"]] = Decimal(str(price["unit_price"]))
     return prices
 

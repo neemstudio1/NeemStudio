@@ -479,15 +479,15 @@ async def test_estimer_la_video(aicha: User, sessions: Sessions) -> None:
     assert estimate == {
         "duration_s": 30,
         "qualities": [
-            {"quality": "360p", "credits": 25},
-            {"quality": "480p", "credits": 45},
+            {"quality": "360p", "credits": 33},
+            {"quality": "480p", "credits": 43},
             {"quality": "720p", "credits": 72},
-            {"quality": "1080p", "credits": 111},
-            {"quality": "4k", "credits": 222},
+            {"quality": "1080p", "credits": 148},
+            {"quality": "4k", "credits": 192},
         ],
     }
     one = await aicha.call("POST", "/estimate-video", {**body, "quality": "480p"})
-    assert one.json()["qualities"] == [{"quality": "480p", "credits": 45}]
+    assert one.json()["qualities"] == [{"quality": "480p", "credits": 43}]
     async with sessions() as db, db.begin():
         await db.execute(update(AiModel).where(AiModel.quality == "4k").values(is_active=False))
     missing = await aicha.call("POST", "/estimate-video", {**body, "quality": "4k"})

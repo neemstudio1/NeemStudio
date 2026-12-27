@@ -663,7 +663,7 @@ async def test_choisir_le_modele_de_l_analyse(aicha: User, kofi: User, sessions:
     path = f"/products/{product['id']}/analyze"
     for refused in (
         models["FLUX schnell", ModelKind.IMAGE],  # ne fait pas de texte
-        models["Gemini 3.8 Flash", ModelKind.LLM],  # inactif hors production
+        str(uuid.uuid4()),  # inconnu
     ):
         response = await aicha.call("POST", path, {"url": HONEX, "model_id": refused})
         assert response.status_code == 422

@@ -149,6 +149,8 @@ class Llm(Section):
     refused: list[str] = []
     tokens_in: str | None = None
     tokens_out: str | None = None
+    # Coût réel en dollars, si l'agrégateur l'annonce ; sinon il est calculé avec les jetons.
+    cost: str | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Llm":
@@ -176,6 +178,8 @@ class ModelSpec(Section):
     vars: dict[str, str] = {}
     max_images: int | None = None
     unit_price: Decimal | None = None
+    # Coût annoncé dans la réponse de ce modèle seulement (sinon : jobs.cost, puis price).
+    cost: Cost | None = None
     price: Price | None = None
     # LLM : dollars par million de jetons lus, écrits.
     price_in: Decimal | None = None

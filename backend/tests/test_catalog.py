@@ -140,13 +140,13 @@ async def _count(db: AsyncSession, table: type[Studio] | type[AiModel] | type[Ad
 
 async def test_seed_relance_sans_doublon(db_session: AsyncSession) -> None:
     first = await seed_catalog(db_session, CATALOG)
-    assert (first.studios.created, first.models.created, first.formats.created) == (14, 19, 61)
+    assert (first.studios.created, first.models.created, first.formats.created) == (14, 39, 61)
 
     second = await seed_catalog(db_session, CATALOG)
     assert (second.studios.created, second.studios.updated, second.studios.unchanged) == (0, 0, 14)
     assert second.formats.unchanged == 61
     assert await _count(db_session, Studio) == 14
-    assert await _count(db_session, AiModel) == 19
+    assert await _count(db_session, AiModel) == 39
     assert await _count(db_session, AdFormat) == 61
 
 
@@ -302,11 +302,11 @@ async def test_fiche_d_un_studio_par_son_id(client: AsyncClient) -> None:
 
 async def test_modeles_par_nature(client: AsyncClient) -> None:
     videos = (await client.get("/api/catalog/models?kind=video_ref")).json()
-    assert len(videos) == 10
+    assert len(videos) == 20
     assert (videos[0]["name"], videos[0]["quality"], videos[0]["credits"]) == (
-        "Gemini Omni Flash 1.2",
-        "4k",
-        8,  # 0,2457 $ la seconde : 7,37 crédits
+        "Seedance 2.6 Flash",
+        "1080p",
+        17,  # 0,40824 $ la seconde : 16,33 crédits
     )
     assert (videos[-1]["quality"], videos[-1]["is_default"]) == ("360p", True)
     # Ni nos coûts en dollars, ni le nom du modèle chez le fournisseur.
@@ -314,43 +314,38 @@ async def test_modeles_par_nature(client: AsyncClient) -> None:
         "id", "name", "provider", "kind", "pricing_unit", "credits", "quality", "durations_s",
         "badge", "is_default",
     }  # fmt: skip
-    # Hors production : un seul modèle, le moins cher, pour les textes et les images.
-    for kind, name in (
-        ("llm", "Gemini 2.5 Flash"),
-        ("image", "FLUX schnell"),
-        ("image_edit", "FLUX 3 Klein"),
+    # Plusieurs choix à chaque étape ; le moins cher est proposé d'office.
+    images = {"Nano Banana 3": 2, "Muse Image 2": 1, "FLUX 3.1 Fast": 1}
+    texts = ("Claude Sonnet 5", "GPT-6 Sol", "GPT-6 Luna", "Gemini 3.8 Flash", "Gemini 2.5 Flash")
+    for kind, default, expected in (
+        ("llm", "Gemini 2.5 Flash", dict.fromkeys(texts, 1)),
+        ("image", "FLUX schnell", {**images, "Seedream 5.5": 2, "FLUX schnell": 1}),
+        ("image_edit", "FLUX 3 Klein", {**images, "Seedream 5.5": 3, "FLUX 3 Klein": 1}),
+        ("tts", "Eleven v4 Turbo", {"Eleven v4": 4, "Eleven v4 Turbo": 2}),
     ):
-        [model] = (await client.get(f"/api/catalog/models?kind={kind}")).json()
-        assert (model["name"], model["credits"], model["is_default"]) == (name, 1, True)
+        found = (await client.get(f"/api/catalog/models?kind={kind}")).json()
+        assert {model["name"]: model["credits"] for model in found} == expected
+        assert [model["name"] for model in found if model["is_default"]] == [default]
 
 
 async def test_l_environnement_et_la_marge_changent_les_modeles_et_les_prix(
     db_session: AsyncSession,
 ) -> None:
-    async def models(settings: Settings, kind: str) -> list[tuple[str, int, bool]]:
+    async def models(settings: Settings, kind: str) -> dict[str, int]:
         await seed_catalog(db_session, CATALOG, settings)
         service.invalidate_cache()
         found = await service.list_models(db_session, ModelKind(kind))
-        return [(m.name, m.credits, m.is_default) for m in found]
+        assert [m.credits for m in found] == sorted((m.credits for m in found), reverse=True)
+        return {m.name: m.credits for m in found}
 
     test = get_settings()
     try:
-        assert await models(test, "image_edit") == [("FLUX 3 Klein", 1, True)]
+        assert "Nano Banana" not in await models(test, "image_edit")
         production = test.model_copy(update={"ENV": "production"})
-        # Du plus cher au moins cher ; sans badge « Recommandé », le moins cher est proposé.
-        assert await models(production, "image_edit") == [
-            ("Nano Banana", 2, False),
-            ("FLUX 3 Klein", 1, True),
-        ]
-        assert [name for name, _, _ in await models(production, "llm")] == [
-            "Gemini 3.8 Flash",
-            "Gemini 2.5 Flash",
-        ]
-        double = production.model_copy(update={"CREDIT_MARGIN": Decimal(6)})
-        assert await models(double, "image") == [
-            ("Nano Banana", 3, False),
-            ("FLUX schnell", 1, True),
-        ]
+        assert (await models(production, "image_edit"))["Nano Banana"] == 2
+        double = production.model_copy(update={"CREDIT_MARGIN": Decimal(4)})
+        prices = await models(double, "image")
+        assert (prices["Nano Banana"], prices["FLUX schnell"]) == (4, 1)
     finally:
         service.invalidate_cache()
 

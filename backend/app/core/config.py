@@ -81,8 +81,8 @@ class Settings(BaseSettings):
     WELCOME_CREDITS: int = Field(default=50, ge=0)
     # Prix client d'un modèle : coût chez le fournisseur (dollars) x marge / valeur d'un crédit.
     # Après un changement, relancer scripts/seed_catalog.py.
-    CREDIT_MARGIN: Decimal = Field(default=Decimal(3), gt=0)
-    CREDIT_VALUE_USD: Decimal = Field(default=Decimal("0.10"), gt=0)
+    CREDIT_MARGIN: Decimal = Field(default=Decimal(2), gt=0)
+    CREDIT_VALUE_USD: Decimal = Field(default=Decimal("0.05"), gt=0)
 
     # Adresse publique du frontend, pour les liens envoyés par e-mail.
     APP_URL: str = "http://localhost:5173"

@@ -31,7 +31,6 @@ from app.modules.jobs.service import JobSpec, change_status, create_job, create_
 # Fixtures partagées avec les tests des jobs.
 from tests.test_jobs import (  # noqa: F401
     CATALOG,
-    VIDEO,
     Bench,
     Sessions,
     User,
@@ -272,23 +271,30 @@ def test_montants_affiches() -> None:
     assert (fmt(53), fmt(1250)) == ("53", "1\u202f250")
 
 
+# Gemini Omni Flash 1.2 en 360p : 0,0273 $ la seconde, soit 1,092 crédit.
+VIDEO_360P = uuid.UUID("da213bfd-79cf-4e14-9e52-408e6af2ca99")
+
+
 async def test_estimation(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
-        video = await db.get_one(AiModel, VIDEO)  # 0,05 $ la seconde : 1,5 crédit
-        assert credits.estimate(video, EstimateItem(model_id=VIDEO, duration_s=15)) == 23
-        assert credits.estimate(video, EstimateItem(model_id=VIDEO, duration_s=5, count=3)) == 24
+        video = await db.get_one(AiModel, VIDEO_360P)
+        # 16,38 crédits ; puis 3 plans de 5,46 crédits, chacun arrondi à 6.
+        whole = EstimateItem(model_id=VIDEO_360P, duration_s=15)
+        assert credits.estimate(video, whole) == 17
+        shots = EstimateItem(model_id=VIDEO_360P, duration_s=5, count=3)
+        assert credits.estimate(video, shots) == 18
 
 
 async def test_prix_d_une_video_par_qualite(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
         assert await credits.video_costs(db, 30) == {
-            "360p": 25,
-            "480p": 45,
+            "360p": 33,
+            "480p": 43,
             "720p": 72,
-            "1080p": 111,
-            "4k": 222,
+            "1080p": 148,
+            "4k": 192,
         }
         # Plus aucun modèle actif dans une qualité : elle disparaît.
         await db.execute(update(AiModel).where(AiModel.quality == "4k").values(is_active=False))
@@ -394,11 +400,11 @@ async def test_estimation_api(aicha: User, bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
     items = [
-        {"model_id": str(VIDEO), "duration_s": 7},
-        {"model_id": str(VIDEO), "duration_s": 5, "count": 2},
+        {"model_id": str(VIDEO_360P), "duration_s": 7},
+        {"model_id": str(VIDEO_360P), "duration_s": 5, "count": 2},
     ]
     response = (await aicha.call("POST", "/credits/estimate", {"items": items})).json()
-    assert response["total"] == 11 + 2 * 8
+    assert response["total"] == 8 + 2 * 6
     unknown = [{"model_id": str(uuid.uuid4())}]
     assert (await aicha.call("POST", "/credits/estimate", {"items": unknown})).status_code == 404
 

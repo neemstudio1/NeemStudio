@@ -91,6 +91,7 @@ llm:
   refused: [content_filter]
   tokens_in: usage.prompt_tokens
   tokens_out: usage.completion_tokens
+  # cost: usage.cost             # si l'agrégateur annonce le coût en dollars
 
 # ── Modèles ─────────────────────────────────────────────────────────────────
 # Variables : model, prompt, ratio ; image : images, n, seed ; vidéo : image, end_image, duration,
@@ -121,6 +122,7 @@ models:
       body: {prompt: "{prompt}", aspect_ratio: "{ratio}", count: "{n}", inputs: "{images}"}
     max_images: 4
     values: {n: [1, 2, 3, 4]}
+    # cost: {path: usage.cost}   # si la réponse de ce modèle annonce son coût en dollars
     price: {per: image, amount: 0.04}
 
   exemple-texte: {price_in: 1, price_out: 5} # dollars par million de jetons lus, écrits

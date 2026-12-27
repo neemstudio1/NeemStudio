@@ -2,7 +2,7 @@
 # id : uuid fixe, clé du seed : ne jamais le modifier. Un modèle qui a deux usages (créer une image,
 #   partir d'images de référence) a deux lignes, avec le même nom ; un modèle vidéo a une ligne par
 #   qualité.
-# environments : où le modèle est proposé. Hors production (ENV), seulement les moins chers.
+# environments : où le modèle est proposé (hors production : ENV autre que production).
 # provider_cost_usd : ce que le fournisseur nous facture par unité (pricing_unit), lu à l'adresse
 #   source_url le cost_checked_at. Prix client : coût x CREDIT_MARGIN / CREDIT_VALUE_USD, arrondi au
 #   crédit supérieur. credit_cost_override : prix en crédits fixé à la main, au lieu du calcul.
@@ -23,18 +23,48 @@ models:
   source_url: https://ai.google.dev/gemini-api/docs/pricing
   cost_checked_at: 2026-12-27
   provider_ref: gemini:gemini-2.5-flash
-# Pas encore mesuré : 5 fois Gemini 2.5 Flash, l'écart entre leurs tarifs d'entrée. À corriger après
-# les premiers appels.
+# Par fal.ai, qui n'affiche pas de prix par IA de texte : 1 crédit au départ, ce qui garde la marge
+# tant qu'un appel coûte moins de 0,025 $. Coût réel de chaque appel : jobs.provider_cost_usd.
 - id: 5f2a77d9-441b-4f50-91b2-d475a1c26163
   name: Gemini 3.8 Flash
   provider: Google
   kind: llm
-  environments: [production]
+  environments: [development, production]
   pricing_unit: per_call
-  provider_cost_usd: 0.0116
-  source_url: https://ai.google.dev/gemini-api/docs/pricing
+  credit_cost_override: 1
+  source_url: https://fal.ai/models/openrouter/router
   cost_checked_at: 2026-12-27
-  provider_ref: gemini:gemini-3.8-flash
+  provider_ref: fal:google/gemini-3.8-flash
+- id: f134df4c-d2c5-47c2-a3e3-536fd31b7ddb
+  name: Claude Sonnet 5
+  provider: Anthropic
+  kind: llm
+  environments: [development, production]
+  pricing_unit: per_call
+  credit_cost_override: 1
+  source_url: https://fal.ai/models/openrouter/router
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:anthropic/claude-sonnet-5
+- id: ff221a6e-b4b5-43bd-9135-15abc1f9ab5f
+  name: GPT-6 Sol
+  provider: OpenAI
+  kind: llm
+  environments: [development, production]
+  pricing_unit: per_call
+  credit_cost_override: 1
+  source_url: https://fal.ai/models/openrouter/router
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:openai/gpt-6-sol
+- id: eb861c47-49cb-4e4a-967a-6f7a1ff0b261
+  name: GPT-6 Luna
+  provider: OpenAI
+  kind: llm
+  environments: [development, production]
+  pricing_unit: per_call
+  credit_cost_override: 1
+  source_url: https://fal.ai/models/openrouter/router
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:openai/gpt-6-luna
 
 # ── Images à partir d'un texte ──
 - id: 403a3f8d-d6ff-4943-9372-7376f5955ba4
@@ -57,6 +87,48 @@ models:
   source_url: https://fal.ai/models/fal-ai/nano-banana
   cost_checked_at: 2026-12-27
   provider_ref: fal:fal-ai/nano-banana
+- id: d256e531-a5d7-4c85-b647-6934e966d32e
+  name: Muse Image 2
+  provider: Meta
+  kind: image
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.01
+  source_url: https://fal.ai/models/meta/muse-image-2
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:meta/muse-image-2
+# Prix normal ; fal.ai l'affichait à 0,01125 $ le 27/12/2026.
+- id: db1b58d9-fe76-4833-8deb-84ac46599cd8
+  name: FLUX 3.1 Fast
+  provider: Black Forest Labs
+  kind: image
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.015
+  source_url: https://fal.ai/models/blackforestlabs/flux-3.1/fast/text-to-image
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:blackforestlabs/flux-3.1/fast/text-to-image
+- id: 8441a060-6689-48ab-91aa-72bf8eaba3c6
+  name: Seedream 5.5
+  provider: ByteDance
+  kind: image
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.03
+  source_url: https://fal.ai/models/bytedance/seedream/v5.5/text-to-image
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:bytedance/seedream/v5.5/text-to-image
+# Facturé aux jetons : coût de l'exemple donné par fal.ai pour une image en 1K.
+- id: eddba345-3e4a-412a-af2c-5e074701e5b5
+  name: Nano Banana 3
+  provider: Google
+  kind: image
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.0413
+  source_url: https://fal.ai/models/google/nano-banana-3
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:google/nano-banana-3
 
 # ── Images à partir d'images de référence ──
 # FLUX 3 Klein : prix d'une image d'un mégapixel au plus ; tarif de lancement, à surveiller.
@@ -80,6 +152,49 @@ models:
   source_url: https://fal.ai/models/fal-ai/nano-banana/edit
   cost_checked_at: 2026-12-27
   provider_ref: fal:fal-ai/nano-banana/edit
+- id: d728fa42-f877-4886-82d2-2acac91043b9
+  name: Muse Image 2
+  provider: Meta
+  kind: image_edit
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.01
+  source_url: https://fal.ai/models/meta/muse-image-2/edit
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:meta/muse-image-2/edit
+# Prix normal ; fal.ai l'affichait à 0,01125 $ le 27/12/2026.
+- id: fcde5cd0-df32-44a8-9bd2-b40dc0fa96b3
+  name: FLUX 3.1 Fast
+  provider: Black Forest Labs
+  kind: image_edit
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.015
+  source_url: https://fal.ai/models/blackforestlabs/flux-3.1/fast/edit-image
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:blackforestlabs/flux-3.1/fast/edit-image
+# 0,03 $ l'image, plus 0,012 $ par photo : prix pour 2 photos.
+- id: 93aa4ede-bf24-43ef-8442-bf078f33848e
+  name: Seedream 5.5
+  provider: ByteDance
+  kind: image_edit
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.054
+  source_url: https://fal.ai/models/bytedance/seedream/v5.5/edit
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:bytedance/seedream/v5.5/edit
+# Facturé aux jetons : coût de l'exemple donné par fal.ai pour une image en 1K.
+- id: 1ecc4506-248a-4775-8a38-e6e56287004c
+  name: Nano Banana 3
+  provider: Google
+  kind: image_edit
+  environments: [development, production]
+  pricing_unit: per_image
+  provider_cost_usd: 0.0413
+  source_url: https://fal.ai/models/google/nano-banana-3/edit
+  cost_checked_at: 2026-12-27
+  provider_ref: fal:google/nano-banana-3/edit
 
 # ── Plans vidéo, à la seconde. Reliés à fal.ai en J18 : ici, leur prix par qualité ──
 - id: da213bfd-79cf-4e14-9e52-408e6af2ca99
@@ -192,30 +307,140 @@ models:
   source_url: https://fal.ai/models/alibaba/wan-3.0/reference-to-video
   cost_checked_at: 2026-12-26
   provider_ref: null
+- id: 46ea22f2-84c0-4367-94d3-6843097cbbdf
+  name: MiniMax H3
+  provider: MiniMax
+  kind: video_ref
+  quality: 480p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.05
+  source_url: https://fal.ai/models/minimax/h3/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+# 720p : 768p chez fal.ai. Au-delà de 5 images de référence, chacune coûte 0,08 $ de plus.
+- id: 86cbb6af-40f8-434c-aff6-351d48d5d33b
+  name: MiniMax H3
+  provider: MiniMax
+  kind: video_ref
+  quality: 720p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.06
+  source_url: https://fal.ai/models/minimax/h3/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+- id: 40db4520-b3b2-4022-b654-2cf3a5204b22
+  name: MiniMax H3
+  provider: MiniMax
+  kind: video_ref
+  quality: 4k
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.16
+  source_url: https://fal.ai/models/minimax/h3/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+- id: 9ad52b53-8556-4f6f-a64e-583286be47e9
+  name: PixVerse V7
+  provider: PixVerse
+  kind: video_ref
+  quality: 480p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.03552
+  source_url: https://fal.ai/models/pixverse/v7/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+- id: 12a728d5-c67b-4359-bc2a-7aed86f6f492
+  name: PixVerse V7
+  provider: PixVerse
+  kind: video_ref
+  quality: 720p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.07104
+  source_url: https://fal.ai/models/pixverse/v7/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+- id: 66f618d4-3a54-4251-8ae1-b270dc1324a8
+  name: PixVerse V7
+  provider: PixVerse
+  kind: video_ref
+  quality: 1080p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.14208
+  source_url: https://fal.ai/models/pixverse/v7/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+# Prix normal ; fal.ai l'affichait à 0,04 $ le 27/12/2026.
+- id: 67a05e35-4ef5-48f7-ab9c-c65a0e06fa76
+  name: Muse Video 2
+  provider: Meta
+  kind: video_ref
+  quality: 720p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.08
+  source_url: https://fal.ai/models/meta/muse-video-2/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+- id: 1e3ee762-120a-4ce3-936f-08c0c4b26f1e
+  name: Kling 4.0 Flash
+  provider: Kling
+  kind: video_ref
+  quality: 720p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.094
+  source_url: https://fal.ai/models/kling/v4/flash/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+# Facturé aux jetons : largeur x hauteur x 24 / 1024 par seconde, à 0,0094 $ les 1 000.
+- id: b7eb5ae6-04f4-487d-907e-a186599c6326
+  name: Seedance 2.6 Flash
+  provider: ByteDance
+  kind: video_ref
+  quality: 720p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.20304
+  source_url: https://fal.ai/models/bytedance/seedance-2.6/flash/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
+# 0,0084 $ les 1 000 jetons.
+- id: fd8f1c86-1d27-42b0-9d4b-1327ad9c5566
+  name: Seedance 2.6 Flash
+  provider: ByteDance
+  kind: video_ref
+  quality: 1080p
+  environments: [development, production]
+  pricing_unit: per_second
+  provider_cost_usd: 0.40824
+  source_url: https://fal.ai/models/bytedance/seedance-2.6/flash/reference-to-video
+  cost_checked_at: 2026-12-27
+  provider_ref: null
 
-# ── Voix : prix provisoires, à confirmer en J19 ──
+# ── Voix : ElevenLabs seulement. Reliées en J19 ──
 - id: 2799afcf-031a-487a-975f-28f347a06d9d
   name: Eleven v4
   provider: ElevenLabs
   kind: tts
   environments: [development, production]
   pricing_unit: per_1000_chars
-  credit_cost_override: 3
+  provider_cost_usd: 0.08
+  source_url: https://fal.ai/models/elevenlabs/tts/eleven-v4
+  cost_checked_at: 2026-12-27
   badge: New
   provider_ref: null
-- id: 327dc6c5-8edd-48ec-af1d-48b027dc3a5e
-  name: MiniMax Speech HD
-  provider: MiniMax
+- id: c2020896-33a5-4f40-83ed-ac362eecc839
+  name: Eleven v4 Turbo
+  provider: ElevenLabs
   kind: tts
   environments: [development, production]
   pricing_unit: per_1000_chars
-  credit_cost_override: 2
-  provider_ref: null
-- id: c5d901ad-41fd-4dc8-84be-86de8d6e7f65
-  name: Seed Speech
-  provider: ByteDance
-  kind: tts
-  environments: [development, production]
-  pricing_unit: per_1000_chars
-  credit_cost_override: 1.5
+  provider_cost_usd: 0.04
+  source_url: https://fal.ai/models/elevenlabs/tts/eleven-v4-turbo
+  cost_checked_at: 2026-12-27
   provider_ref: null

@@ -185,6 +185,10 @@ class HttpLLM(LLMProvider):
         return "".join(str(part) for part in pick(answer, llm.text))
 
     def _cost(self, answer: Any) -> Decimal | None:
+        """Ce que l'agrégateur annonce, sinon les jetons lus et écrits x leur tarif."""
+        billed = first(answer, self.llm.cost)
+        if isinstance(billed, int | float) and not isinstance(billed, bool):
+            return Decimal(str(billed))
         read, written = first(answer, self.llm.tokens_in), first(answer, self.llm.tokens_out)
         prices = self.spec.price_in, self.spec.price_out
         if not (isinstance(read, int) and isinstance(written, int)) or None in prices:

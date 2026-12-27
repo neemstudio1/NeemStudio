@@ -200,7 +200,7 @@ class HttpMediaProvider(JobProvider):
 
     def _cost(self, job: ProviderJob, body: Any, response: httpx.Response) -> Decimal | None:
         """Ce que l'agrégateur annonce, sinon son tarif. Un coût introuvable n'est pas un échec."""
-        if cost := self.jobs.cost:
+        if cost := self.spec.cost or self.jobs.cost:
             units = response.headers.get(cost.header) if cost.header else first(body, cost.path)
             try:
                 return Decimal(str(units)) * (self.spec.unit_price or cost.unit_price)
