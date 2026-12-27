@@ -7,7 +7,17 @@ import { Icon } from '@/components/ui/Icon'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 
-import { TAG_LABEL, useTalent, useVoiceSample, type SheetImage, type Talent } from './api'
+import { toast } from '@/components/ui/toastStore'
+
+import {
+  TAG_LABEL,
+  useChooseVoice,
+  useTalent,
+  useVoiceOptions,
+  useVoiceSample,
+  type SheetImage,
+  type Talent,
+} from './api'
 
 /** Fiche d'un talent : portrait, identité, voix (« Écouter »), fiche personnage. */
 export function TalentDrawer({ id, onClose }: { id: string; onClose: () => void }) {
@@ -70,10 +80,11 @@ function TalentSheet({ talent }: { talent: Talent }) {
       <section aria-label="Voix" className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold tracking-wide text-t3 uppercase">Voix</h3>
         {talent.has_voice ? (
-          <VoicePlayer talent={talent} />
+          <VoicePlayer key={talent.voice_label} talent={talent} />
         ) : (
           <p className="text-sm text-t3">Pas encore de voix pour ce talent.</p>
         )}
+        {talent.can_edit && <VoiceChooser talent={talent} />}
       </section>
 
       {(talent.views.length > 0 || talent.expressions.length > 0) && (
@@ -116,7 +127,45 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Gallery({ images, tall = false }: { images: SheetImage[]; tall?: boolean }) {
+/** Talent de l'espace : choisir sa voix parmi les 3 proposées à sa création. */
+function VoiceChooser({ talent }: { talent: Talent }) {
+  const { data: options = [] } = useVoiceOptions(talent.id, true)
+  const choose = useChooseVoice(talent.id)
+  if (options.length < 2) return null
+  return (
+    <div role="group" aria-label="Voix proposées" className="flex flex-wrap gap-1.5">
+      {options.map((voice) => (
+        <button
+          key={voice.id}
+          type="button"
+          aria-pressed={voice.is_current}
+          disabled={choose.isPending}
+          onClick={() => {
+            if (voice.is_current) return
+            choose.mutate(voice.id, {
+              onSuccess: () => {
+                toast(`Voix « ${voice.label} » choisie`, 'ok')
+              },
+              onError: (error) => {
+                toast(error.message, 'err')
+              },
+            })
+          }}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs ${
+            voice.is_current
+              ? 'border-acc bg-acc/10 font-semibold text-t1'
+              : 'border-(--card-line) bg-panel text-t2 hover:text-t1'
+          }`}
+        >
+          {voice.is_current && <Icon name="check" size={12} />}
+          {voice.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Gallery({ images, tall = false }: { images: SheetImage[]; tall?: boolean }) {
   return (
     <ul className={`grid gap-2 ${tall ? 'grid-cols-4 max-[420px]:grid-cols-2' : 'grid-cols-3'}`}>
       {images.map((image) => (
@@ -150,7 +199,7 @@ function waveform(id: string): number[] {
 
 /** « Écouter » : demande l'extrait au 1er clic (généré une fois côté serveur), puis le joue ;
  * la forme d'onde avance pendant la lecture. */
-function VoicePlayer({ talent }: { talent: Talent }) {
+export function VoicePlayer({ talent }: { talent: Pick<Talent, 'id' | 'voice_label'> }) {
   const [wanted, setWanted] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)

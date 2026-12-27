@@ -1,7 +1,6 @@
 """Routes /api/jobs, /api/events (direct) et /api/webhooks (agrégateurs)."""
 
 import uuid
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
@@ -104,7 +103,7 @@ class DemoIn(BaseModel):
     ffmpeg: bool = False
     project_id: uuid.UUID | None = None
     # Crédits réservés par tâche : de vrais crédits de l'espace, rendus si la tâche échoue.
-    credits: Decimal = Field(default=Decimal(0), ge=0, le=1000, decimal_places=2)
+    credits: int = Field(default=0, ge=0, le=1000)
     # Plusieurs tâches lancées ensemble : toutes réservées, ou aucune.
     count: int = Field(default=1, ge=1, le=10)
 

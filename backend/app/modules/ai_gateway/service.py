@@ -10,6 +10,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import Sequence
+from decimal import Decimal
 from importlib import import_module
 from typing import Any
 
@@ -33,6 +34,7 @@ from app.modules.ai_gateway.http_media import (
     HttpVideoProvider,
 )
 from app.modules.ai_gateway.interfaces import (
+    Download,
     ImageProvider,
     JobProvider,
     JobStatus,
@@ -52,6 +54,7 @@ from app.modules.media.storage import StorageBackend
 
 # Les images attendent parfois longtemps dans la file du fournisseur.
 REF_URL_TTL = 6 * 3600
+IMAGE_KINDS = (ModelKind.IMAGE, ModelKind.IMAGE_EDIT)
 
 
 def _unavailable() -> AppError:
@@ -83,7 +86,8 @@ def _connect(kind: ModelKind, ref: str, settings: Settings) -> Any:
         return HttpLLM(aggregator, model, key)
     http = {
         ModelKind.IMAGE: HttpImageProvider,
-        ModelKind.VIDEO: HttpVideoProvider,
+        ModelKind.IMAGE_EDIT: HttpImageProvider,
+        ModelKind.VIDEO_REF: HttpVideoProvider,
         ModelKind.TTS: HttpTTSProvider,
     }.get(kind)
     if http is None or aggregator.jobs is None or model not in aggregator.models:
@@ -105,10 +109,10 @@ def needs_key(aggregator: Aggregator) -> bool:
 
 def build_provider(kind: ModelKind, provider_ref: str | None, settings: Settings) -> JobProvider:
     """Adaptateur d'un modèle d'images ou de vidéos (voix : J19, lèvres : J20)."""
-    if kind not in (ModelKind.IMAGE, ModelKind.VIDEO):
+    if kind not in (*IMAGE_KINDS, ModelKind.VIDEO_REF):
         raise _unavailable()
     if _is_fake(settings):  # marche aussi pour un modèle qui n'est relié à aucun agrégateur
-        fake = FakeImageProvider if kind is ModelKind.IMAGE else FakeVideoProvider
+        fake = FakeImageProvider if kind in IMAGE_KINDS else FakeVideoProvider
         return fake(
             provider_ref or "fake",
             delay_s=settings.AI_FAKE_DELAY_S,
@@ -152,19 +156,46 @@ async def get_video_provider(
     return provider
 
 
-def get_llm(settings: Settings | None = None) -> LLMProvider:
-    """L'IA qui écrit les textes (fiche produit, scripts), choisie dans .env.
+def image_provider_of(model: AiModel, settings: Settings | None = None) -> ImageProvider:
+    """Adaptateur d'un modèle d'images déjà chargé."""
+    provider = build_provider(ModelKind(model.kind), model.provider_ref, settings or get_settings())
+    if not isinstance(provider, ImageProvider):
+        raise _mismatch()
+    return provider
+
+
+async def draw(
+    provider: ImageProvider,
+    prompt: str,
+    refs: Sequence[MediaRef] = (),
+    *,
+    ratio: str,
+    seed: int | None = None,
+    timeout_s: float = 300,
+) -> tuple[Download, Decimal | None]:
+    """Une image, en attendant la fin (tâches de fond seulement) : le fichier et le coût réel
+    en dollars (None si le fournisseur ne le donne pas)."""
+    job = await provider.generate(prompt, refs, ratio=ratio, n=1, seed=seed)
+    if not job.is_done:
+        job = await wait(provider, job, timeout_s=timeout_s, every_s=2)
+    if job.status is not JobStatus.SUCCEEDED or not job.output_urls:
+        raise job.error or ProviderFailed(detail="aucune image produite")
+    return await provider.download(job.output_urls[0], MediaKind.IMAGE), job.real_cost
+
+
+def get_llm(provider_ref: str | None, settings: Settings | None = None) -> LLMProvider:
+    """L'IA qui écrit les textes (fiche produit, scripts) : un modèle `llm` du catalogue.
 
     - AI_PROVIDER_MODE=fake : un faux modèle, sans appel ni coût (tests, développement) ;
-    - sinon AI_LLM=<fournisseur>:<modèle>, par exemple gemini:gemini-2.5-flash. Le fournisseur
-      est décrit par aggregators/<fournisseur>.yaml, sa clé est AI_KEYS__<FOURNISSEUR>.
+    - sinon son provider_ref, par exemple gemini:gemini-2.5-flash. Le fournisseur est décrit par
+      aggregators/<fournisseur>.yaml, sa clé est AI_KEYS__<FOURNISSEUR>.
     """
     settings = settings or get_settings()
     if _is_fake(settings):
         return FakeLLM(delay_s=settings.AI_FAKE_DELAY_S, fail_rate=settings.AI_FAKE_FAIL_RATE)
-    if not settings.AI_LLM:
-        raise unavailable("AI_LLM manquant")
-    llm: LLMProvider = _connect(ModelKind.LLM, settings.AI_LLM, settings)
+    if provider_ref is None:
+        raise unavailable("modèle de texte relié à aucun fournisseur")
+    llm: LLMProvider = _connect(ModelKind.LLM, provider_ref, settings)
     return llm
 
 

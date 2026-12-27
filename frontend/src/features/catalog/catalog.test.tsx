@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,6 +11,7 @@ import { costLabel } from './labels'
 import { ModelPicker } from './ModelPicker'
 import { StudioPage } from './StudioPage'
 import { StudiosPage } from './StudiosPage'
+import { useModelChoice } from './useModelChoice'
 
 function renderRoutes(path: string, element: ReactNode, pattern: string) {
   const router = createMemoryRouter(
@@ -44,10 +45,7 @@ afterEach(() => {
 
 describe('costLabel', () => {
   it('écrit le coût à la française, au pluriel à partir de 2', () => {
-    expect(costLabel({ credit_cost: '1.50', pricing_unit: 'per_image' })).toBe('1,5 crédit / image')
-    expect(costLabel({ credit_cost: '6.00', pricing_unit: 'per_5s_video' })).toBe(
-      '6 crédits / 5 s de vidéo',
-    )
+    expect([0, 1, 2, 25].map(costLabel)).toEqual(['Gratuit', '1 crédit', '2 crédits', '25 crédits'])
   })
 })
 
@@ -106,21 +104,34 @@ describe('catalogue des formats', () => {
 })
 
 describe('ModelPicker', () => {
-  function Harness() {
-    const [value, setValue] = useState<string | null>(null)
+  function Harness({ saved }: { saved?: string }) {
+    const choice = useModelChoice('llm', saved ? { models: { llm: saved } } : {})
     return (
       <>
-        <ModelPicker kind="video" value={value} onChange={setValue} />
-        <output>{value ?? 'aucun'}</output>
+        <ModelPicker choice={choice} />
+        <button type="button">{choice.withCost('Générer')}</button>
       </>
     )
   }
 
-  it('liste les modèles avec leur coût et retient le choix', async () => {
+  it('propose le modèle par défaut ; le prix du bouton suit le choix', async () => {
     renderRoutes('/', <Harness />, '/')
-    const group = await screen.findByRole('group', { name: 'Modèle IA' })
-    expect(within(group).getByText('6 crédits / 5 s de vidéo')).toBeVisible()
-    await userEvent.click(within(group).getByRole('radio', { name: /Seedance/ }))
-    expect(screen.getByRole('status')).toHaveTextContent('m2')
+    expect(await screen.findByRole('button', { name: 'Générer · 1 crédit' })).toBeVisible()
+    const picker = screen.getByRole('combobox', { name: 'Modèle d’IA' })
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Gemini Fin · Top · 4 crédits', 'Gemini Éco · 1 crédit'])
+    await userEvent.selectOptions(picker, 'llm-fin')
+    expect(screen.getByRole('button', { name: 'Générer · 4 crédits' })).toBeVisible()
+  })
+
+  it('reprend le dernier modèle choisi, ou celui par défaut s’il n’est plus proposé', async () => {
+    renderRoutes('/', <Harness saved="llm-fin" />, '/')
+    expect(await screen.findByRole('button', { name: 'Générer · 4 crédits' })).toBeVisible()
+    cleanup()
+    renderRoutes('/', <Harness saved="retiré" />, '/')
+    expect(await screen.findByRole('button', { name: 'Générer · 1 crédit' })).toBeVisible()
   })
 })

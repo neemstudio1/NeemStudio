@@ -5,7 +5,7 @@
 #   2. Mettre sa clé dans backend/.env :  AI_KEYS__<NOM>=…   (jamais dans ce fichier)
 #   3. Y relier nos modèles, dans catalog/data/models.yaml :
 #          provider_ref: "<nom>:<modèle>"        <modèle> : une clé de la section models
-#      puis relancer scripts/seed_catalog.py. Pour les textes :  AI_LLM=<nom>:<modèle>
+#      puis relancer scripts/seed_catalog.py
 #   4. Essayer :  uv run python scripts/try_provider.py --mode real --model … --prompt …
 #
 # {variable}     : remplacée à chaque demande. Si elle est vide, sa ligne n'est pas envoyée.
@@ -128,4 +128,4 @@ models:
 # API impossible à décrire ainsi (signature particulière, envoi de fichiers…) : écrire une classe
 # Python qui hérite de ImageProvider, VideoProvider ou LLMProvider (interfaces.py).
 # Signature de webhook autre que HMAC-SHA256 : adapters.webhook, une fonction.
-# adapters: {video: "app.modules.ai_gateway.adapters.exemple:ExempleVideo"}
+# adapters: {video_ref: "app.modules.ai_gateway.adapters.exemple:ExempleVideo"}

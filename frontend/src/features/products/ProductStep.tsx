@@ -12,10 +12,12 @@ import { ProgressBar } from '@/components/ui/ProgressBar'
 import { Select } from '@/components/ui/Select'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { toast } from '@/components/ui/toastStore'
+import { ModelPicker } from '@/features/catalog/ModelPicker'
+import { useModelChoice } from '@/features/catalog/useModelChoice'
+import { handleInsufficientCredits } from '@/features/credits/insufficient'
 import { isActive, useJobs } from '@/features/jobs/api'
 import { MediaDropzone } from '@/features/media/MediaDropzone'
-import { useUpdateProject, type Project } from '@/features/projects/api'
-import { apiFetch } from '@/lib/api/client'
+import { useUpdateProject, type Project, type StepData } from '@/features/projects/api'
 
 import {
   createProduct,
@@ -23,6 +25,7 @@ import {
   formatPrice,
   MAX_PHOTOS,
   parsePrice,
+  startAnalysis,
   useAnalyze,
   useDecide,
   useImportPhotos,
@@ -44,7 +47,13 @@ const LIST_LABEL: Record<ListName, string> = {
   reviews: 'Avis',
 }
 
+function productData(project: Project): StepData | undefined {
+  return project.steps.find(({ key }) => key === 'product')?.data
+}
+
 function failMessage(error: unknown) {
+  // Crédits insuffisants : une fenêtre l'explique, pas de message en plus.
+  if (handleInsufficientCredits(error)) return
   toast(error instanceof Error ? error.message : 'L’action a échoué.', 'err')
 }
 
@@ -62,6 +71,7 @@ function StartProduct({ project, readOnly }: { project: Project; readOnly: boole
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [picking, setPicking] = useState(false)
+  const choice = useModelChoice('llm', productData(project))
 
   const start = async (link: string | null) => {
     setBusy(true)
@@ -69,7 +79,11 @@ function StartProduct({ project, readOnly }: { project: Project; readOnly: boole
       const product = await createProduct()
       await updateProject.mutateAsync({ product_id: product.id })
       if (link) {
-        await apiFetch(`/products/${product.id}/analyze`, { method: 'POST', json: { url: link } })
+        await startAnalysis(product.id, {
+          url: link,
+          model_id: choice.model?.id,
+          project_id: project.id,
+        })
       }
     } catch (error) {
       failMessage(error)
@@ -87,7 +101,7 @@ function StartProduct({ project, readOnly }: { project: Project; readOnly: boole
         className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          if (url.trim()) void start(url.trim())
+          if (url.trim() && choice.model) void start(url.trim())
         }}
       >
         <Field
@@ -99,9 +113,12 @@ function StartProduct({ project, readOnly }: { project: Project; readOnly: boole
             setUrl(event.target.value)
           }}
         />
-        <Button type="submit" icon="spark" disabled={busy || !url.trim()} className="self-start">
-          Analyser le lien
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ModelPicker choice={choice} disabled={busy} />
+          <Button type="submit" icon="spark" disabled={busy || !url.trim() || !choice.model}>
+            {choice.withCost('Analyser le lien')}
+          </Button>
+        </div>
       </form>
       <div className="flex flex-wrap gap-2 border-t border-hair pt-4">
         <Button variant="ghost" icon="edit" disabled={busy} onClick={() => void start(null)}>
@@ -153,7 +170,7 @@ function ProductSheet({
   return (
     <div className="flex flex-col gap-6">
       <PhotoZone product={product} readOnly={readOnly} />
-      <SheetZone product={product} readOnly={readOnly} />
+      <SheetZone project={project} product={product} readOnly={readOnly} />
       {!readOnly && (
         <Button
           variant="quiet"
@@ -353,7 +370,16 @@ function PhotoZone({ product, readOnly }: { product: Product; readOnly: boolean 
 
 // ── ② Fiche produit ─────────────────────────────────────────────────────────
 
-function SheetZone({ product, readOnly }: { product: Product; readOnly: boolean }) {
+function SheetZone({
+  project,
+  product,
+  readOnly,
+}: {
+  project: Project
+  product: Product
+  readOnly: boolean
+}) {
+  const choice = useModelChoice('llm', productData(project))
   const update = useUpdateProduct(product.id)
   const analyze = useAnalyze(product.id)
   const { data: jobs = [] } = useJobs()
@@ -381,27 +407,42 @@ function SheetZone({ product, readOnly }: { product: Product; readOnly: boolean 
       <ZoneTitle n={2} title="Fiche produit" />
       {!readOnly && (
         <form
-          className="flex flex-col gap-2 sm:flex-row sm:items-end"
+          className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!url.trim()) return
-            analyze.mutate({ url: url.trim(), force: again }, { onError: failMessage })
+            if (!url.trim() || !choice.model) return
+            analyze.mutate(
+              {
+                url: url.trim(),
+                force: again,
+                model_id: choice.model.id,
+                project_id: project.id,
+              },
+              { onError: failMessage },
+            )
           }}
         >
-          <div className="min-w-0 flex-1">
-            <Field
-              label="Lien du produit"
-              type="url"
-              placeholder="https://"
-              value={url}
-              onChange={(event) => {
-                setUrl(event.target.value)
-              }}
-            />
+          <Field
+            label="Lien du produit"
+            type="url"
+            placeholder="https://"
+            value={url}
+            onChange={(event) => {
+              setUrl(event.target.value)
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ModelPicker choice={choice} disabled={running || analyze.isPending} />
+            <Button
+              type="submit"
+              icon="spark"
+              disabled={running || analyze.isPending || !url.trim() || !choice.model}
+            >
+              {running
+                ? 'Analyse…'
+                : choice.withCost(again ? 'Relancer l’analyse' : 'Analyser le lien')}
+            </Button>
           </div>
-          <Button type="submit" icon="spark" disabled={running || analyze.isPending || !url.trim()}>
-            {running ? 'Analyse…' : again ? 'Relancer l’analyse' : 'Analyser le lien'}
-          </Button>
         </form>
       )}
       {running && (

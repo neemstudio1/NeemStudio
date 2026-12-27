@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     SmallInteger,
     String,
@@ -86,8 +87,8 @@ class Job(UUIDPrimaryKey, Timestamps, Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    credits_estimated: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
-    credits_charged: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
+    credits_estimated: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    credits_charged: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     # Tarif public de la demande en cours, utilisé si l'agrégateur n'annonce pas son coût.
     provider_planned_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
     # Ce que ce job nous a coûté, relances comprises.

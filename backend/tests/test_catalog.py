@@ -6,9 +6,11 @@ from decimal import Decimal
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
 from app.main import create_app
 from app.modules.catalog import service
 from app.modules.catalog.models import AdFormat, AiModel, Studio
@@ -16,6 +18,7 @@ from app.modules.catalog.rules import (
     DEFAULT_PROFILE_STUDIO_ID,
     Casting,
     FormatChannel,
+    ModelKind,
     ProjectStep,
     effective_steps,
 )
@@ -27,6 +30,7 @@ from app.modules.catalog.seed import (
     upload_images,
 )
 from app.modules.media.storage import get_storage
+from app.scripts import check_model_prices
 from tests.conftest import TokenFactory
 
 P = ProjectStep
@@ -103,7 +107,7 @@ def test_contenu_des_yaml() -> None:
     assert len(CATALOG.formats[FormatChannel.META]) == 37
     assert len(CATALOG.formats[FormatChannel.SOCIAL]) == 24
     kinds = {model.kind.value for model in CATALOG.models}
-    assert {"image", "video", "tts"} <= kinds
+    assert {"llm", "image", "image_edit", "video_ref", "tts"} <= kinds
     # Studios sans profil dédié : ils héritent du profil UGC.
     assert {name for name, studio in STUDIOS.items() if studio.profile is None} == {
         "Skits & Comedy", "Animation Studio", "AI Influencer Shorts", "Storytime Studio",
@@ -136,13 +140,13 @@ async def _count(db: AsyncSession, table: type[Studio] | type[AiModel] | type[Ad
 
 async def test_seed_relance_sans_doublon(db_session: AsyncSession) -> None:
     first = await seed_catalog(db_session, CATALOG)
-    assert (first.studios.created, first.models.created, first.formats.created) == (14, 13, 61)
+    assert (first.studios.created, first.models.created, first.formats.created) == (14, 19, 61)
 
     second = await seed_catalog(db_session, CATALOG)
     assert (second.studios.created, second.studios.updated, second.studios.unchanged) == (0, 0, 14)
     assert second.formats.unchanged == 61
     assert await _count(db_session, Studio) == 14
-    assert await _count(db_session, AiModel) == 13
+    assert await _count(db_session, AiModel) == 19
     assert await _count(db_session, AdFormat) == 61
 
 
@@ -183,8 +187,8 @@ async def test_seed_met_a_jour_un_cout_et_desactive_ce_qui_a_disparu(
 ) -> None:
     await seed_catalog(db_session, CATALOG)
     models = [m.model_copy() for m in CATALOG.models]
-    seedance = next(m for m in models if m.name == "Seedance 2.5")
-    seedance.credit_cost = Decimal("7.5")
+    flux = next(m for m in models if m.name == "FLUX schnell")
+    flux.credit_cost_override = Decimal("7.5")
     changed = type(CATALOG)(
         studios=CATALOG.studios,
         models=models[:-1],  # le dernier disparaît (sans décaler les autres)
@@ -194,7 +198,7 @@ async def test_seed_met_a_jour_un_cout_et_desactive_ce_qui_a_disparu(
     report = await seed_catalog(db_session, changed)
     assert (report.models.updated, report.models.deactivated) == (1, 1)
     rows = {m.id: m for m in await db_session.scalars(select(AiModel))}
-    assert rows[seedance.id].credit_cost == Decimal("7.50")
+    assert rows[flux.id].credit_cost == Decimal("7.5")
     assert rows[CATALOG.models[-1].id].is_active is False
 
 
@@ -297,20 +301,98 @@ async def test_fiche_d_un_studio_par_son_id(client: AsyncClient) -> None:
 
 
 async def test_modeles_par_nature(client: AsyncClient) -> None:
-    videos = (await client.get("/api/catalog/models?kind=video")).json()
-    assert [m["name"] for m in videos] == [
-        "Seedance 2.5",
-        "Kling 3.0",
-        "Wan 3.0",
-        "MAGI-2",
-        "Veo 3",
-    ]
-    seedance = videos[0]
-    assert seedance["credit_cost"] == "6.00"
-    assert seedance["durations_s"] == [5, 10]
-    assert seedance["badge"] == "Top"
-    assert "provider_ref" not in seedance
-    assert len((await client.get("/api/catalog/models")).json()) == 13
+    videos = (await client.get("/api/catalog/models?kind=video_ref")).json()
+    assert len(videos) == 10
+    assert (videos[0]["name"], videos[0]["quality"], videos[0]["credits"]) == (
+        "Gemini Omni Flash 1.2",
+        "4k",
+        8,  # 0,2457 $ la seconde : 7,37 crédits
+    )
+    assert (videos[-1]["quality"], videos[-1]["is_default"]) == ("360p", True)
+    # Ni nos coûts en dollars, ni le nom du modèle chez le fournisseur.
+    assert set(videos[0]) == {
+        "id", "name", "provider", "kind", "pricing_unit", "credits", "quality", "durations_s",
+        "badge", "is_default",
+    }  # fmt: skip
+    # Hors production : un seul modèle, le moins cher, pour les textes et les images.
+    for kind, name in (
+        ("llm", "Gemini 2.5 Flash"),
+        ("image", "FLUX schnell"),
+        ("image_edit", "FLUX 3 Klein"),
+    ):
+        [model] = (await client.get(f"/api/catalog/models?kind={kind}")).json()
+        assert (model["name"], model["credits"], model["is_default"]) == (name, 1, True)
+
+
+async def test_l_environnement_et_la_marge_changent_les_modeles_et_les_prix(
+    db_session: AsyncSession,
+) -> None:
+    async def models(settings: Settings, kind: str) -> list[tuple[str, int, bool]]:
+        await seed_catalog(db_session, CATALOG, settings)
+        service.invalidate_cache()
+        found = await service.list_models(db_session, ModelKind(kind))
+        return [(m.name, m.credits, m.is_default) for m in found]
+
+    test = get_settings()
+    try:
+        assert await models(test, "image_edit") == [("FLUX 3 Klein", 1, True)]
+        production = test.model_copy(update={"ENV": "production"})
+        # Du plus cher au moins cher ; sans badge « Recommandé », le moins cher est proposé.
+        assert await models(production, "image_edit") == [
+            ("Nano Banana", 2, False),
+            ("FLUX 3 Klein", 1, True),
+        ]
+        assert [name for name, _, _ in await models(production, "llm")] == [
+            "Gemini 3.8 Flash",
+            "Gemini 2.5 Flash",
+        ]
+        double = production.model_copy(update={"CREDIT_MARGIN": Decimal(6)})
+        assert await models(double, "image") == [
+            ("Nano Banana", 3, False),
+            ("FLUX schnell", 1, True),
+        ]
+    finally:
+        service.invalidate_cache()
+
+
+async def test_choisir_un_modele(db_session: AsyncSession) -> None:
+    await seed_catalog(db_session, CATALOG)
+    by_name = {(m.name, m.kind): m.id for m in CATALOG.models}
+    default = await service.pick_model(db_session, ModelKind.IMAGE)
+    assert default.name == "FLUX schnell"
+    klein = by_name["FLUX 3 Klein", ModelKind.IMAGE_EDIT]
+    assert (await service.pick_model(db_session, ModelKind.IMAGE_EDIT, klein)).id == klein
+    for refused in (
+        klein,  # fait pour un autre usage
+        by_name["Nano Banana", ModelKind.IMAGE],  # inactif hors production
+        uuid.uuid4(),
+    ):
+        with pytest.raises(AppError) as caught:
+            await service.pick_model(db_session, ModelKind.IMAGE, refused)
+        assert (caught.value.status_code, caught.value.code) == (422, "model_unavailable")
+    # Le badge « Recommandé » passe avant le prix.
+    await db_session.execute(
+        update(AiModel)
+        .where(AiModel.id == by_name["Nano Banana", ModelKind.IMAGE])
+        .values(is_active=True, badge="Recommandé")
+    )
+    assert (await service.pick_model(db_session, ModelKind.IMAGE)).name == "Nano Banana"
+
+
+def test_controle_des_prix_signale_les_ecarts() -> None:
+    flux = "fal-ai/flux/schnell"
+    omni = "google/gemini-omni-flash/v1.2/reference-to-video"
+    prices = {flux: Decimal("0.004"), omni: Decimal("0.0273")}
+    lines = check_model_prices.compare(CATALOG.models, prices, get_settings())
+    gaps = {(line.model.name, str(line.model.quality)): line for line in lines}
+    assert gaps["FLUX schnell", "None"].gap == Decimal("0.001")
+    assert gaps["Gemini Omni Flash 1.2", "360p"].gap == 0
+    # Un seul prix annoncé pour toutes les qualités : les autres ne se comparent pas.
+    assert gaps["Gemini Omni Flash 1.2", "4k"].gap is None
+    assert gaps["Wan 3.0", "480p"].gap is None  # prix non reçu
+    text = check_model_prices.report(lines)
+    assert "1 prix à corriger" in text and "+0.001" in text
+    assert "n'annonce pas le prix de chaque qualité" in text
 
 
 async def test_formats_meta_et_social(client: AsyncClient) -> None:
@@ -332,16 +414,16 @@ async def test_formats_meta_et_social(client: AsyncClient) -> None:
 async def test_cache_de_5_minutes_et_invalidation(
     client: AsyncClient, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    before = (await client.get("/api/catalog/models?kind=video")).json()[0]["credit_cost"]
+    before = (await client.get("/api/catalog/models?kind=image")).json()[0]["credits"]
     async with sessions() as db, db.begin():
-        model = await db.scalar(select(AiModel).where(AiModel.name == "Seedance 2.5"))
+        model = await db.scalar(select(AiModel).where(AiModel.name == "FLUX schnell"))
         assert model is not None
         model.credit_cost = Decimal("9")
 
     # Servi depuis le cache : la base a changé, la réponse pas encore.
-    assert (await client.get("/api/catalog/models?kind=video")).json()[0]["credit_cost"] == before
+    assert (await client.get("/api/catalog/models?kind=image")).json()[0]["credits"] == before
     service.invalidate_cache()
-    assert (await client.get("/api/catalog/models?kind=video")).json()[0]["credit_cost"] == "9.00"
+    assert (await client.get("/api/catalog/models?kind=image")).json()[0]["credits"] == 9
 
 
 async def test_un_studio_desactive_rend_ses_formats_bientot(

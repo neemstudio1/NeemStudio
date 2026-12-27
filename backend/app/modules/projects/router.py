@@ -20,6 +20,8 @@ from app.modules.projects.schemas import (
     RecentProject,
     StepDataIn,
     StepSaved,
+    VideoEstimateIn,
+    VideoEstimateOut,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -52,6 +54,12 @@ async def list_projects(
     return await service.list_projects(
         db, ctx, storage, statuses=status or [], q=q, limit=limit, offset=offset
     )
+
+
+@router.post("/estimate-video")
+async def estimate_video(body: VideoEstimateIn, _: Reader, db: DbSession) -> VideoEstimateOut:
+    """Prix d'une vidéo dans chaque qualité proposée ; ne réserve rien."""
+    return await service.estimate_video(db, body)
 
 
 @router.get("/{project_id}", response_model=ProjectOut)

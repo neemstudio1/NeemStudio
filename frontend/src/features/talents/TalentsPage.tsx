@@ -7,9 +7,13 @@ import { Card } from '@/components/ui/Card'
 import { Chip } from '@/components/ui/Chip'
 import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Button } from '@/components/ui/Button'
+import { useActiveWorkspace } from '@/features/accounts/api'
+import { canWriteProjects } from '@/features/accounts/roles'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 
 import { TAG_LABEL, TAGS, useTalents, type TalentSummary, type TalentTag } from './api'
+import { CreateTalentModal } from './CreateTalentModal'
 import { TalentDrawer } from './TalentDrawer'
 
 const SEARCH_MS = 300
@@ -23,6 +27,9 @@ export function TalentsPage() {
   const opened = params.get('talent')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
+  const workspace = useActiveWorkspace()
+  const canCreate = workspace !== undefined && canWriteProjects(workspace.role)
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -47,10 +54,22 @@ export function TalentsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6">
-      <PageHeader
-        title="AI Talent"
-        description="Des personnages virtuels cohérents, réutilisables dans tous les Studios : portrait, fiche personnage, expressions et voix."
-      />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          title="AI Talent"
+          description="Des personnages virtuels cohérents, réutilisables dans tous les Studios : portrait, fiche personnage, expressions et voix."
+        />
+        {canCreate && (
+          <Button
+            icon="plus"
+            onClick={() => {
+              setCreating(true)
+            }}
+          >
+            Créer un talent
+          </Button>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Filtrer par univers" className="flex flex-wrap gap-1.5">
           <Chip
@@ -116,6 +135,18 @@ export function TalentsPage() {
             ))}
           </ul>
         </>
+      )}
+
+      {creating && (
+        <CreateTalentModal
+          onClose={() => {
+            setCreating(false)
+          }}
+          onCreated={(id) => {
+            setCreating(false)
+            update({ talent: id })
+          }}
+        />
       )}
 
       {opened && (

@@ -98,3 +98,5 @@ class ScriptUpdate(BaseModel):
 class GenerateIn(BaseModel):
     # Les versions existantes seront remplacées : l'écran demande confirmation.
     replace: bool = False
+    # Modèle de texte choisi ; absent : celui proposé d'office.
+    model_id: uuid.UUID | None = None

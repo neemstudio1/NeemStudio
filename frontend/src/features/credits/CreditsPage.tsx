@@ -50,7 +50,7 @@ export function CreditsPage() {
               {formatCredits(balance.data.available)}
             </span>
             <span className="text-[13px] text-t3">
-              {Number(balance.data.reserved) > 0
+              {balance.data.reserved > 0
                 ? `${formatCredits(balance.data.reserved)} crédits réservés par des générations en cours`
                 : 'Aucune génération en cours'}
             </span>
@@ -81,7 +81,7 @@ export function CreditsPage() {
               </thead>
               <tbody>
                 {items.map((line) => {
-                  const amount = Number(line.amount)
+                  const amount = line.amount
                   return (
                     <tr key={`${line.id}-${line.entry_type}`} className="border-t border-hair">
                       <td className="py-2.5 pr-4 whitespace-nowrap text-t3">

@@ -14,6 +14,7 @@ from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import (
     DEFAULT_PROFILE_STUDIO_ID,
     SCRIPT_KIND_LABEL,
+    ModelKind,
     ProjectStep,
     ScriptKind,
 )
@@ -29,6 +30,7 @@ from app.modules.creative.schemas import (
     ScriptStepOut,
     ScriptUpdate,
 )
+from app.modules.credits import service as credits
 from app.modules.jobs import service as jobs
 from app.modules.jobs.models import Job
 from app.modules.jobs.rules import ACTIVE
@@ -194,11 +196,16 @@ async def get_step(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUI
 
 
 async def start_generation(
-    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, *, replace: bool
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    project_id: uuid.UUID,
+    *,
+    replace: bool,
+    model_id: uuid.UUID | None = None,
 ) -> JobOut:
     """POST …/script/generate : crée le job script.generate, que le worker exécute.
 
-    Gratuit pour l'utilisateur. Refusé si une génération tourne déjà, ou si des versions
+    Le prix du modèle choisi est réservé. Refusé si une génération tourne déjà, ou si des versions
     existent et que replace n'est pas demandé (l'écran demande confirmation avant).
     """
     project = await _project(db, ctx, project_id, lock=True)
@@ -216,12 +223,16 @@ async def start_generation(
             "Ce projet a déjà des versions : une nouvelle génération les remplacera.",
             409,
         )
+    model = await catalog.pick_model(db, ModelKind.LLM, model_id)
+    workflow.remember_model(row, model)
     return await jobs.create_job(
         db,
         kind=GENERATE,
         input={"project_id": str(project.id)},
         workspace_id=project.workspace_id,
         project_id=project.id,
+        model_id=model.id,
+        credits_estimated=credits.cost_of(model),
     )
 
 

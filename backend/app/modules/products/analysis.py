@@ -5,7 +5,7 @@ Parcours (appelé par handlers.analyze_link, une fois la page lue) :
     1. prompt()    lit les consignes dans prompts/product_analysis.md (fichier versionné) ;
     2. messages()  construit ce qu'on envoie : consignes (message « system ») + données de la
                    page (message « user ») ;
-    3. analyze()   envoie à l'IA choisie dans .env (AI_LLM) et reçoit une ProductAnalysis ;
+    3. analyze()   envoie au modèle de texte choisi et reçoit une ProductAnalysis ;
     4. apply()     recopie le résultat dans la fiche (products), en passant chaque promesse
                    au garde-fou guarded().
 
@@ -118,7 +118,7 @@ def messages(page: PageContent) -> list[LLMMessage]:
 async def analyze(llm: LLMProvider, page: PageContent) -> LLMResult[ProductAnalysis]:
     """Envoie les messages à l'IA et renvoie la fiche, le modèle utilisé et le coût.
 
-    `llm` vient de ai_gateway.get_llm() : Gemini, Claude ou le faux modèle des tests, selon .env.
+    `llm` vient de ai_gateway.get_llm() : Gemini, Claude ou le faux modèle des tests.
     temperature=0 : la même page donne, autant que possible, la même fiche.
     """
     return await llm.complete(messages(page), ProductAnalysis, temperature=0)

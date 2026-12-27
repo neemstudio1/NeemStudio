@@ -1,6 +1,6 @@
 """Crédits : types de mouvements et prix d'une génération. Seul endroit où on les décide."""
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, Decimal
 from enum import StrEnum
 
 from app.modules.catalog.rules import PricingUnit
@@ -48,27 +48,28 @@ JOB_SQL = (
     " = (job_id IS NOT NULL AND job_run IS NOT NULL)"
 )
 
-TENTH = Decimal("0.1")
+
+# Combien d'éléments compte une unité de facturation.
+UNIT_SIZE = {unit: 1 for unit in PricingUnit} | {
+    PricingUnit.PER_1000_CHARS: 1000,
+    PricingUnit.PER_1000_TOKENS: 1000,
+}
 
 
-def price(cost: Decimal, unit: PricingUnit, quantity: Decimal) -> Decimal:
-    """Prix en crédits, arrondi au dixième comme dans le prototype (shotCost()).
+def price(cost: Decimal, unit: PricingUnit, quantity: Decimal | int) -> int:
+    """Prix en crédits. Toujours un nombre entier : arrondi au crédit supérieur, minimum 1.
 
-    `quantity` : nombre d'images, secondes de vidéo, caractères ou jetons, selon `unit`.
+    `quantity` : images, secondes, appels, caractères ou jetons, selon `unit`. Un modèle gratuit
+    (coût 0) reste gratuit.
     """
-    per = {
-        PricingUnit.PER_IMAGE: Decimal(1),
-        PricingUnit.PER_5S_VIDEO: Decimal(5),
-        PricingUnit.PER_1000_CHARS: Decimal(1000),
-        PricingUnit.PER_1000_TOKENS: Decimal(1000),
-    }[unit]
-    amount = (cost * quantity / per).quantize(TENTH, ROUND_HALF_UP)
-    # Une génération n'est jamais gratuite si le modèle ne l'est pas.
-    return max(amount, TENTH) if cost > 0 and quantity > 0 else amount
+    return int((cost * quantity / UNIT_SIZE[unit]).to_integral_value(ROUND_CEILING))
 
 
-def fmt(amount: Decimal) -> str:
-    """Comme à l'écran : « 53,2 », « 1 250 »."""
-    amount = amount.normalize()
-    places = max(-amount.as_tuple().exponent, 0)  # type: ignore[operator]
-    return f"{amount:,.{places}f}".replace(",", "\u202f").replace(".", ",")
+def unit_price(cost: Decimal, unit: PricingUnit) -> int:
+    """Prix d'une unité : une image, un appel, une seconde, 1 000 caractères…"""
+    return price(cost, unit, UNIT_SIZE[unit])
+
+
+def fmt(amount: int) -> str:
+    """Comme à l'écran : « 53 », « 1 250 »."""
+    return f"{amount:,}".replace(",", "\u202f")

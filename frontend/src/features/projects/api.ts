@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query'
 
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
-import type { ProjectStep } from '@/features/catalog/api'
+import type { ProjectStep, VideoQuality } from '@/features/catalog/api'
 import { apiFetch } from '@/lib/api/client'
 
 export type ProjectStatus =
@@ -57,6 +57,10 @@ export interface ProjectTarget {
 export interface Project extends ProjectSummary {
   ratio: ProjectRatio
   target_duration_s: number | null
+  /** Résolution des plans : elle fixe leur prix. */
+  video_quality: VideoQuality
+  /** Faux dès que la génération des plans est lancée. */
+  can_change_quality: boolean
   /** Produit présenté (étape Produit). */
   product_id: string | null
   settings: ProjectTarget
@@ -69,7 +73,7 @@ export interface ProjectPage {
 }
 
 export type ProjectChanges = Partial<
-  Pick<Project, 'name' | 'ratio' | 'target_duration_s' | 'product_id'>
+  Pick<Project, 'name' | 'ratio' | 'target_duration_s' | 'video_quality' | 'product_id'>
 > & { [K in keyof ProjectTarget]?: ProjectTarget[K] | null }
 
 export const IN_PROGRESS: readonly ProjectStatus[] = ['draft', 'in_progress', 'generating', 'ready']
@@ -169,6 +173,27 @@ export function useUpdateProject(id: string) {
       )
       void refreshLists(queryClient, workspaceId)
     },
+  })
+}
+
+export interface VideoEstimate {
+  duration_s: number
+  /** Seulement les qualités proposées, avec le prix du modèle le moins cher. */
+  qualities: { quality: VideoQuality; credits: number }[]
+}
+
+/** Prix de la vidéo dans chaque qualité ; ne réserve rien. */
+export function useVideoEstimate(durationS: number, ratio: ProjectRatio) {
+  return useQuery({
+    queryKey: ['catalog', 'estimate-video', durationS, ratio],
+    queryFn: () =>
+      apiFetch<VideoEstimate>('/projects/estimate-video', {
+        method: 'POST',
+        json: { duration_s: durationS, ratio },
+      }),
+    staleTime: 5 * 60_000,
+    // Les anciens prix restent affichés pendant le calcul des nouveaux.
+    placeholderData: keepPreviousData,
   })
 }
 

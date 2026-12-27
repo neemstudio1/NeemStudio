@@ -23,14 +23,14 @@ const STATUS: Record<JobStatus, { label: string; variant: BadgeVariant; icon: Ic
 }
 
 function costOf(job: Job): string | null {
-  const charged = Number(job.credits_charged)
-  const cost = charged || Number(job.credits_estimated)
+  const charged = job.credits_charged
+  const cost = charged || job.credits_estimated
   if (cost === 0) return null
   // Un job raté ou annulé ne montre que ce qui a vraiment été débité.
   if (!charged && (job.status === 'failed' || job.status === 'cancelled')) {
     return 'Aucun crédit débité'
   }
-  return `${cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} cr`
+  return `${cost.toLocaleString('fr-FR')} cr`
 }
 
 function Thumbnail({ job }: { job: Job }) {

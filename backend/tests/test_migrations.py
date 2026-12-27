@@ -4,6 +4,7 @@ import asyncio
 from typing import Any
 
 import asyncpg
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -138,4 +139,74 @@ def test_owner_migration_keeps_existing_data(migrated_db: str) -> None:
         ) == [("b",), ("a",), ("a",)]
     finally:
         sql("TRUNCATE users, workspaces, memberships, invitations CASCADE")
+        command.upgrade(config, "head")
+
+
+def test_credits_entiers_garde_solde_et_journal_d_accord(migrated_db: str) -> None:
+    """0015 : montants arrondis à l'entier supérieur, solde recalculé depuis le journal."""
+    config = alembic_config(migrated_db)
+    dsn = make_url(migrated_db).set(drivername="postgresql").render_as_string(hide_password=False)
+
+    async def query(statement: str) -> list[tuple[Any, ...]]:
+        conn = await asyncpg.connect(dsn)
+        try:
+            return [tuple(row) for row in await conn.fetch(statement)]
+        finally:
+            await conn.close()
+
+    async def run(script: str) -> None:
+        conn = await asyncpg.connect(dsn)
+        try:
+            await conn.execute(script)
+        finally:
+            await conn.close()
+
+    account = "SELECT balance, reserved FROM credit_accounts"
+    ledger = (
+        "SELECT entry_type, delta_balance, delta_reserved, balance_after, reserved_after "
+        "FROM credit_ledger ORDER BY created_at"
+    )
+    command.downgrade(config, "0014")
+    try:
+        # Deux jobs à 1,5 crédit : le premier est débité, le second encore en cours.
+        asyncio.run(
+            run("""
+            INSERT INTO workspaces (id, name, kind)
+                VALUES ('00000000-0000-0000-0000-000000000001', 'Atelier', 'brand');
+            INSERT INTO credit_accounts (workspace_id, balance, reserved)
+                SELECT id, 48.5, 1.5 FROM workspaces;
+            INSERT INTO jobs (id, workspace_id, kind, status, input, credits_estimated,
+                              credits_charged, finished_at, next_run_at)
+                SELECT ('00000000-0000-0000-0000-00000000001' || n)::uuid, w.id, 'demo.sleep',
+                       CASE n WHEN 1 THEN 'succeeded' ELSE 'running' END, '{}', 1.5,
+                       CASE n WHEN 1 THEN 1.5 ELSE 0 END, CASE n WHEN 1 THEN now() END,
+                       CASE n WHEN 2 THEN now() END
+                FROM workspaces w, generate_series(1, 2) n;
+            INSERT INTO credit_ledger (workspace_id, entry_type, delta_balance, delta_reserved,
+                                       balance_after, reserved_after, job_id, job_run, reason)
+                SELECT '00000000-0000-0000-0000-000000000001', t.*, 'test'
+                FROM (VALUES
+                    ('welcome', 50, 0, 50, 0, NULL::uuid, NULL::int),
+                    ('reserve', 0, 1.5, 50, 1.5, '00000000-0000-0000-0000-000000000011', 1),
+                    ('reserve', 0, 1.5, 50, 3, '00000000-0000-0000-0000-000000000012', 1),
+                    ('capture', -1.5, -1.5, 48.5, 1.5, '00000000-0000-0000-0000-000000000011', 1)
+                ) t;
+            """)
+        )
+        command.upgrade(config, "head")
+        assert asyncio.run(query(account)) == [(48, 2)]
+        assert asyncio.run(query(ledger)) == [
+            ("welcome", 50, 0, 50, 0),
+            ("reserve", 0, 2, 50, 2),
+            ("reserve", 0, 2, 50, 4),
+            ("capture", -2, -2, 48, 2),
+        ]
+        jobs = "SELECT credits_estimated, credits_charged FROM jobs ORDER BY id"
+        assert asyncio.run(query(jobs)) == [(2, 2), (2, 0)]
+        with pytest.raises(asyncpg.PostgresError, match="ajout seul"):  # déclencheur rétabli
+            asyncio.run(run("UPDATE credit_ledger SET reason = 'x'"))
+        command.downgrade(config, "0014")
+        assert asyncio.run(query(account)) == [(48, 2)]
+    finally:
+        asyncio.run(run("TRUNCATE workspaces, jobs, credit_accounts, credit_ledger CASCADE"))
         command.upgrade(config, "head")

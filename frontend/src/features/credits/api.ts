@@ -4,12 +4,12 @@ import { workspaceKey } from '@/features/accounts/api'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 import { ApiError, apiFetch } from '@/lib/api/client'
 
-/** Montants : décimaux envoyés en texte par l'API (« 44.00 »). */
+/** Montants : toujours des crédits entiers. */
 export interface Balance {
-  balance: string
-  reserved: string
+  balance: number
+  reserved: number
   /** Solde affiché : ce qui peut encore être dépensé. */
-  available: string
+  available: number
 }
 
 export type EntryType = 'welcome' | 'grant' | 'reserve' | 'capture' | 'release' | 'refund'
@@ -22,7 +22,7 @@ export interface LedgerLine {
   project_id: string | null
   project_name: string | null
   /** Négatif pour une génération. */
-  amount: string
+  amount: number
   jobs: number
   jobs_launched: number
 }
@@ -42,14 +42,14 @@ export interface EstimateItem {
 }
 
 export interface Estimate {
-  total: string
-  items: { model_id: string; credits: string }[]
+  total: number
+  items: { model_id: string; credits: number }[]
 }
 
 export interface MissingCredits {
-  needed: string
-  available: string
-  missing: string
+  needed: number
+  available: number
+  missing: number
 }
 
 const creditsKey = (workspaceId: string) => workspaceKey(workspaceId, 'credits')
@@ -97,10 +97,12 @@ export function refreshCredits(queryClient: QueryClient, workspaceId: string) {
 /** Crédits manquants, si l'API a refusé une action faute de solde (402). */
 export function missingCredits(error: unknown): MissingCredits | null {
   if (!(error instanceof ApiError) || error.status !== 402) return null
-  return (error.details as MissingCredits | undefined) ?? { needed: '', available: '', missing: '' }
+  return (error.details as MissingCredits | undefined) ?? { needed: 0, available: 0, missing: 0 }
 }
 
-/** 53,2 · 1 250 : comme à l'écran. */
-export function formatCredits(value: string | number): string {
-  return Number(value).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+const AMOUNT = new Intl.NumberFormat('fr-FR')
+
+/** 53 · 1 250 : comme à l'écran. */
+export function formatCredits(value: number): string {
+  return AMOUNT.format(value)
 }

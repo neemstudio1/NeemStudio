@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 from app.modules.accounts.router import router as accounts_router
+from app.modules.casting.router import router as casting_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.creative.router import router as creative_router
 from app.modules.credits.router import router as credits_router
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     api.include_router(products_router)
     api.include_router(creative_router)
     api.include_router(talents_router)
+    api.include_router(casting_router)
     api.include_router(jobs_router)
     api.include_router(credits_router)
     if not settings.is_production:

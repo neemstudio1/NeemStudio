@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.ai_gateway.errors import ProviderError
 from app.modules.ai_gateway.service import get_llm
+from app.modules.catalog import service as catalog
 from app.modules.jobs.registry import JobHandler, Output, register
 from app.modules.jobs.rules import MAX_ATTEMPTS
 from app.modules.jobs.runner import JobRun
@@ -158,8 +159,10 @@ async def analyze_link(run: JobRun) -> Output:
     """
     page = await _read(run, str(run.input["url"]))
     await run.report_progress(60, "Remplissage de la fiche…")
+    async with run.tools.sessions() as db:
+        model = await catalog.llm_of_job(db, run.job.model_id)
     try:
-        result = await analysis.analyze(get_llm(run.tools.settings), page)
+        result = await analysis.analyze(get_llm(model.provider_ref, run.tools.settings), page)
     except ProviderError as exc:
         if exc.retryable and run.job.attempts < MAX_ATTEMPTS:
             raise  # nouvel essai plus tard ; la page ne sera pas relue

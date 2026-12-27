@@ -1,4 +1,4 @@
-import type { AiModel, Casting, FormatChannel, StudioCategory } from './api'
+import type { Casting, FormatChannel, StudioCategory } from './api'
 
 export const STUDIO_FILTERS: readonly { value: 'all' | StudioCategory; label: string }[] = [
   { value: 'all', label: 'Tous' },
@@ -34,16 +34,8 @@ export const FORMAT_CATEGORIES: Record<FormatChannel, readonly { value: string; 
     ],
   }
 
-const UNIT_LABEL: Record<AiModel['pricing_unit'], string> = {
-  per_image: 'image',
-  per_5s_video: '5 s de vidéo',
-  per_1000_chars: '1 000 caractères',
-  per_1000_tokens: '1 000 jetons',
-}
-
-/** « 1,5 crédit / image », « 6 crédits / 5 s de vidéo ». */
-export function costLabel(model: Pick<AiModel, 'credit_cost' | 'pricing_unit'>): string {
-  const cost = Number(model.credit_cost)
-  const amount = cost.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
-  return `${amount} crédit${cost >= 2 ? 's' : ''} / ${UNIT_LABEL[model.pricing_unit]}`
+/** « Gratuit », « 1 crédit », « 25 crédits ». */
+export function costLabel(credits: number): string {
+  if (credits === 0) return 'Gratuit'
+  return `${credits.toLocaleString('fr-FR')} crédit${credits >= 2 ? 's' : ''}`
 }

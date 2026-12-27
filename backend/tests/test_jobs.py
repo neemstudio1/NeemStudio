@@ -9,7 +9,6 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 import fakeredis
@@ -53,7 +52,7 @@ from tests.test_media import FakeStorage
 Sessions = async_sessionmaker[AsyncSession]
 Json = dict[str, Any]
 CATALOG = load_catalog()
-SEEDANCE = next(model.id for model in CATALOG.models if model.name == "Seedance 2.5")
+VIDEO = next(model.id for model in CATALOG.models if model.name == "MiniMax H3 Max")
 IMAGE = MediaRef("https://stockage.test/a.png")
 KIND = "test.job"
 
@@ -304,7 +303,7 @@ async def test_transitions(db_session: AsyncSession) -> None:
     assert {(a.value, b.value) for a, targets in TRANSITIONS.items() for b in targets} == allowed
     for current in JobStatus:
         for to in JobStatus:
-            job = Job(id=uuid.uuid4(), status=current, input={}, credits_estimated=Decimal(0))
+            job = Job(id=uuid.uuid4(), status=current, input={}, credits_estimated=0)
             if (current.value, to.value) in allowed:
                 await change_status(db_session, job, to)
                 assert job.status is to
@@ -390,7 +389,7 @@ async def studio(sessions: Sessions, monkeypatch: pytest.MonkeyPatch) -> Studio:
 
 
 async def test_generation_suivie_puis_enregistree(bench: Bench, studio: Studio) -> None:
-    job = await bench.step(await bench.create(KIND, model_id=SEEDANCE))
+    job = await bench.step(await bench.create(KIND, model_id=VIDEO))
     assert (job.status, job.provider, job.provider_model) == (JobStatus.RUNNING, "fake", "video")
     assert job.provider_job_id
     assert delay(job) == pytest.approx(10, abs=3)  # prochaine vérification
@@ -408,13 +407,13 @@ async def test_generation_suivie_puis_enregistree(bench: Bench, studio: Studio) 
 
 async def test_panne_du_suivi_ne_repaie_pas(bench: Bench, studio: Studio) -> None:
     studio.poll_errors = [ProviderFailed(), ProviderRateLimited()]
-    job = await bench.finish(await bench.create(KIND, model_id=SEEDANCE))
+    job = await bench.finish(await bench.create(KIND, model_id=VIDEO))
     assert (job.status, job.attempts, studio.paid) == (JobStatus.SUCCEEDED, 1, 1)
 
 
 async def test_generation_echouee_est_redemandee(bench: Bench, studio: Studio) -> None:
     studio.fail_rate = 1
-    job = await bench.step(await bench.create(KIND, model_id=SEEDANCE))
+    job = await bench.step(await bench.create(KIND, model_id=VIDEO))
     await bench.change(job)
     job = await bench.step(job)
     assert (job.status, job.provider, job.attempts) == (JobStatus.RUNNING, None, 1)
@@ -427,7 +426,7 @@ async def test_generation_echouee_est_redemandee(bench: Bench, studio: Studio) -
 
 async def test_generation_trop_longue(bench: Bench, studio: Studio) -> None:
     studio.delay_s = 600
-    job = await bench.step(await bench.create(KIND, model_id=SEEDANCE))
+    job = await bench.step(await bench.create(KIND, model_id=VIDEO))
     await bench.change(job, started_at=datetime.now(UTC) - timedelta(seconds=30))
     job = await bench.step(job)
     assert (job.status, job.progress_message) == (JobStatus.RUNNING, "Génération en cours")
@@ -438,7 +437,7 @@ async def test_generation_trop_longue(bench: Bench, studio: Studio) -> None:
 
 
 async def test_arret_pendant_l_envoi_ne_paie_pas_deux_fois(bench: Bench, studio: Studio) -> None:
-    job = await bench.create(KIND, model_id=SEEDANCE)
+    job = await bench.create(KIND, model_id=VIDEO)
     await bench.change(job, status=JobStatus.RUNNING, attempts=1, provider="fake")
     job = await bench.step(job)
     assert (job.status, job.error_code, studio.paid) == (JobStatus.FAILED, "submission_lost", 0)
@@ -446,7 +445,7 @@ async def test_arret_pendant_l_envoi_ne_paie_pas_deux_fois(bench: Bench, studio:
 
 async def test_envoi_sans_reponse_n_est_pas_relance(bench: Bench, studio: Studio) -> None:
     studio.error = ProviderTimeout(retryable=False)
-    job = await bench.finish(await bench.create(KIND, model_id=SEEDANCE))
+    job = await bench.finish(await bench.create(KIND, model_id=VIDEO))
     assert (job.status, studio.paid) == (JobStatus.FAILED, 1)
 
 
@@ -520,7 +519,7 @@ async def test_resultat_non_enregistre_repris_sans_repayer(
 
     with monkeypatch.context() as outage:
         outage.setattr(FakeStorage, "write", broken)
-        job = await bench.finish(await bench.create(KIND, aicha.workspace, model_id=SEEDANCE))
+        job = await bench.finish(await bench.create(KIND, aicha.workspace, model_id=VIDEO))
     assert (job.status, job.error_code, job.attempts) == (JobStatus.FAILED, RESULT_NOT_SAVED, 4)
     async with bench.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Media)) == 0
@@ -587,6 +586,9 @@ async def test_sans_redis_l_api_repond(
         raise ConnectionError("redis")
 
     monkeypatch.setattr(tasks, "send", refuse)
+    # Journal neuf : celui du module a pu être mis en cache par un test précédent
+    # (cache_logger_on_first_use), et capture_logs ne verrait plus ses messages.
+    monkeypatch.setattr(events, "logger", structlog.get_logger("app.jobs"))
     user = await User(api, tokens, "aicha@neem.studio").login()
     with structlog.testing.capture_logs() as logs:
         assert (await user.call("POST", "/jobs/demo", {"seconds": 0})).status_code == 201
@@ -688,7 +690,7 @@ async def test_creation_controlee(bench: Bench) -> None:
         await bench.create("rien.du_tout")
     # Coût réservé au lancement : un espace sans crédits est refusé (voir test_credits.py).
     with pytest.raises(AppError, match="insuffisants"):
-        await bench.create(DEMO_FFMPEG, credits_estimated=Decimal("1.5"))
+        await bench.create(DEMO_FFMPEG, credits_estimated=2)
 
 
 async def test_sans_redis_le_job_va_jusqu_au_bout(monkeypatch: pytest.MonkeyPatch) -> None:

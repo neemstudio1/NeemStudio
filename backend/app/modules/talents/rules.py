@@ -54,3 +54,22 @@ SAMPLE_TEXT = {
     "produits.",
     "en": "Hi, I’m {name}. I’m a {role} from {city}, and I can’t wait to present your products.",
 }
+
+
+class Gender(StrEnum):
+    """Genre du talent créé : choisit les voix proposées et guide les images."""
+
+    FEMALE = "female"
+    MALE = "male"
+
+
+# ── Création d'un talent (étape Casting) ─────────────────────────────────────
+
+CREATE = "talent.create"
+# Prix client : portrait + fiche (4 vues) + 3 voix proposées, comme le prototype.
+CREATE_COST = 6
+DESCRIPTION_MAX = 600
+VOICE_PROPOSALS = 3
+# Langues et tags proposés par l'IA pour un talent.
+LANGUAGES_MAX = 4
+TAGS_MAX = 4

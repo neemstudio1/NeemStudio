@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
@@ -12,14 +11,14 @@ class BalanceOut(BaseModel):
     """`available` est le solde affiché au client ; `reserved`, ce que ses jobs en cours ont mis
     de côté."""
 
-    balance: Decimal
-    reserved: Decimal
-    available: Decimal
+    balance: int
+    reserved: int
+    available: int
 
     @classmethod
     def of(cls, account: CreditAccount | None) -> "BalanceOut":
         if account is None:
-            return cls(balance=Decimal(0), reserved=Decimal(0), available=Decimal(0))
+            return cls(balance=0, reserved=0, available=0)
         return cls(balance=account.balance, reserved=account.reserved, available=account.available)
 
 
@@ -33,7 +32,7 @@ class LedgerLine(BaseModel):
     project_id: uuid.UUID | None
     project_name: str | None
     # Négatif pour une génération.
-    amount: Decimal
+    amount: int
     # Jobs débités dans cette ligne, sur combien lancés ensemble (0 hors génération).
     jobs: int
     jobs_launched: int
@@ -62,15 +61,15 @@ class EstimateIn(BaseModel):
 
 class EstimatedItem(BaseModel):
     model_id: uuid.UUID
-    credits: Decimal
+    credits: int
 
 
 class EstimateOut(BaseModel):
-    total: Decimal
+    total: int
     items: list[EstimatedItem]
 
 
 class GrantIn(BaseModel):
     workspace_id: uuid.UUID
-    amount: Decimal = Field(gt=0, le=1_000_000, decimal_places=2)
+    amount: int = Field(gt=0, le=1_000_000)
     reason: str = Field(min_length=1, max_length=200)

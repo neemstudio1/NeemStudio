@@ -1,0 +1,20 @@
+# Voix proposées à la création d'un talent (étape Casting) : les voix de la bibliothèque
+# ElevenLabs déjà ajoutées au compte NEEM pour les 12 talents publics. On en propose 3, les plus
+# proches du talent créé (genre, âge, langue). Ajouter une voix : l'ajouter au compte ElevenLabs,
+# puis ici. id : voice_id chez ElevenLabs.
+#
+# gender : female | male. age : âge apparent de la voix. language : fr | en.
+
+voices:
+- {id: 2mKBTbY0l488i1XZBHuM, name: Sandra Madie, label: Douce · FR-CI, gender: female, age: 26, language: fr}
+- {id: EXSbulqzBlzMUWQhag8z, name: Awa, label: Lumineuse · FR-TG, gender: female, age: 27, language: fr}
+- {id: Vza9yt3uSx3RXnRx6YfI, name: Fatou, label: Chaude · FR-SN, gender: female, age: 45, language: fr}
+- {id: vUH2A53pJe77Jd2xNGHv, name: Shana, label: Claire · FR-MA, gender: female, age: 30, language: fr}
+- {id: bm5UYAmfvpfXV2BVwCRY, name: Aissatou, label: Pétillante · FR-SN, gender: female, age: 29, language: fr}
+- {id: 4SFJvuIUvxaPLgk8FoK3, name: Alimata, label: Claire · FR-SN, gender: female, age: 25, language: fr}
+- {id: HxtSj8afoLyuiTlf3fcY, name: Lumina, label: Intense · EN-NG, gender: female, age: 31, language: en}
+- {id: CaroURy2Tqx0hGMqPyp8, name: Taiwo, label: Grave · EN-GH, gender: male, age: 32, language: en}
+- {id: fsYODoWLWYJ5ai6CAN3M, name: Tony, label: Vive · FR-CM, gender: male, age: 22, language: fr}
+- {id: kRnE5e47lbU8Zg2MPQPm, name: Moussa, label: Ronde · FR-ML, gender: male, age: 38, language: fr}
+- {id: 8SX4tmi3JMQl9M0f6Ixd, name: Aziz, label: Chaude · FR-SN, gender: male, age: 34, language: fr}
+- {id: 8P18CIVcRlwP98FOjZDm, name: Ola, label: Grave · EN-NG, gender: male, age: 35, language: en}

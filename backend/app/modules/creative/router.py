@@ -33,7 +33,9 @@ async def generate(
     background: BackgroundTasks,
 ) -> JobOut:
     """Lance l'écriture des versions (job script.generate). Suivi en direct par job.*."""
-    job = await service.start_generation(db, ctx, project_id, replace=body.replace)
+    job = await service.start_generation(
+        db, ctx, project_id, replace=body.replace, model_id=body.model_id
+    )
     background.add_task(tasks.launch, job)
     return job
 

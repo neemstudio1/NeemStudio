@@ -53,8 +53,6 @@ class Settings(BaseSettings):
     AI_FAKE_FAIL_RATE: float = Field(default=0.0, ge=0, le=1)
     # Clé de chaque agrégateur décrit dans ai_gateway/aggregators/ : AI_KEYS__<NOM>=…
     AI_KEYS: dict[str, SecretStr] = {}
-    # Modèle de texte : « <agrégateur>:<modèle chez lui> ».
-    AI_LLM: str = ""
     # Voix : « <agrégateur>:<modèle> », ex. elevenlabs:eleven_multilingual_v2
     AI_TTS: str = ""
 
@@ -80,7 +78,11 @@ class Settings(BaseSettings):
     CELERY_TASK_ALWAYS_EAGER: bool = False
 
     # Crédits offerts à l'espace personnel d'un nouveau compte (les autres espaces partent de 0).
-    WELCOME_CREDITS: Decimal = Field(default=Decimal(50), ge=0)
+    WELCOME_CREDITS: int = Field(default=50, ge=0)
+    # Prix client d'un modèle : coût chez le fournisseur (dollars) x marge / valeur d'un crédit.
+    # Après un changement, relancer scripts/seed_catalog.py.
+    CREDIT_MARGIN: Decimal = Field(default=Decimal(3), gt=0)
+    CREDIT_VALUE_USD: Decimal = Field(default=Decimal("0.10"), gt=0)
 
     # Adresse publique du frontend, pour les liens envoyés par e-mail.
     APP_URL: str = "http://localhost:5173"
@@ -106,6 +108,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.ENV == "production"
+
+    @property
+    def model_environment(self) -> Literal["development", "production"]:
+        """Quels modèles d'IA proposer : hors production, les moins chers (data/models.yaml)."""
+        return "production" if self.is_production else "development"
 
 
 @lru_cache

@@ -1,7 +1,8 @@
 # 001 : agrégateurs d'IA
 
 - **Date** : 20 décembre 2026
-- **Statut** : accepté ; choix de l'agrégateur à faire
+- **Statut** : accepté. Depuis le 27 décembre 2026 : **fal.ai** pour les images et les vidéos,
+  Gemini en direct pour les textes, ElevenLabs en direct pour les voix
 
 ## Décision
 
@@ -18,7 +19,7 @@ chaque modèle, endroit où lire le résultat, le coût et les erreurs.
    de l'agrégateur.
 2. Mettre sa clé dans `backend/.env` : `AI_KEYS__<NOM>=…`
 3. Relier nos modèles dans `catalog/data/models.yaml` : `provider_ref: "<nom>:<modèle>"`, puis
-   relancer `scripts/seed_catalog.py`. Pour les textes : `AI_LLM=<nom>:<modèle>`.
+   relancer `scripts/seed_catalog.py`.
 4. Essayer : `uv run python scripts/try_provider.py --mode real …` (payant).
 
 Changer d'agrégateur pour un modèle revient à changer son `provider_ref`. `ai_models.provider` reste
@@ -57,6 +58,9 @@ coût réel par demande, durée de conservation des fichiers, webhooks signés.
 
 ## Ordre de grandeur des coûts
 
+> Tableau d'époque, gardé pour mémoire. Les modèles retenus et leurs prix à jour sont dans
+> `catalog/data/models.yaml` : le prix client se calcule maintenant à partir de notre coût.
+
 Prix publics relevés chez fal.ai le 20 décembre 2026, en 720p (1080p pour MAGI-2) et sans son. Ils
 changent souvent, et d'un agrégateur à l'autre.
 
@@ -75,9 +79,6 @@ changent souvent, et d'un agrégateur à l'autre.
 | Eleven v4 | `elevenlabs/tts/eleven-v4` | 0,08 $ les 1 000 caractères | 3 crédits |
 | MiniMax Speech HD | `fal-ai/minimax/speech-2.8-hd` | 0,10 $ les 1 000 caractères | 2 crédits |
 | Seed Speech | `fal-ai/bytedance/seed-speech/tts/v2` | 0,03 $ les 1 000 caractères | 1,5 crédit |
-
-**À revoir avant J11 (débit des crédits) : les prix clients ne suivent pas nos coûts.** Seedance 2.5
-nous coûte plus de 5 fois Kling 3.0, mais se vend moins cher (6 crédits contre 8).
 
 Autres points à surveiller :
 

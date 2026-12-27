@@ -17,6 +17,7 @@ import pytest
 import respx
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -24,7 +25,9 @@ from app.main import create_app
 from app.modules.ai_gateway.errors import ProviderFailed
 from app.modules.ai_gateway.interfaces import LLMMessage, LLMProvider, LLMResult
 from app.modules.catalog import service as catalog_service
+from app.modules.catalog.rules import ModelKind
 from app.modules.catalog.seed import load_catalog, seed_catalog
+from app.modules.credits.models import CreditAccount
 from app.modules.jobs import tasks
 from app.modules.jobs.models import Job
 from app.modules.jobs.runner import Tools, execute
@@ -640,7 +643,7 @@ async def test_lien_shopify_remplit_la_fiche(aicha: User, worker: Tools, llm: St
     assert "<shopify>" in sent and "<page>" in sent and "My partner finally sleeps" in sent
     async with worker.sessions() as db:
         job = await db.get_one(Job, uuid.UUID(sheet["analysis_job"]["id"]))
-        assert job.credits_charged == 0  # gratuit pour l'utilisateur
+        assert job.credits_charged == 1  # le prix affiché du modèle de texte
         assert job.provider_cost_usd == Decimal("0.002")  # l'appel à l'IA
 
     # Le prix reste à confirmer jusqu'au clic.
@@ -650,6 +653,42 @@ async def test_lien_shopify_remplit_la_fiche(aicha: User, worker: Tools, llm: St
         "PATCH", f"/products/{product['id']}", {"price_amount": 2995, "price_currency": "USD"}
     )
     assert edited["price_status"] == "to_confirm"
+
+
+async def test_choisir_le_modele_de_l_analyse(aicha: User, kofi: User, sessions: Sessions) -> None:
+    models = {(m.name, m.kind): str(m.id) for m in CATALOG.models}
+    flash = models["Gemini 2.5 Flash", ModelKind.LLM]
+    product = await aicha.ok("POST", "/products", {})
+    project = await aicha.ok("POST", "/projects", {"studio_id": UGC})
+    path = f"/products/{product['id']}/analyze"
+    for refused in (
+        models["FLUX schnell", ModelKind.IMAGE],  # ne fait pas de texte
+        models["Gemini 3.8 Flash", ModelKind.LLM],  # inactif hors production
+    ):
+        response = await aicha.call("POST", path, {"url": HONEX, "model_id": refused})
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "model_unavailable"
+
+    # Le projet d'un autre espace n'est pas touché, et rien n'est lancé.
+    other = await kofi.ok("POST", "/projects", {"studio_id": UGC})
+    body = {"url": HONEX, "model_id": flash, "project_id": other["id"]}
+    assert (await aicha.call("POST", path, body)).status_code == 404
+
+    job = await aicha.ok("POST", path, {**body, "project_id": project["id"]})
+    assert (job["model_id"], job["credits_estimated"]) == (flash, 1)
+    assert (await aicha.ok("GET", "/credits/balance"))["reserved"] == 1
+    # L'étape retient le dernier modèle choisi.
+    saved = await aicha.ok("GET", f"/projects/{project['id']}")
+    assert saved["steps"][0]["data"]["models"] == {"llm": flash}
+
+
+async def test_analyse_refusee_sans_credits(aicha: User, sessions: Sessions) -> None:
+    product = await aicha.ok("POST", "/products", {})
+    async with sessions() as db, db.begin():
+        await db.execute(update(CreditAccount).values(balance=0))
+    response = await aicha.call("POST", f"/products/{product['id']}/analyze", {"url": HONEX})
+    assert response.status_code == 402
+    assert response.json()["error"]["details"] == {"needed": 1, "available": 0, "missing": 1}
 
 
 @respx.mock

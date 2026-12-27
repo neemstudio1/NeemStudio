@@ -1,5 +1,4 @@
 import uuid
-from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -12,6 +11,7 @@ from app.modules.catalog.rules import (
     ProjectStep,
     ScriptKind,
     StudioCategory,
+    VideoQuality,
 )
 
 
@@ -62,9 +62,13 @@ class AiModelOut(BaseModel):
     provider: str
     kind: ModelKind
     pricing_unit: PricingUnit
-    credit_cost: Decimal
+    # Prix d'une unité (image, appel, seconde…), en crédits entiers ; 0 : gratuit.
+    credits: int
+    quality: VideoQuality | None
     durations_s: list[int] | None
     badge: str | None
+    # Proposé d'office pour son usage : badge « Recommandé », sinon le moins cher.
+    is_default: bool
 
 
 class AdFormatOut(BaseModel):

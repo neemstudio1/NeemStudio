@@ -162,12 +162,20 @@ describe('étape Produit', () => {
     renderAt(STEP)
     const link = await screen.findByLabelText(/Lien du produit/)
     await userEvent.type(link, 'https://honex.test/products/anti-snore')
-    await userEvent.click(screen.getByRole('button', { name: 'Analyser le lien' }))
+    // Le prix du bouton suit le modèle choisi, et ce modèle est envoyé.
+    expect(await screen.findByRole('button', { name: 'Analyser le lien · 1 crédit' })).toBeEnabled()
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Modèle d’IA' }),
+      'Gemini Fin · Top · 4 crédits',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Analyser le lien · 4 crédits' }))
     await waitFor(() => {
       expect(calls.some(({ path }) => path.endsWith('/analyze'))).toBe(true)
     })
     expect(calls.find(({ path }) => path.endsWith('/analyze'))?.body).toEqual({
       url: 'https://honex.test/products/anti-snore',
+      model_id: 'llm-fin',
+      project_id: PROJECT_ID,
     })
     const patch = projects.calls.find(({ method }) => method === 'PATCH')
     expect(patch?.body).toEqual({ product_id: PRODUCT_ID })

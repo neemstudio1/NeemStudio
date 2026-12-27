@@ -56,18 +56,41 @@ class ScriptKind(StrEnum):
 
 
 class ModelKind(StrEnum):
-    LLM = "llm"
-    IMAGE = "image"
-    VIDEO = "video"
+    """Ce que fait un modèle. Un modèle qui a deux usages a deux lignes, avec le même nom."""
+
+    LLM = "llm"  # textes : fiche produit, script
+    IMAGE = "image"  # image créée à partir d'un texte seul
+    IMAGE_EDIT = "image_edit"  # image créée à partir d'images de référence
+    VIDEO_REF = "video_ref"  # plans vidéo, avec des images de référence
     TTS = "tts"
     LIPSYNC = "lipsync"
 
 
 class PricingUnit(StrEnum):
     PER_IMAGE = "per_image"
-    PER_5S_VIDEO = "per_5s_video"
+    PER_SECOND = "per_second"
+    PER_CALL = "per_call"
     PER_1000_CHARS = "per_1000_chars"
     PER_1000_TOKENS = "per_1000_tokens"
+
+
+class VideoQuality(StrEnum):
+    Q360 = "360p"
+    Q480 = "480p"
+    Q720 = "720p"
+    Q1080 = "1080p"
+    Q4K = "4k"
+
+
+class ModelEnvironment(StrEnum):
+    """Où un modèle est proposé : voir Settings.model_environment."""
+
+    DEVELOPMENT = "development"
+    PRODUCTION = "production"
+
+
+# Le modèle qui porte ce badge est proposé d'office ; sinon, le moins cher.
+RECOMMENDED = "Recommandé"
 
 
 class FormatChannel(StrEnum):
