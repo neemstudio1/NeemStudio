@@ -1,6 +1,5 @@
 """Casting et références : vocabulaire, prix et limites. Seul endroit où on les décide."""
 
-from decimal import Decimal
 from enum import StrEnum
 
 
@@ -38,9 +37,9 @@ PACKSHOT = "refs.packshot"
 TALENT_PRODUCT = "refs.talent_product"
 SET_IMAGE = "refs.set"
 COST = {
-    PACKSHOT: Decimal("1.5"),
-    TALENT_PRODUCT: Decimal("1.5"),
-    SET_IMAGE: Decimal(3),
+    PACKSHOT: 2,
+    TALENT_PRODUCT: 2,
+    SET_IMAGE: 3,
 }
 JOB_TITLE = {
     PACKSHOT: "Packshot du produit",

@@ -2,14 +2,13 @@
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
-    Numeric,
+    Integer,
     SmallInteger,
     String,
     UniqueConstraint,
@@ -21,7 +20,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base, UUIDPrimaryKey, enum_check
 from app.modules.credits.rules import AMOUNTS_SQL, JOB_SQL, CreditEntryType
 
-Amount = Numeric(12, 2)
+# Un crédit ne se coupe pas : tous les montants sont entiers.
+Amount = Integer
 
 
 class CreditAccount(Base):
@@ -38,15 +38,15 @@ class CreditAccount(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
     )
     # Crédits de l'espace, réservations comprises. Égal à la somme du journal.
-    balance: Mapped[Decimal] = mapped_column(Amount, server_default=text("0"))
+    balance: Mapped[int] = mapped_column(Amount, server_default=text("0"))
     # Mis de côté par les jobs en cours.
-    reserved: Mapped[Decimal] = mapped_column(Amount, server_default=text("0"))
+    reserved: Mapped[int] = mapped_column(Amount, server_default=text("0"))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     @property
-    def available(self) -> Decimal:
+    def available(self) -> int:
         """Ce que le client peut encore dépenser : le solde affiché."""
         return self.balance - self.reserved
 
@@ -76,11 +76,11 @@ class CreditLedger(UUIDPrimaryKey, Base):
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
     entry_type: Mapped[CreditEntryType] = mapped_column(String(20))
-    delta_balance: Mapped[Decimal] = mapped_column(Amount)
-    delta_reserved: Mapped[Decimal] = mapped_column(Amount)
+    delta_balance: Mapped[int] = mapped_column(Amount)
+    delta_reserved: Mapped[int] = mapped_column(Amount)
     # État du compte juste après ce mouvement.
-    balance_after: Mapped[Decimal] = mapped_column(Amount)
-    reserved_after: Mapped[Decimal] = mapped_column(Amount)
+    balance_after: Mapped[int] = mapped_column(Amount)
+    reserved_after: Mapped[int] = mapped_column(Amount)
     # CASCADE, mais le déclencheur refuse de supprimer un job seul : il part avec son espace.
     # Pas d'index à part : l'unicité (job_id, job_run, entry_type) en sert.
     job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))

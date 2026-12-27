@@ -8,7 +8,8 @@ renvoyer) : elle est désactivée (is_active = false).
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from sqlalchemy import column, or_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
 from app.modules.catalog.models import AdFormat, AiModel, Studio
 from app.modules.catalog.profile import Profile
 from app.modules.catalog.rules import (
@@ -25,10 +27,12 @@ from app.modules.catalog.rules import (
     FORMAT_CATEGORIES,
     FormatChannel,
     FormatMediaKind,
+    ModelEnvironment,
     ModelKind,
     PricingUnit,
     StudioCategory,
     StudioStep,
+    VideoQuality,
 )
 from app.modules.media.storage import StorageBackend
 
@@ -88,8 +92,15 @@ class ModelEntry(BaseModel):
     provider: str = Field(max_length=60)
     provider_ref: str | None = Field(default=None, max_length=200, pattern=r"^[a-z0-9_]+:\S+$")
     kind: ModelKind
+    environments: list[ModelEnvironment] = Field(min_length=1)
     pricing_unit: PricingUnit
-    credit_cost: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    quality: VideoQuality | None = None
+    # Ce que le fournisseur nous facture par unité, où on l'a lu et quand. Jamais envoyé au client.
+    provider_cost_usd: Decimal | None = Field(default=None, ge=0)
+    source_url: str | None = None
+    cost_checked_at: date | None = None
+    # Prix en crédits par unité fixé à la main, au lieu du calcul.
+    credit_cost_override: Decimal | None = Field(default=None, ge=0, decimal_places=4)
     durations_s: list[int] | None = Field(default=None, min_length=1)
     badge: str | None = Field(default=None, max_length=20)
 
@@ -99,6 +110,24 @@ class ModelEntry(BaseModel):
         if durations is not None and any(duration <= 0 for duration in durations):
             raise ValueError("durées positives attendues")
         return durations
+
+    @model_validator(mode="after")
+    def _check(self) -> "ModelEntry":
+        if self.provider_cost_usd is None and self.credit_cost_override is None:
+            raise ValueError("provider_cost_usd ou credit_cost_override est obligatoire")
+        if self.provider_cost_usd is not None and not (self.source_url and self.cost_checked_at):
+            raise ValueError("source_url et cost_checked_at accompagnent provider_cost_usd")
+        if (self.kind is ModelKind.VIDEO_REF) != (self.quality is not None):
+            raise ValueError("quality : obligatoire pour video_ref, interdit sinon")
+        return self
+
+    def credit_cost(self, settings: Settings) -> Decimal:
+        """Crédits par unité : coût x CREDIT_MARGIN / CREDIT_VALUE_USD."""
+        cost = self.credit_cost_override
+        if cost is None:
+            assert self.provider_cost_usd is not None  # vérifié au chargement
+            cost = self.provider_cost_usd * settings.CREDIT_MARGIN / settings.CREDIT_VALUE_USD
+        return cost.quantize(Decimal("0.0001"), ROUND_HALF_UP)
 
 
 class FormatEntry(BaseModel):
@@ -259,9 +288,13 @@ async def _deactivate_missing(
     return len(result.all())
 
 
-async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> SeedReport:
-    """Met la base à l'image des YAML (dans la transaction de `db`)."""
+async def seed_catalog(
+    db: AsyncSession, catalog: Catalog | None = None, settings: Settings | None = None
+) -> SeedReport:
+    """Met la base à l'image des YAML (dans la transaction de `db`). Les prix en crédits et les
+    modèles actifs dépendent des réglages (marge, environnement)."""
     catalog = catalog or load_catalog()
+    settings = settings or get_settings()
     report = SeedReport()
 
     studio_rows = [
@@ -289,11 +322,17 @@ async def seed_catalog(db: AsyncSession, catalog: Catalog | None = None) -> Seed
 
     model_rows = [
         {
-            **entry.model_dump(exclude={"badge"}),
+            "id": entry.id,
+            "name": entry.name,
+            "provider": entry.provider,
+            "provider_ref": entry.provider_ref,
             "kind": entry.kind.value,
             "pricing_unit": entry.pricing_unit.value,
+            "quality": entry.quality.value if entry.quality else None,
+            "credit_cost": entry.credit_cost(settings),
+            "durations_s": entry.durations_s,
             "badge": entry.badge,
-            "is_active": True,
+            "is_active": settings.model_environment in entry.environments,
             "sort_order": position,
         }
         for position, entry in enumerate(catalog.models)

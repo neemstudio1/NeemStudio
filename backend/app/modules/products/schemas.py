@@ -128,6 +128,10 @@ class AnalyzeIn(BaseModel):
     url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
     # « Relancer l'analyse » : relit la page même si elle a été lue il y a moins de 24 h.
     force: bool = False
+    # Modèle de texte choisi ; absent : celui proposé d'office.
+    model_id: uuid.UUID | None = None
+    # Projet d'où part l'analyse : son étape Produit retient le modèle choisi.
+    project_id: uuid.UUID | None = None
 
 
 class PhotosIn(BaseModel):

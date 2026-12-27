@@ -121,11 +121,8 @@ export function useGenerateScript(projectId: string) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
-    mutationFn: (replace: boolean) =>
-      apiFetch<Job>(`/projects/${projectId}/script/generate`, {
-        method: 'POST',
-        json: { replace },
-      }),
+    mutationFn: (json: { replace: boolean; model_id?: string | undefined }) =>
+      apiFetch<Job>(`/projects/${projectId}/script/generate`, { method: 'POST', json }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: scriptKey(workspaceId, projectId) }),
   })
 }

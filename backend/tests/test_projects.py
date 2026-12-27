@@ -15,13 +15,14 @@ from app.main import create_app
 from app.modules.accounts.models import ASSIGNABLE_ROLES, Membership, MembershipRole
 from app.modules.casting import service as casting_service
 from app.modules.catalog import service as catalog_service
-from app.modules.catalog.models import Studio
+from app.modules.catalog.models import AiModel, Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
 from app.modules.creative import service as creative_service
 from app.modules.media.storage import get_storage
 from app.modules.products import service as products_service
 from app.modules.projects import workflow
 from app.modules.projects.models import Project, ProjectVersion
+from app.modules.projects.rules import ProjectStatus
 from tests.conftest import TokenFactory
 from tests.test_media import FakeStorage
 
@@ -441,3 +442,53 @@ async def test_le_projet_prend_le_nom_de_son_produit(aicha: User, client: AsyncC
     await aicha.call("PATCH", f"/{project['id']}", {"name": "Campagne Noël"})
     await client.patch(f"/api/products/{product['id']}", json={"name": "Huile"}, headers=headers)
     assert (await aicha.get(project))["name"] == "Campagne Noël"
+
+
+# ── Qualité de la vidéo ──────────────────────────────────────────────────────
+
+
+async def test_qualite_de_la_video(aicha: User, sessions: Sessions) -> None:
+    project = await aicha.create()
+    # Hors production, la moins chère est proposée d'office.
+    assert (project["video_quality"], project["can_change_quality"]) == ("360p", True)
+    changed = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "1080p"})
+    assert changed.status_code == 200
+    assert (await aicha.get(project))["video_quality"] == "1080p"
+    copy = (await aicha.call("POST", f"/{project['id']}/duplicate")).json()
+    assert copy["video_quality"] == "1080p"
+    unknown = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "8k"})
+    assert unknown.status_code == 422
+
+    async with sessions() as db, db.begin():
+        await db.execute(update(AiModel).where(AiModel.quality == "4k").values(is_active=False))
+    refused = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "4k"})
+    assert error(refused) == (422, "quality_unavailable")
+
+    async with sessions() as db, db.begin():
+        await db.execute(update(Project).values(status=ProjectStatus.GENERATING))
+    locked = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "720p"})
+    assert error(locked) == (409, "quality_locked")
+    # La même valeur renvoyée par l'écran ne bloque pas le reste du formulaire.
+    same = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "1080p", "name": "Été"})
+    assert same.status_code == 200 and same.json()["can_change_quality"] is False
+
+
+async def test_estimer_la_video(aicha: User, sessions: Sessions) -> None:
+    body = {"duration_s": 30, "ratio": "9:16"}
+    estimate = (await aicha.call("POST", "/estimate-video", body)).json()
+    assert estimate == {
+        "duration_s": 30,
+        "qualities": [
+            {"quality": "360p", "credits": 25},
+            {"quality": "480p", "credits": 45},
+            {"quality": "720p", "credits": 72},
+            {"quality": "1080p", "credits": 111},
+            {"quality": "4k", "credits": 222},
+        ],
+    }
+    one = await aicha.call("POST", "/estimate-video", {**body, "quality": "480p"})
+    assert one.json()["qualities"] == [{"quality": "480p", "credits": 45}]
+    async with sessions() as db, db.begin():
+        await db.execute(update(AiModel).where(AiModel.quality == "4k").values(is_active=False))
+    missing = await aicha.call("POST", "/estimate-video", {**body, "quality": "4k"})
+    assert error(missing) == (422, "quality_unavailable")

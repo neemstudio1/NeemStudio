@@ -300,3 +300,31 @@ it('timeAgo écrit une date relative en français', () => {
   expect(timeAgo('2026-12-18T11:00:00Z', now)).toBe('hier')
   expect(timeAgo('2026-11-21T11:00:00Z', now)).toBe('21 nov. 2026')
 })
+
+describe('qualité de la vidéo', () => {
+  const quality = (name: RegExp) => screen.findByRole('radio', { name })
+
+  it('montre le prix de chaque qualité et l’estimation suit le choix et la durée', async () => {
+    api.projects = [makeProject(0, { target_duration_s: 15 })]
+    renderAt(url('produit'))
+    expect(await quality(/360p.*à partir de 15 crédits/)).toBeChecked()
+    expect(screen.queryByRole('radio', { name: /1080p/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Vidéo : environ 15 crédits')).toBeVisible()
+    expect(screen.getByText(/Fiches, voix et montage en plus\. Solde : 50 crédits/)).toBeVisible()
+
+    await userEvent.click(await quality(/720p/))
+    expect(await screen.findByText('Vidéo : environ 45 crédits')).toBeVisible()
+    expect(api.calls.find(({ method }) => method === 'PATCH')?.body).toEqual({
+      video_quality: '720p',
+    })
+    await userEvent.click(screen.getByRole('radio', { name: '60 s' }))
+    expect(await screen.findByText('Vidéo : environ 180 crédits')).toBeVisible()
+  })
+
+  it('ne se change plus quand la génération est lancée', async () => {
+    api.projects = [makeProject(0, { can_change_quality: false })]
+    renderAt(url('produit'))
+    expect(await quality(/360p/)).toBeDisabled()
+    expect(screen.getByText(/la qualité ne peut plus changer/)).toBeVisible()
+  })
+})

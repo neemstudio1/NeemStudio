@@ -608,7 +608,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("no_network")
 async def test_factice_texte_et_objet() -> None:
-    llm = get_llm()
+    llm = get_llm(None)
     assert isinstance(llm, FakeLLM)
     assert isinstance((await llm.complete(MESSAGES)).output, str)
     assert isinstance((await llm.complete(MESSAGES, Script)).output, Script)
@@ -616,17 +616,17 @@ async def test_factice_texte_et_objet() -> None:
 
 async def test_factice_echec_simule() -> None:
     settings = get_settings().model_copy(update={"AI_FAKE_FAIL_RATE": 1.0})
-    provider = build_provider(ModelKind.VIDEO, None, settings)
+    provider = build_provider(ModelKind.VIDEO_REF, None, settings)
     assert isinstance(provider, VideoProvider)
     done = await provider.refresh(await submit(provider))
     assert (done.status, done.output_urls) == (JobStatus.FAILED, ())
     with pytest.raises(ProviderFailed):
-        await get_llm(settings).complete(MESSAGES)
+        await get_llm(None, settings).complete(MESSAGES)
 
 
 async def test_factice_delai_simule() -> None:
     settings = get_settings().model_copy(update={"AI_FAKE_DELAY_S": 60.0})
-    provider = build_provider(ModelKind.VIDEO, None, settings)
+    provider = build_provider(ModelKind.VIDEO_REF, None, settings)
     assert isinstance(provider, VideoProvider)
     assert (await provider.refresh(await submit(provider))).status is JobStatus.RUNNING
 
@@ -648,7 +648,7 @@ async def test_factice_jusqu_au_media(db_session: AsyncSession) -> None:
     memory = MemoryStorage()
     storage: StorageBackend = memory  # type: ignore[assignment]
 
-    videos = await get_video_provider(db_session, MODELS["Seedance 2.5"].id)
+    videos = await get_video_provider(db_session, MODELS["Wan 3.0"].id)
     done = await wait(videos, await submit(videos), every_s=0)
     [media] = await save_outputs(
         db_session, storage, videos, done, workspace_id=workspace.id, kind=MediaKind.VIDEO
@@ -657,7 +657,7 @@ async def test_factice_jusqu_au_media(db_session: AsyncSession) -> None:
     assert (media.width, media.height, media.duration_ms) == (360, 640, 5000)
     assert media.storage_key in memory.files
 
-    images = await get_image_provider(db_session, MODELS["FLUX 3"].id)
+    images = await get_image_provider(db_session, MODELS["FLUX schnell"].id)
     done = await wait(images, await images.generate(PROMPT, ratio="1:1", n=2), every_s=0)
     medias = await save_outputs(
         db_session, storage, images, done, workspace_id=workspace.id, kind=MediaKind.IMAGE
@@ -670,7 +670,7 @@ async def test_factice_jusqu_au_media(db_session: AsyncSession) -> None:
 
 async def test_get_provider_lit_le_catalogue(db_session: AsyncSession) -> None:
     await seed_catalog(db_session, CATALOG)
-    model = await db_session.get(AiModel, MODELS["Seedance 2.5"].id)
+    model = await db_session.get(AiModel, MODELS["Wan 3.0"].id)
     assert model is not None
     settings = real_settings()
     for ref, name in (("baobab:studio/film", "baobab"), ("karite:film-x", "karite")):
@@ -682,7 +682,7 @@ async def test_get_provider_lit_le_catalogue(db_session: AsyncSession) -> None:
     for model_id, code in (
         (uuid.uuid4(), "model_not_found"),
         (model.id, "model_kind_mismatch"),
-        (MODELS["FLUX 3"].id, "model_unavailable"),
+        (MODELS["FLUX schnell"].id, "provider_unavailable"),  # relié, mais sans clé ici
         (MODELS["Eleven v4"].id, "model_unavailable"),
     ):
         with pytest.raises(AppError) as caught:
@@ -701,21 +701,21 @@ async def test_get_provider_lit_le_catalogue(db_session: AsyncSession) -> None:
 )
 def test_agregateur_mal_branche(ref: str, keys: dict[str, SecretStr]) -> None:
     with pytest.raises(ProviderFailed) as caught:
-        build_provider(ModelKind.VIDEO, ref, real_settings(AI_KEYS=keys))
+        build_provider(ModelKind.VIDEO_REF, ref, real_settings(AI_KEYS=keys))
     assert (caught.value.code, caught.value.retryable) == ("provider_unavailable", False)
 
 
-def test_modele_de_texte_choisi_par_reglage() -> None:
-    llm = get_llm(real_settings(AI_LLM="nere:plume"))
+def test_modele_de_texte_du_catalogue() -> None:
+    llm = get_llm("nere:plume", real_settings())
     assert isinstance(llm, HttpLLM)
     assert (llm.name, llm.model) == ("nere", "plume")
     with pytest.raises(ProviderFailed):
-        get_llm(real_settings())
+        get_llm(None, real_settings())
 
 
 def test_factice_interdit_en_production() -> None:
     with pytest.raises(RuntimeError):
-        get_llm(get_settings().model_copy(update={"ENV": "production"}))
+        get_llm(None, get_settings().model_copy(update={"ENV": "production"}))
 
 
 class SpecialVideo(FakeVideoProvider):
@@ -726,10 +726,10 @@ class SpecialVideo(FakeVideoProvider):
 
 
 def test_adaptateur_sur_mesure(monkeypatch: pytest.MonkeyPatch) -> None:
-    special = describe("special", f"adapters: {{video: '{__name__}:SpecialVideo'}}")
+    special = describe("special", f"adapters: {{video_ref: '{__name__}:SpecialVideo'}}")
     monkeypatch.setitem(PLUGGED, "special", special)
     settings = real_settings(AI_KEYS={"special": SecretStr("k")})
-    provider = build_provider(ModelKind.VIDEO, "special:film", settings)
+    provider = build_provider(ModelKind.VIDEO_REF, "special:film", settings)
     assert isinstance(provider, SpecialVideo)
     assert provider.endpoint == "special/film/k"
 
@@ -769,6 +769,77 @@ def test_description_fausse_refusee_au_chargement(old: str, new: str) -> None:
     assert old.strip('"') in text
     with pytest.raises(ValidationError):
         describe("baobab", text.replace(old.strip('"'), new.strip('"')))
+
+
+# ── fal.ai : la vraie description, avec les réponses de sa documentation ──────
+
+FAL = "https://queue.fal.run"
+
+
+@pytest.fixture
+def fal(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.setitem(PLUGGED, "fal", load_aggregators()["fal"])
+    return real_settings(AI_KEYS={"fal": SecretStr("cle-fal")})
+
+
+@respx.mock
+async def test_fal_image_a_partir_de_references(fal: Settings) -> None:
+    model = next(m for m in CATALOG.models if m.name == "FLUX 3 Klein")
+    provider = build_provider(ModelKind.IMAGE_EDIT, model.provider_ref, fal)
+    assert isinstance(provider, HttpImageProvider)
+    submit_route = respx.post(f"{FAL}/blackforestlabs/flux-3/klein/edit-image").respond(
+        json={"request_id": "r1"}
+    )
+    # Le suivi se fait sur le début du nom seulement (propriétaire/application).
+    request = f"{FAL}/blackforestlabs/flux-3/requests/r1"
+    status = respx.get(f"{request}/status").respond(json={"status": "IN_PROGRESS"})
+    respx.get(request).respond(json={"images": [{"url": "https://v3.fal.test/a.png"}]})
+
+    job = await provider.generate(PROMPT, [IMAGE], ratio="16:9", seed=7)
+    sent = submit_route.calls.last.request
+    assert sent.headers["Authorization"] == "Key cle-fal"
+    assert json.loads(sent.content) == {
+        "prompt": PROMPT,
+        "image_urls": [IMAGE.url],
+        "image_size": {"width": 1312, "height": 736},  # sous 1 mégapixel
+        "num_images": 1,
+        "seed": 7,
+    }
+    assert (await provider.refresh(job)).status is JobStatus.RUNNING
+    status.respond(json={"status": "COMPLETED"})
+    done = await provider.refresh(job)
+    assert (done.status, done.output_urls) == (JobStatus.SUCCEEDED, ("https://v3.fal.test/a.png",))
+    assert done.real_cost == Decimal("0.009")
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"detail": [{"type": "content_policy_violation"}]}, "provider_content_refused"),
+        ({"detail": "échec", "error_type": "generation_timeout"}, "provider_timeout"),
+    ],
+)
+async def test_fal_erreurs(fal: Settings, body: dict[str, Any], code: str) -> None:
+    provider = build_provider(ModelKind.IMAGE, "fal:fal-ai/flux/schnell", fal)
+    assert isinstance(provider, HttpImageProvider)
+    respx.post(f"{FAL}/fal-ai/flux/schnell").respond(json={"request_id": "r1"})
+    respx.get(f"{FAL}/fal-ai/flux/requests/r1/status").respond(json={"status": "COMPLETED"})
+    respx.get(f"{FAL}/fal-ai/flux/requests/r1").respond(422, json=body)
+    done = await provider.refresh(await provider.generate(PROMPT, ratio="3:4"))
+    assert done.status is JobStatus.FAILED
+    assert done.error is not None and done.error.code == code
+
+
+def test_fal_tailles_sous_un_megapixel() -> None:
+    """fal.ai facture chaque mégapixel commencé : une image plus grande coûterait le double."""
+    for name in ("fal-ai/flux/schnell", "blackforestlabs/flux-3/klein/edit-image"):
+        sizes = load_aggregators()["fal"].models[name].values["ratio"]
+        assert isinstance(sizes, dict)
+        for ratio, size in sizes.items():
+            width, height = (int(part) for part in str(ratio).split(":"))
+            assert size["width"] * size["height"] <= 1_000_000
+            assert size["width"] / size["height"] == pytest.approx(width / height, rel=0.01)
 
 
 # ── Journal ──────────────────────────────────────────────────────────────────

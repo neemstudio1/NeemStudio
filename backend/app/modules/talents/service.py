@@ -7,7 +7,6 @@ viennent du rôle du membre dans l'espace ; un talent public n'est jamais modifi
 import io
 import uuid
 from collections.abc import Sequence
-from decimal import Decimal
 
 import structlog
 from sqlalchemy import ColumnElement, delete, func, or_, select
@@ -362,7 +361,7 @@ async def create_talent(db: AsyncSession, ctx: WorkspaceContext, request: Talent
         input={"request": request.model_dump(mode="json"), "user_id": str(ctx.user.id)},
         workspace_id=ctx.workspace.id,
         project_id=request.project_id,
-        credits_estimated=Decimal(CREATE_COST),
+        credits_estimated=CREATE_COST,
         reason="Création d’un talent",
     )
 

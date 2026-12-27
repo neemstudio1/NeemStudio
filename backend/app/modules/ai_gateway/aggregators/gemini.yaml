@@ -1,5 +1,5 @@
 # Google Gemini, appelé directement : API generateContent.
-# Clé dans backend/.env : AI_KEYS__GEMINI=…   Textes : AI_LLM=gemini:<modèle ci-dessous>
+# Clé dans backend/.env : AI_KEYS__GEMINI=…   Dans models.yaml : provider_ref: gemini:<modèle ci-dessous>
 # Clé : Google AI Studio. Documentation : https://ai.google.dev/gemini-api/docs
 
 auth:

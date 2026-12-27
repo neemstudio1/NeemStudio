@@ -8,14 +8,16 @@ from typing import Any
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
 from app.modules.accounts.models import Membership, User, Workspace
 from app.modules.casting import service as casting
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
-from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
+from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep, VideoQuality
 from app.modules.creative import service as creative
+from app.modules.credits import service as credits
 from app.modules.media import service as media_service
 from app.modules.media.models import Media
 from app.modules.media.storage import StorageBackend
@@ -37,8 +39,11 @@ from app.modules.projects.schemas import (
     ProjectStepOut,
     ProjectSummary,
     ProjectUpdate,
+    QualityPrice,
     RecentProject,
     StudioRef,
+    VideoEstimateIn,
+    VideoEstimateOut,
     WorkspaceRef,
 )
 
@@ -125,6 +130,8 @@ async def _detail(
         **dict(summary),
         ratio=project.ratio,
         target_duration_s=project.target_duration_s,
+        video_quality=project.video_quality,
+        can_change_quality=workflow.can_change_quality(project, steps),
         product_id=project.product_id,
         settings=project.settings,
         steps=[
@@ -161,6 +168,8 @@ async def create_project(
         studio_id=studio.id,
         name=name or default_name(studio.name),
         current_step=studio.steps[0].key,
+        # Hors production, la qualité la moins chère est proposée d'office.
+        video_quality=(VideoQuality.Q720 if get_settings().is_production else VideoQuality.Q360),
         created_by=ctx.user.id,
     )
     db.add(project)
@@ -290,6 +299,14 @@ async def update_project(
     sent = changes.model_dump(exclude_unset=True, mode="json")
     if sent.get("product_id"):
         await products.ensure_in_workspace(db, ctx, uuid.UUID(sent["product_id"]))
+    if changes.video_quality and changes.video_quality != project.video_quality:
+        if not workflow.can_change_quality(project, await _steps(db, project)):
+            raise AppError(
+                "quality_locked",
+                "La génération est lancée : la qualité de la vidéo ne peut plus changer.",
+                409,
+            )
+        await estimate_video(db, VideoEstimateIn(duration_s=1, quality=changes.video_quality))
     settings = dict(project.settings)
     for field, value in sent.items():
         if field in SETTINGS:
@@ -302,6 +319,19 @@ async def update_project(
         await products.name_project(db, project, previous_product)
     await db.flush()
     return await _detail(db, ctx, storage, project, await _steps(db, project))
+
+
+async def estimate_video(db: AsyncSession, request: VideoEstimateIn) -> VideoEstimateOut:
+    """Prix par qualité, pour les « Réglages du projet ». Fiches, voix et montage en plus."""
+    costs = await credits.video_costs(db, request.duration_s)
+    if request.quality is not None:
+        if request.quality not in costs:
+            raise AppError("quality_unavailable", "Cette qualité n’est pas disponible.", 422)
+        costs = {request.quality: costs[request.quality]}
+    return VideoEstimateOut(
+        duration_s=request.duration_s,
+        qualities=[QualityPrice(quality=q, credits=cost) for q, cost in costs.items()],
+    )
 
 
 async def delete_project(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> None:
@@ -324,6 +354,7 @@ async def duplicate_project(
         current_step=source.current_step,
         ratio=source.ratio,
         target_duration_s=source.target_duration_s,
+        video_quality=source.video_quality,
         settings=source.settings,
         product_id=source.product_id,
         cover_media_id=source.cover_media_id,
@@ -448,6 +479,7 @@ def _snapshot(project: Project, steps: list[ProjectStepRow]) -> dict[str, Any]:
         "current_step": project.current_step,
         "ratio": project.ratio,
         "target_duration_s": project.target_duration_s,
+        "video_quality": project.video_quality,
         "settings": project.settings,
         "cover_media_id": str(project.cover_media_id) if project.cover_media_id else None,
         "steps": [

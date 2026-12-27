@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
-from app.modules.catalog.models import Studio
+from app.modules.catalog import service as catalog
+from app.modules.catalog.models import AiModel, Studio
+from app.modules.catalog.rules import ModelKind, ProjectStep
+from app.modules.credits import service as credits
 from app.modules.jobs import service as jobs
 from app.modules.jobs.models import Job
 from app.modules.jobs.rules import ACTIVE
@@ -34,6 +37,7 @@ from app.modules.products.rules import (
     PriceStatus,
 )
 from app.modules.products.schemas import (
+    AnalyzeIn,
     Item,
     Photo,
     ProductCreate,
@@ -42,7 +46,8 @@ from app.modules.products.schemas import (
     ProductUpdate,
 )
 from app.modules.projects import rules as project_rules
-from app.modules.projects.models import Project
+from app.modules.projects import workflow
+from app.modules.projects.models import Project, ProjectStepRow
 
 logger = structlog.get_logger("app.products")
 
@@ -435,13 +440,32 @@ async def import_images(
 # ── Analyse ─────────────────────────────────────────────────────────────────
 
 
+async def _remember_model(
+    db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID, model: AiModel
+) -> None:
+    """L'étape Produit de ce projet retient le modèle choisi (404 hors de l'espace actif)."""
+    project = await db.scalar(
+        scoped(select(Project).where(Project.id == project_id, Project.deleted_at.is_(None)), ctx)
+    )
+    if project is None:
+        raise AppError("project_not_found", "Projet introuvable.", 404)
+    row = await db.scalar(
+        select(ProjectStepRow)
+        .where(ProjectStepRow.project_id == project.id, ProjectStepRow.step == ProjectStep.PRODUCT)
+        .with_for_update()
+    )
+    if row is not None:
+        workflow.remember_model(row, model)
+
+
 async def start_analysis(
-    db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID, url: str, *, force: bool
+    db: AsyncSession, ctx: WorkspaceContext, product_id: uuid.UUID, request: AnalyzeIn
 ) -> JobOut:
-    """Crée le job d'analyse (gratuit pour l'utilisateur). À faire après le commit : launch(job)."""
+    """Crée le job d'analyse et réserve le prix du modèle de texte choisi. À faire après le
+    commit : launch(job)."""
     product = await _get(db, ctx, product_id, lock=True)
     try:
-        url = normalize_url(url)
+        url = normalize_url(request.url)
     except ReadFailedError as exc:
         raise AppError(
             FailureReason.INVALID_URL.value, FAILURE_MESSAGES[FailureReason.INVALID_URL], 422
@@ -450,11 +474,17 @@ async def start_analysis(
         status = await db.scalar(select(Job.status).where(Job.id == product.analysis_job_id))
         if status in ACTIVE:
             raise AppError("analysis_running", "Une analyse de ce produit est déjà en cours.", 409)
+    model = await catalog.pick_model(db, ModelKind.LLM, request.model_id)
+    if request.project_id is not None:
+        await _remember_model(db, ctx, request.project_id, model)
     job = await jobs.create_job(
         db,
         kind=ANALYZE,
-        input={"product_id": str(product.id), "url": url, "force": force},
+        input={"product_id": str(product.id), "url": url, "force": request.force},
         workspace_id=ctx.workspace.id,
+        project_id=request.project_id,
+        model_id=model.id,
+        credits_estimated=credits.cost_of(model),
     )
     # source_url change à la lecture seulement : sinon la recherche d'une page déjà lue
     # trouverait ce produit avec le texte de son ancien lien.

@@ -78,7 +78,7 @@ async def analyze(
     background: BackgroundTasks,
 ) -> JobOut:
     """Lance la lecture du lien et le remplissage de la fiche. Suivi en direct par job.*."""
-    job = await service.start_analysis(db, ctx, product_id, body.url, force=body.force)
+    job = await service.start_analysis(db, ctx, product_id, body)
     background.add_task(tasks.launch, job)
     return job
 

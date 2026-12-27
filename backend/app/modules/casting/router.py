@@ -70,7 +70,7 @@ async def _launch(job: JobOut, background: BackgroundTasks) -> JobOut:
 async def packshot(
     project_id: uuid.UUID, ctx: Writer, db: DbSession, background: BackgroundTasks
 ) -> JobOut:
-    """« Générer un packshot propre » (1,5 crédit)."""
+    """« Générer un packshot propre » (2 crédits)."""
     return await _launch(await service.start_image(db, ctx, project_id, PACKSHOT), background)
 
 
@@ -78,7 +78,7 @@ async def packshot(
 async def talent_product(
     project_id: uuid.UUID, ctx: Writer, db: DbSession, background: BackgroundTasks
 ) -> JobOut:
-    """Image du talent principal avec le produit en main (1,5 crédit)."""
+    """Image du talent principal avec le produit en main (2 crédits)."""
     return await _launch(await service.start_image(db, ctx, project_id, TALENT_PRODUCT), background)
 
 

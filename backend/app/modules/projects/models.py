@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamps, UUIDPrimaryKey, enum_check
-from app.modules.catalog.rules import ProjectStep
+from app.modules.catalog.rules import ProjectStep, VideoQuality
 from app.modules.projects.rules import ProjectRatio, ProjectStatus, StepStatus, VersionReason
 
 
@@ -30,6 +30,7 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
         enum_check("status", ProjectStatus),
         enum_check("current_step", ProjectStep),
         enum_check("ratio", ProjectRatio),
+        enum_check("video_quality", VideoQuality),
         CheckConstraint("target_duration_s > 0", name="target_duration_positive"),
         CheckConstraint("version >= 0", name="version_positive"),
         # Liste d'un espace, du plus récent au plus ancien ; sert aussi d'index à workspace_id.
@@ -51,6 +52,10 @@ class Project(UUIDPrimaryKey, Timestamps, Base):
         String(5), server_default=ProjectRatio.VERTICAL.value
     )
     target_duration_s: Mapped[int | None] = mapped_column(Integer)
+    # Résolution des plans vidéo : elle fixe leur prix.
+    video_quality: Mapped[VideoQuality] = mapped_column(
+        String(5), server_default=VideoQuality.Q720.value
+    )
     settings: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # Numéro du dernier instantané (0 : aucun).
     version: Mapped[int] = mapped_column(Integer, server_default=text("0"))

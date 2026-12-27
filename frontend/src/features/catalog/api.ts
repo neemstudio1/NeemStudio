@@ -5,8 +5,10 @@ import { apiFetch } from '@/lib/api/client'
 export type StudioCategory = 'paid' | 'organic' | 'ugc' | 'product' | 'story' | 'anim'
 export type ProjectStep = 'product' | 'script' | 'cast' | 'refs' | 'board' | 'gen' | 'preview'
 export type Casting = 'none' | 'single' | 'duo' | 'ensemble'
-export type ModelKind = 'llm' | 'image' | 'video' | 'tts' | 'lipsync'
-export type PricingUnit = 'per_image' | 'per_5s_video' | 'per_1000_chars' | 'per_1000_tokens'
+export type ModelKind = 'llm' | 'image' | 'image_edit' | 'video_ref' | 'tts' | 'lipsync'
+export type PricingUnit =
+  'per_image' | 'per_second' | 'per_call' | 'per_1000_chars' | 'per_1000_tokens'
+export type VideoQuality = '360p' | '480p' | '720p' | '1080p' | '4k'
 export type FormatChannel = 'meta' | 'social'
 
 export interface Step {
@@ -40,10 +42,14 @@ export interface AiModel {
   provider: string
   kind: ModelKind
   pricing_unit: PricingUnit
-  /** Décimal envoyé en texte par l'API (« 1.50 »). */
-  credit_cost: string
+  /** Prix d'une unité (image, appel…), en crédits entiers ; 0 : gratuit. */
+  credits: number
+  /** Vidéo seulement : une ligne par qualité. */
+  quality: VideoQuality | null
   durations_s: number[] | null
   badge: string | null
+  /** Proposé d'office : badge « Recommandé », sinon le moins cher. */
+  is_default: boolean
 }
 
 export interface AdFormat {

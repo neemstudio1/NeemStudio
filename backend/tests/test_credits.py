@@ -31,7 +31,7 @@ from app.modules.jobs.service import JobSpec, change_status, create_job, create_
 # Fixtures partagées avec les tests des jobs.
 from tests.test_jobs import (  # noqa: F401
     CATALOG,
-    SEEDANCE,
+    VIDEO,
     Bench,
     Sessions,
     User,
@@ -45,7 +45,7 @@ from tests.test_jobs import (  # noqa: F401
 pytestmark = pytest.mark.usefixtures("redis")
 
 
-async def new_space(sessions: Sessions, credit: Decimal = Decimal(50)) -> uuid.UUID:
+async def new_space(sessions: Sessions, credit: int = 50) -> uuid.UUID:
     async with sessions() as db, db.begin():
         space = Workspace(name="Atelier", kind=WorkspaceKind.BRAND)
         db.add(space)
@@ -55,22 +55,20 @@ async def new_space(sessions: Sessions, credit: Decimal = Decimal(50)) -> uuid.U
         return space.id
 
 
-async def account(sessions: Sessions, workspace_id: uuid.UUID) -> tuple[Decimal, Decimal]:
+async def account(sessions: Sessions, workspace_id: uuid.UUID) -> tuple[int, int]:
     async with sessions() as db:
         row = await db.get_one(CreditAccount, workspace_id)
         return row.balance, row.reserved
 
 
-async def launch(
-    sessions: Sessions, workspace_id: uuid.UUID, amount: str = "6", **input: Any
-) -> Job:
+async def launch(sessions: Sessions, workspace_id: uuid.UUID, amount: int = 6, **input: Any) -> Job:
     async with sessions() as db, db.begin():
         job = await create_job(
             db,
             kind=DEMO,
             input={"seconds": 0, **input},
             workspace_id=workspace_id,
-            credits_estimated=Decimal(amount),
+            credits_estimated=amount,
         )
     async with sessions() as db:
         return await db.get_one(Job, job.id)
@@ -97,21 +95,21 @@ async def test_job_reussi_debite(bench: Bench) -> None:
     space = await new_space(bench.sessions)
     job = await launch(bench.sessions, space)
     assert await account(bench.sessions, space) == (
-        Decimal(50),
-        Decimal(6),
+        50,
+        6,
     )  # 44 affichés pendant le job
     job = await bench.finish(job)
     assert job.status == JobStatus.SUCCEEDED
     assert job.credits_charged == 6
-    assert await account(bench.sessions, space) == (Decimal(44), Decimal(0))
+    assert await account(bench.sessions, space) == (44, 0)
     await assert_ledger_matches(bench.sessions, space)
 
 
 async def test_job_echoue_ne_coute_rien(bench: Bench) -> None:
     space = await new_space(bench.sessions)
     job = await bench.finish(await launch(bench.sessions, space, fail="invalid_input"))
-    assert (job.status, job.credits_charged) == (JobStatus.FAILED, Decimal(0))
-    assert await account(bench.sessions, space) == (Decimal(50), Decimal(0))
+    assert (job.status, job.credits_charged) == (JobStatus.FAILED, 0)
+    assert await account(bench.sessions, space) == (50, 0)
     await assert_ledger_matches(bench.sessions, space)
 
 
@@ -121,19 +119,19 @@ async def test_job_annule_ne_coute_rien(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         locked = await db.get_one(Job, job.id, with_for_update=True)
         await change_status(db, locked, JobStatus.CANCELLED)
-    assert await account(bench.sessions, space) == (Decimal(50), Decimal(0))
+    assert await account(bench.sessions, space) == (50, 0)
 
 
 async def test_vingt_lancements_simultanes_dix_acceptes(bench: Bench) -> None:
-    space = await new_space(bench.sessions, Decimal(50))
+    space = await new_space(bench.sessions, 50)
     results = await asyncio.gather(
-        *(launch(bench.sessions, space, "5") for _ in range(20)), return_exceptions=True
+        *(launch(bench.sessions, space, 5) for _ in range(20)), return_exceptions=True
     )
     accepted = [r for r in results if isinstance(r, Job)]
     refused = [r for r in results if isinstance(r, AppError)]
     assert (len(accepted), len(refused)) == (10, 10)
     assert {e.status_code for e in refused} == {402}
-    assert await account(bench.sessions, space) == (Decimal(50), Decimal(50))
+    assert await account(bench.sessions, space) == (50, 50)
     async with bench.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Job)) == 10  # refusés : annulés
     await assert_ledger_matches(bench.sessions, space)
@@ -152,7 +150,7 @@ async def test_double_reglement_un_seul_debit(bench: Bench) -> None:
     await asyncio.gather(settle(), settle())
     await settle()
     await credits_release_too(bench.sessions, job.id)
-    assert await account(bench.sessions, space) == (Decimal(44), Decimal(0))
+    assert await account(bench.sessions, space) == (44, 0)
     async with bench.sessions() as db:
         types = (
             await db.scalars(select(CreditLedger.entry_type).where(CreditLedger.job_id == job.id))
@@ -171,24 +169,24 @@ async def credits_release_too(sessions: Sessions, job_id: uuid.UUID) -> None:
 
 
 async def test_solde_insuffisant_refuse(bench: Bench) -> None:
-    space = await new_space(bench.sessions, Decimal(5))
+    space = await new_space(bench.sessions, 5)
     with pytest.raises(AppError) as refused:
-        await launch(bench.sessions, space, "6")
+        await launch(bench.sessions, space, 6)
     assert (refused.value.status_code, refused.value.code) == (402, "insufficient_credits")
-    assert refused.value.details == {"needed": "6", "available": "5.00", "missing": "1.00"}
-    assert await account(bench.sessions, space) == (Decimal(5), Decimal(0))
+    assert refused.value.details == {"needed": 6, "available": 5, "missing": 1}
+    assert await account(bench.sessions, space) == (5, 0)
 
 
 async def test_lot_tout_ou_rien(bench: Bench) -> None:
-    space = await new_space(bench.sessions, Decimal(20))
-    spec = JobSpec(DEMO, {"seconds": 0}, credits_estimated=Decimal(6))
+    space = await new_space(bench.sessions, 20)
+    spec = JobSpec(DEMO, {"seconds": 0}, credits_estimated=6)
     async with bench.sessions() as db, db.begin():
         with pytest.raises(AppError):
             await create_jobs(db, [spec] * 4, workspace_id=space)
-    assert await account(bench.sessions, space) == (Decimal(20), Decimal(0))
+    assert await account(bench.sessions, space) == (20, 0)
     async with bench.sessions() as db, db.begin():
         jobs = await create_jobs(db, [spec] * 3, workspace_id=space, reason="Génération — 3 plans")
-    assert await account(bench.sessions, space) == (Decimal(20), Decimal(18))
+    assert await account(bench.sessions, space) == (20, 18)
     async with bench.sessions() as db:
         batches = set(
             await db.scalars(
@@ -199,17 +197,17 @@ async def test_lot_tout_ou_rien(bench: Bench) -> None:
 
 
 async def test_relancer_reserve_a_nouveau(bench: Bench) -> None:
-    space = await new_space(bench.sessions, Decimal(6))
+    space = await new_space(bench.sessions, 6)
     job = await bench.finish(await launch(bench.sessions, space, fail="invalid_input"))
     async with bench.sessions() as db, db.begin():
         row = await db.get_one(Job, job.id, with_for_update=True)
         await change_status(db, row, JobStatus.PENDING)
         row.input = {"seconds": 0}
         row.next_run_at = func.now()
-    assert await account(bench.sessions, space) == (Decimal(6), Decimal(6))
+    assert await account(bench.sessions, space) == (6, 6)
     job = await bench.finish(job)
     assert job.status == JobStatus.SUCCEEDED
-    assert await account(bench.sessions, space) == (Decimal(0), Decimal(0))
+    assert await account(bench.sessions, space) == (0, 0)
     async with bench.sessions() as db:
         runs = (
             await db.execute(
@@ -227,9 +225,9 @@ async def test_relancer_reserve_a_nouveau(bench: Bench) -> None:
 
 
 async def test_relancer_sans_credits_refuse(bench: Bench) -> None:
-    space = await new_space(bench.sessions, Decimal(6))
+    space = await new_space(bench.sessions, 6)
     job = await bench.finish(await launch(bench.sessions, space, fail="invalid_input"))
-    await launch(bench.sessions, space, "1")  # le solde ne suffit plus pour 6
+    await launch(bench.sessions, space, 1)  # le solde ne suffit plus pour 6
     async with bench.sessions() as db, db.begin():
         row = await db.get_one(Job, job.id, with_for_update=True)
         with pytest.raises(AppError) as refused:
@@ -239,7 +237,7 @@ async def test_relancer_sans_credits_refuse(bench: Bench) -> None:
 
 async def test_job_gratuit_sans_ecriture(bench: Bench) -> None:
     space = await new_space(bench.sessions)
-    await bench.finish(await launch(bench.sessions, space, "0"))
+    await bench.finish(await launch(bench.sessions, space, 0))
     async with bench.sessions() as db:
         assert await db.scalar(select(func.count()).select_from(CreditLedger)) == 1  # bienvenue
 
@@ -248,24 +246,53 @@ async def test_bienvenue_une_seule_fois(bench: Bench) -> None:
     space = await new_space(bench.sessions)
     with pytest.raises(DBAPIError):
         async with bench.sessions() as db, db.begin():
-            await credits.give_welcome(db, space, Decimal(50))
+            await credits.give_welcome(db, space, 50)
 
 
-def test_prix() -> None:
-    assert price(Decimal(6), PricingUnit.PER_5S_VIDEO, Decimal(7)) == Decimal("8.4")
-    assert price(Decimal("2.5"), PricingUnit.PER_5S_VIDEO, Decimal(5)) == Decimal("2.5")
-    assert price(Decimal("1.5"), PricingUnit.PER_IMAGE, Decimal(1)) == Decimal("1.5")
-    assert price(Decimal(1), PricingUnit.PER_1000_CHARS, Decimal(10)) == Decimal("0.1")
-    assert fmt(Decimal("53.20")) == "53,2"
-    assert fmt(Decimal("1250.00")) == "1\u202f250"
+@pytest.mark.parametrize(
+    ("cost", "unit", "quantity", "expected"),
+    [
+        # Toujours un nombre entier, arrondi au crédit supérieur, minimum 1.
+        ("0.819", PricingUnit.PER_SECOND, 30, 25),  # 360p, 30 s : 24,57
+        ("2.457", PricingUnit.PER_SECOND, 30, 74),  # 720p, 30 s : 73,71
+        ("0.09", PricingUnit.PER_IMAGE, 1, 1),
+        ("1.194", PricingUnit.PER_IMAGE, 1, 2),
+        ("2", PricingUnit.PER_IMAGE, 1, 2),
+        ("0.0696", PricingUnit.PER_CALL, 1, 1),
+        ("3", PricingUnit.PER_1000_CHARS, 1500, 5),
+        ("0", PricingUnit.PER_CALL, 1, 0),  # gratuit
+    ],
+)
+def test_prix(cost: str, unit: PricingUnit, quantity: int, expected: int) -> None:
+    result = price(Decimal(cost), unit, quantity)
+    assert (result, type(result)) == (expected, int)
+
+
+def test_montants_affiches() -> None:
+    assert (fmt(53), fmt(1250)) == ("53", "1\u202f250")
 
 
 async def test_estimation(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
-        seedance = await db.get_one(AiModel, SEEDANCE)
-        assert credits.estimate(seedance, EstimateItem(model_id=SEEDANCE, duration_s=10)) == 12
-        assert credits.estimate(seedance, EstimateItem(model_id=SEEDANCE, count=3)) == 18
+        video = await db.get_one(AiModel, VIDEO)  # 0,05 $ la seconde : 1,5 crédit
+        assert credits.estimate(video, EstimateItem(model_id=VIDEO, duration_s=15)) == 23
+        assert credits.estimate(video, EstimateItem(model_id=VIDEO, duration_s=5, count=3)) == 24
+
+
+async def test_prix_d_une_video_par_qualite(bench: Bench) -> None:
+    async with bench.sessions() as db, db.begin():
+        await seed_catalog(db, CATALOG)
+        assert await credits.video_costs(db, 30) == {
+            "360p": 25,
+            "480p": 45,
+            "720p": 72,
+            "1080p": 111,
+            "4k": 222,
+        }
+        # Plus aucun modèle actif dans une qualité : elle disparaît.
+        await db.execute(update(AiModel).where(AiModel.quality == "4k").values(is_active=False))
+        assert "4k" not in await credits.video_costs(db, 30)
 
 
 # ── Journal en ajout seul ────────────────────────────────────────────────────
@@ -303,7 +330,7 @@ async def test_administrateur_supprime_la_ligne_reste(bench: Bench) -> None:
         admin = UserRow(id=uuid.uuid4(), email="admin@neem.studio", is_platform_admin=True)
         db.add(admin)
         await db.flush()
-        await credits.grant(db, space, Decimal(10), "Geste commercial", admin.id)
+        await credits.grant(db, space, 10, "Geste commercial", admin.id)
     async with bench.sessions() as db, db.begin():
         await db.execute(delete(UserRow).where(UserRow.id == admin.id))
     async with bench.sessions() as db:
@@ -311,7 +338,7 @@ async def test_administrateur_supprime_la_ligne_reste(bench: Bench) -> None:
             select(CreditLedger).where(CreditLedger.entry_type == CreditEntryType.GRANT)
         )
         assert line is not None
-        assert (line.delta_balance, line.created_by) == (Decimal(10), None)
+        assert (line.delta_balance, line.created_by) == (10, None)
 
 
 # ── API ──────────────────────────────────────────────────────────────────────
@@ -319,11 +346,11 @@ async def test_administrateur_supprime_la_ligne_reste(bench: Bench) -> None:
 
 async def test_nouveau_compte_50_credits_autres_espaces_0(aicha: User) -> None:
     balance = (await aicha.call("GET", "/credits/balance")).json()
-    assert balance == {"balance": "50.00", "reserved": "0.00", "available": "50.00"}
+    assert balance == {"balance": 50, "reserved": 0, "available": 50}
     created = (await aicha.call("POST", "/workspaces", {"name": "Agence", "kind": "agency"})).json()
     other = {**aicha.headers, "X-Workspace-Id": created["id"]}
     response = await aicha.client.get("/api/credits/balance", headers=other)
-    assert response.json()["available"] == "0.00"
+    assert response.json()["available"] == 0
 
 
 async def test_lancer_relire_historique(aicha: User, bench: Bench, queue: Any) -> None:
@@ -335,7 +362,7 @@ async def test_lancer_relire_historique(aicha: User, bench: Bench, queue: Any) -
     body = {"seconds": 0, "credits": 6, "count": 6, "project_id": project["id"]}
     jobs = (await aicha.call("POST", "/jobs/demo", body)).json()
     assert len(jobs) == 6
-    assert (await aicha.call("GET", "/credits/balance")).json()["available"] == "14.00"
+    assert (await aicha.call("GET", "/credits/balance")).json()["available"] == 14
     refused = await aicha.call("POST", "/jobs/demo", {"seconds": 0, "credits": 15})
     assert refused.status_code == 402
     assert refused.json()["error"]["code"] == "insufficient_credits"
@@ -346,35 +373,38 @@ async def test_lancer_relire_historique(aicha: User, bench: Bench, queue: Any) -
             row = await db.get_one(Job, uuid.UUID(job["id"]), with_for_update=True)
             await change_status(db, row, JobStatus.CANCELLED)
     assert (await aicha.call("GET", "/credits/balance")).json() == {
-        "balance": "26.00",
-        "reserved": "0.00",
-        "available": "26.00",
+        "balance": 26,
+        "reserved": 0,
+        "available": 26,
     }
     page = (await aicha.call("GET", "/credits/ledger")).json()
     assert page["has_more"] is False
     generation, welcome = page["items"]
     assert generation["reason"] == f"Génération — Démonstration, 6 tâches ({project['name']})"
     assert (generation["amount"], generation["jobs"], generation["jobs_launched"]) == (
-        "-24.00",
+        -24,
         4,
         6,
     )
     assert generation["project_name"] == project["name"]
-    assert (welcome["entry_type"], welcome["amount"]) == ("welcome", "50.00")
+    assert (welcome["entry_type"], welcome["amount"]) == ("welcome", 50)
 
 
 async def test_estimation_api(aicha: User, bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
-    items = [{"model_id": str(SEEDANCE), "duration_s": 7}, {"model_id": str(SEEDANCE), "count": 2}]
+    items = [
+        {"model_id": str(VIDEO), "duration_s": 7},
+        {"model_id": str(VIDEO), "duration_s": 5, "count": 2},
+    ]
     response = (await aicha.call("POST", "/credits/estimate", {"items": items})).json()
-    assert response["total"] == "20.4"
+    assert response["total"] == 11 + 2 * 8
     unknown = [{"model_id": str(uuid.uuid4())}]
     assert (await aicha.call("POST", "/credits/estimate", {"items": unknown})).status_code == 404
 
 
 async def test_offrir_reserve_aux_admins(aicha: User, kofi: User, bench: Bench) -> None:
-    body = {"workspace_id": kofi.workspace, "amount": "100", "reason": "Lancement"}
+    body = {"workspace_id": kofi.workspace, "amount": 100, "reason": "Lancement"}
     assert (await aicha.call("POST", "/admin/credits/grant", body)).status_code == 403
     async with bench.sessions() as db, db.begin():
         await db.execute(
@@ -383,12 +413,12 @@ async def test_offrir_reserve_aux_admins(aicha: User, kofi: User, bench: Bench) 
             .values(is_platform_admin=True)
         )
     granted = (await aicha.call("POST", "/admin/credits/grant", body)).json()
-    assert granted["available"] == "150.00"
+    assert granted["available"] == 150
     line = (await kofi.call("GET", "/credits/ledger")).json()["items"][0]
-    assert (line["reason"], line["amount"]) == ("Lancement", "100.00")
+    assert (line["reason"], line["amount"]) == ("Lancement", 100)
 
 
 async def test_credits_isoles_entre_espaces(aicha: User, kofi: User) -> None:
     await aicha.call("POST", "/jobs/demo", {"seconds": 0, "credits": 10})
-    assert (await kofi.call("GET", "/credits/balance")).json()["available"] == "50.00"
+    assert (await kofi.call("GET", "/credits/balance")).json()["available"] == 50
     assert len((await kofi.call("GET", "/credits/ledger")).json()["items"]) == 1

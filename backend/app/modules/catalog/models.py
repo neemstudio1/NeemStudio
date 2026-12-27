@@ -29,6 +29,7 @@ from app.modules.catalog.rules import (
     PricingUnit,
     StudioCategory,
     StudioStep,
+    VideoQuality,
     array_check_sql,
 )
 
@@ -74,6 +75,7 @@ class AiModel(UUIDPrimaryKey, Timestamps, Base):
     __table_args__ = (
         enum_check("kind", ModelKind),
         enum_check("pricing_unit", PricingUnit),
+        enum_check("quality", VideoQuality),
         CheckConstraint("credit_cost >= 0", name="credit_cost_positive"),
         CheckConstraint(
             "durations_s IS NULL OR (cardinality(durations_s) > 0 AND 0 < ALL(durations_s))",
@@ -89,8 +91,11 @@ class AiModel(UUIDPrimaryKey, Timestamps, Base):
     provider_ref: Mapped[str | None] = mapped_column(String(200))
     kind: Mapped[ModelKind] = mapped_column(String(10))
     pricing_unit: Mapped[PricingUnit] = mapped_column(String(20))
-    # Prix client en crédits, par unité de facturation (1,5 possible).
-    credit_cost: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Vidéo seulement : une ligne par qualité, chacune avec son prix.
+    quality: Mapped[VideoQuality | None] = mapped_column(String(5))
+    # Taux interne, en crédits par unité, calculé par le seed. Le client ne voit que des crédits
+    # entiers : credits.rules.price().
+    credit_cost: Mapped[Decimal] = mapped_column(Numeric(10, 4))
     durations_s: Mapped[list[int] | None] = mapped_column(ARRAY(Integer))
     badge: Mapped[str | None] = mapped_column(String(20))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))

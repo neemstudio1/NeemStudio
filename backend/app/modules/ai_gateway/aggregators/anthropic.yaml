@@ -1,5 +1,5 @@
 # Anthropic (Claude), appelé directement : API Messages.
-# Clé dans backend/.env : AI_KEYS__ANTHROPIC=…   Textes : AI_LLM=anthropic:<modèle ci-dessous>
+# Clé dans backend/.env : AI_KEYS__ANTHROPIC=…   Dans models.yaml : provider_ref: anthropic:<modèle ci-dessous>
 # Documentation : https://docs.claude.com/en/api/messages
 
 auth:

@@ -23,8 +23,8 @@ export interface Job {
   error_message: string | null
   attempts: number
   /** Décimaux envoyés en texte par l'API. */
-  credits_estimated: string
-  credits_charged: string
+  credits_estimated: number
+  credits_charged: number
   media_ids: string[]
   /** Ce que le job a créé quand ce n'est pas un média (ex. le talent de talent.create). */
   result_id?: string | null

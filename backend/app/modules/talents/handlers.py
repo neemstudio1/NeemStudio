@@ -16,12 +16,13 @@ from app.modules.ai_gateway.errors import ProviderError
 from app.modules.ai_gateway.interfaces import Download, ImageProvider, MediaRef
 from app.modules.ai_gateway.service import (
     REF_URL_TTL,
-    default_image_model,
     draw,
     get_llm,
     image_provider_of,
 )
+from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
+from app.modules.catalog.rules import ModelKind
 from app.modules.jobs.registry import JobHandler, Output, register
 from app.modules.jobs.rules import MAX_ATTEMPTS
 from app.modules.jobs.runner import JobRun
@@ -118,9 +119,13 @@ async def create(run: JobRun) -> Output:
     await run.report_progress(5, "Écriture de la fiche…")
     async with run.tools.sessions() as db:
         studio, prompt = await _studio_prompt(db, workspace_id, request.project_id)
-        model = await default_image_model(db)
+        writer = await catalog.cheapest_llm(db)
+        model = await catalog.pick_model(db, ModelKind.IMAGE)
+        editor = await catalog.pick_model(db, ModelKind.IMAGE_EDIT)
     try:
-        written = await creation.write(get_llm(settings), request, studio, prompt)
+        written = await creation.write(
+            get_llm(writer.provider_ref, settings), request, studio, prompt
+        )
     except ProviderError as exc:
         if exc.retryable and run.job.attempts < MAX_ATTEMPTS:
             raise
@@ -129,6 +134,8 @@ async def create(run: JobRun) -> Output:
     draft = written.draft
 
     provider: ImageProvider = image_provider_of(model, settings)
+    # Les vues partent du portrait : il faut un modèle qui accepte une image de référence.
+    view_provider: ImageProvider = image_provider_of(editor, settings)
     talent_id = uuid.uuid4()
     seed = random.randrange(1, 2**31 - 1)
     await run.report_progress(25, "Portrait…")
@@ -147,7 +154,7 @@ async def create(run: JobRun) -> Output:
     for number, slot in enumerate(VIEWS):
         await run.report_progress(40 + number * 12, f"Fiche personnage ({number + 1}/4)…")
         file, cost = await draw(
-            provider,
+            view_provider,
             creation.view_prompt(draft, slot),
             [MediaRef(portrait_url)],
             ratio=creation.ratio_of(slot),

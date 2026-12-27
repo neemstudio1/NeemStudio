@@ -4,7 +4,6 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 
 from redis.asyncio import Redis
@@ -62,7 +61,7 @@ async def create_job(
     workspace_id: uuid.UUID,
     project_id: uuid.UUID | None = None,
     model_id: uuid.UUID | None = None,
-    credits_estimated: Decimal = Decimal(0),
+    credits_estimated: int = 0,
     reason: str | None = None,
 ) -> JobOut:
     """Enregistre un job et réserve son coût (402 si le solde ne suffit pas). À faire ensuite,
@@ -85,7 +84,7 @@ class JobSpec:
     kind: str
     input: dict[str, Any]
     model_id: uuid.UUID | None = None
-    credits_estimated: Decimal = Decimal(0)
+    credits_estimated: int = 0
 
 
 async def create_jobs(

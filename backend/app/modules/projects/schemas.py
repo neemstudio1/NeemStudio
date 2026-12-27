@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from app.modules.catalog.rules import ProjectStep
+from app.modules.catalog.rules import ProjectStep, VideoQuality
 from app.modules.products.rules import Goal
 from app.modules.projects.rules import ProjectRatio, ProjectStatus, StepStatus
 
@@ -46,6 +46,8 @@ class ProjectUpdate(BaseModel):
     name: Name | None = None
     ratio: ProjectRatio | None = None
     target_duration_s: int | None = Field(default=None, gt=0, le=3600)
+    # 422 si aucun modèle vidéo actif ne la propose, 409 une fois la génération lancée.
+    video_quality: VideoQuality | None = None
     # Produit présenté (étape Produit) ; null : aucun.
     product_id: uuid.UUID | None = None
     market: Setting | None = None
@@ -111,10 +113,33 @@ class ProjectStepOut(BaseModel):
 class ProjectOut(ProjectSummary):
     ratio: ProjectRatio
     target_duration_s: int | None
+    video_quality: VideoQuality
+    # Faux dès que la génération des plans est lancée.
+    can_change_quality: bool
     product_id: uuid.UUID | None
     # Cible & format : market, language, audience, offer, goal.
     settings: dict[str, Any]
     steps: list[ProjectStepOut]
+
+
+class VideoEstimateIn(BaseModel):
+    duration_s: int = Field(gt=0, le=3600)
+    # Absente : toutes les qualités. Présente : 422 si elle n'est pas proposée.
+    quality: VideoQuality | None = None
+    # Sans effet sur le prix aujourd'hui : les fournisseurs facturent la durée et la qualité.
+    ratio: ProjectRatio | None = None
+
+
+class QualityPrice(BaseModel):
+    quality: VideoQuality
+    # Avec le modèle le moins cher de cette qualité, en crédits.
+    credits: int
+
+
+class VideoEstimateOut(BaseModel):
+    duration_s: int
+    # De la plus légère à la plus fine ; seulement celles qu'un modèle actif propose.
+    qualities: list[QualityPrice]
 
 
 class StepSaved(BaseModel):

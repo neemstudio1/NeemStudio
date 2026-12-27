@@ -36,7 +36,7 @@ const AWA = talent('t-awa', 'Awa S.', ['podcast'])
 
 function podcastCast(): CastStep {
   return {
-    create_cost: '6.00',
+    create_cost: 6,
     roles: [
       {
         key: 'h1',
@@ -70,8 +70,8 @@ function job(changes: Partial<Job> = {}): Job {
     error_code: null,
     error_message: null,
     attempts: 0,
-    credits_estimated: '6.00',
-    credits_charged: '0.00',
+    credits_estimated: 6,
+    credits_charged: 0,
     media_ids: [],
     result_id: null,
     created_at: '2026-12-25T10:00:00Z',
@@ -114,7 +114,7 @@ function makeRefs(): RefsStep {
       { position: 1, label: 'Séjour — golden hour', image: null, placeholder_url: null },
     ],
     jobs: [],
-    costs: { 'refs.packshot': '1.50', 'refs.talent_product': '1.50', 'refs.set': '3.00' },
+    costs: { 'refs.packshot': 2, 'refs.talent_product': 2, 'refs.set': 3 },
   }
 }
 
@@ -160,7 +160,7 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
     return json(refs)
   }
   if (path.startsWith(`${base}/refs/`)) {
-    return json(job({ id: 'job-ref', kind: 'refs.set', credits_estimated: '3.00' }), 202)
+    return json(job({ id: 'job-ref', kind: 'refs.set', credits_estimated: 3 }), 202)
   }
   if (path === `${base}/refs`) return json(refs)
   if (path === '/api/talents' && method === 'POST') {
@@ -342,6 +342,6 @@ describe('étape Références', () => {
     await waitFor(() => {
       expect(calls.some(({ path }) => path.endsWith('/refs/sets/1/generate'))).toBe(true)
     })
-    expect(screen.getByRole('button', { name: /packshot propre · 1,5 cr/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /packshot propre · 2 cr/ })).toBeVisible()
   })
 })

@@ -330,7 +330,7 @@ async def test_references_valides_seulement_quand_les_3_blocs_sont_approuves(
 
     # Un packshot (1,5 crédit) arrive non approuvé : le bloc Produit repasse à approuver.
     job = await aicha.ok("POST", f"{base}/refs/product/packshot")
-    assert Decimal(job["credits_estimated"]) == Decimal("1.5")
+    assert Decimal(job["credits_estimated"]) == 2
     await run(job, worker, sessions)
     refs = await aicha.ok("GET", f"{base}/refs")
     assert [p["label"] for p in refs["product"]] == ["Photo 1", "Packshot"]

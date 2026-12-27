@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -24,8 +23,8 @@ class JobOut(BaseModel):
     error_code: str | None
     error_message: str | None
     attempts: int
-    credits_estimated: Decimal
-    credits_charged: Decimal
+    credits_estimated: int
+    credits_charged: int
     # Fichiers produits, à lire avec GET /api/media?ids=
     media_ids: list[uuid.UUID]
     # Ce que le job a créé, quand ce n'est pas un média (ex. le talent de talent.create).

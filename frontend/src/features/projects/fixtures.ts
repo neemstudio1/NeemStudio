@@ -29,6 +29,8 @@ export function makeProject(done = 0, changes: Partial<Project> = {}): Project {
     updated_at: DATE,
     ratio: '9:16',
     target_duration_s: null,
+    video_quality: '360p',
+    can_change_quality: true,
     product_id: null,
     settings: {},
     steps: studio.steps.map((step, index) => ({
@@ -79,10 +81,24 @@ export class FakeProjects {
   reply(path: string, init: RequestInit = {}): Response | undefined {
     const url = new URL(path, 'http://test')
     if (url.pathname === '/api/me/projects/recent') return this.recent(init)
+    // Solde montré sous les réglages du projet.
+    if (url.pathname === '/api/credits/balance')
+      return json({ balance: 50, reserved: 0, available: 50 })
     if (!url.pathname.startsWith('/api/projects')) return undefined
     const method = init.method ?? 'GET'
     const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
     const workspace = new Headers(init.headers).get('X-Workspace-Id')
+    if (url.pathname === '/api/projects/estimate-video') {
+      // 1 crédit la seconde en 360p, 3 en 720p.
+      const { duration_s } = body as { duration_s: number }
+      return json({
+        duration_s,
+        qualities: [
+          { quality: '360p', credits: duration_s },
+          { quality: '720p', credits: duration_s * 3 },
+        ],
+      })
+    }
     this.calls.push({ method, path, body, workspace })
 
     const [id, , step, action] = url.pathname.split('/').slice(3)

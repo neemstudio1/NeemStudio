@@ -148,12 +148,24 @@ export function useDecide(id: string) {
   )
 }
 
+export interface AnalyzeRequest {
+  url: string
+  /** Relit la page même si elle a été lue récemment. */
+  force?: boolean
+  model_id?: string | undefined
+  /** Projet dont l'étape Produit retient le modèle choisi. */
+  project_id: string
+}
+
+export function startAnalysis(id: string, request: AnalyzeRequest) {
+  return apiFetch<Job>(`/products/${id}/analyze`, { method: 'POST', json: request })
+}
+
 export function useAnalyze(id: string) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
-    mutationFn: ({ url, force = false }: { url: string; force?: boolean }) =>
-      apiFetch<Job>(`/products/${id}/analyze`, { method: 'POST', json: { url, force } }),
+    mutationFn: (request: AnalyzeRequest) => startAnalysis(id, request),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: productKey(workspaceId, id) }),
   })
 }

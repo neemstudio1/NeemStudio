@@ -168,10 +168,13 @@ describe('étape Script', () => {
   it('sans version : « Écrire le script » lance la génération', async () => {
     step = makeStep({ versions: [], hooks: [] })
     renderAt(STEP_URL)
-    await userEvent.click(await screen.findByRole('button', { name: 'Écrire le script' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Écrire le script · 1 crédit' }),
+    )
     await waitFor(() => {
       expect(calls.find(({ path }) => path.endsWith('/generate'))?.body).toEqual({
         replace: false,
+        model_id: 'llm-eco',
       })
     })
   })
@@ -233,12 +236,14 @@ describe('étape Script', () => {
       expect(calls.some(({ path }) => path.endsWith('/v2/select'))).toBe(true)
     })
     expect(await screen.findByDisplayValue('Ma mère avait raison.')).toBeVisible()
-    await userEvent.click(screen.getByRole('button', { name: 'Nouvelle proposition' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Modèle d’IA' }), 'llm-fin')
+    await userEvent.click(screen.getByRole('button', { name: 'Nouvelle proposition · 4 crédits' }))
     const dialog = screen.getByRole('dialog', { name: 'Remplacer les versions ?' })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remplacer' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remplacer · 4 crédits' }))
     await waitFor(() => {
       expect(calls.find(({ path }) => path.endsWith('/generate'))?.body).toEqual({
         replace: true,
+        model_id: 'llm-fin',
       })
     })
   })

@@ -67,24 +67,28 @@ export const STUDIOS: Studio[] = [
 
 export const MODELS: AiModel[] = [
   {
-    id: 'm1',
-    name: 'Kling 2.1',
-    provider: 'Kuaishou',
-    kind: 'video',
-    pricing_unit: 'per_5s_video',
-    credit_cost: '6.00',
-    durations_s: [5, 10],
+    id: 'llm-fin',
+    name: 'Gemini Fin',
+    provider: 'Google',
+    kind: 'llm',
+    pricing_unit: 'per_call',
+    credits: 4,
+    quality: null,
+    durations_s: null,
     badge: 'Top',
+    is_default: false,
   },
   {
-    id: 'm2',
-    name: 'Seedance',
-    provider: 'ByteDance',
-    kind: 'video',
-    pricing_unit: 'per_5s_video',
-    credit_cost: '1.50',
-    durations_s: [5],
+    id: 'llm-eco',
+    name: 'Gemini Éco',
+    provider: 'Google',
+    kind: 'llm',
+    pricing_unit: 'per_call',
+    credits: 1,
+    quality: null,
+    durations_s: null,
     badge: null,
+    is_default: true,
   },
 ]
 
@@ -140,7 +144,10 @@ export function catalogReply(path: string): Response | undefined {
       ? json(studio)
       : json({ error: { code: 'studio_not_found', message: 'Studio introuvable' } }, 404)
   }
-  if (url === '/api/catalog/models') return json(MODELS)
+  if (url === '/api/catalog/models') {
+    const kind = new URL(path, 'http://test').searchParams.get('kind')
+    return json(MODELS.filter((model) => kind === null || model.kind === kind))
+  }
   if (url === '/api/catalog/formats/meta') return json(META_FORMATS)
   if (url === '/api/catalog/formats/social') return json([])
   return undefined

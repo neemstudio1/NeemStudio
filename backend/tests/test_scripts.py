@@ -19,7 +19,7 @@ from app.modules.ai_gateway.fake import FakeLLM
 from app.modules.ai_gateway.interfaces import LLMMessage, LLMProvider, LLMResult
 from app.modules.ai_gateway.service import get_llm
 from app.modules.catalog import service as catalog_service
-from app.modules.catalog.rules import ScriptKind
+from app.modules.catalog.rules import ModelKind, ScriptKind
 from app.modules.catalog.seed import seed_catalog
 from app.modules.creative import context, generation, handlers, rules
 from app.modules.creative.context import Brief
@@ -303,7 +303,7 @@ async def test_ugc_serum_quatre_hooks_et_versions_de_30_s(
     assert empty["roles"] == [{"key": "host", "label": "Créatrice UGC"}]
 
     step = await generate(aicha, worker, project)
-    assert step["job"]["status"] == "succeeded" and Decimal(step["job"]["credits_charged"]) == 0
+    assert step["job"]["status"] == "succeeded" and step["job"]["credits_charged"] == 1
     assert len(step["hooks"]) == 4
     assert len(step["versions"]) >= 2
     for version in step["versions"]:
@@ -425,6 +425,20 @@ async def test_regenerer_remplace_apres_confirmation(
     assert (await kofi.call("POST", f"{base}/generate", {})).status_code == 404
 
 
+async def test_choisir_le_modele_du_script(
+    aicha: User, worker: Tools, storage: FakeStorage
+) -> None:
+    project = await project_ready(aicha, storage)
+    models = {m.name: str(m.id) for m in CATALOG.models if m.kind is ModelKind.LLM}
+    path = f"/projects/{project['id']}/script/generate"
+    refused = await aicha.call("POST", path, {"model_id": models["Gemini 3.8 Flash"]})
+    assert refused.json()["error"]["code"] == "model_unavailable"  # inactif hors production
+    job = await aicha.ok("POST", path, {"model_id": models["Gemini 2.5 Flash"]})
+    assert (job["model_id"], job["credits_estimated"]) == (models["Gemini 2.5 Flash"], 1)
+    saved = await aicha.ok("GET", f"/projects/{project['id']}")
+    assert saved["steps"][1]["data"]["models"] == {"llm": models["Gemini 2.5 Flash"]}
+
+
 async def test_etape_script_fermee_tant_que_le_produit_n_est_pas_valide(aicha: User) -> None:
     project = await aicha.ok("POST", "/projects", {"studio_id": STUDIOS["UGC Studio"]})
     response = await aicha.call("POST", f"/projects/{project['id']}/script/generate", {})
@@ -440,14 +454,17 @@ async def test_etape_script_fermee_tant_que_le_produit_n_est_pas_valide(aicha: U
 @pytest.mark.parametrize("kind", [ScriptKind.MONOLOGUE, ScriptKind.DIALOGUE])
 async def test_vraie_ia(kind: ScriptKind) -> None:
     settings = get_settings()
-    if settings.AI_PROVIDER_MODE != "real" or not settings.AI_LLM:
-        pytest.skip("AI_PROVIDER_MODE=real et AI_LLM requis")
+    if settings.AI_PROVIDER_MODE != "real":
+        pytest.skip("AI_PROVIDER_MODE=real requis")
+    model = next(m for m in CATALOG.models if m.name == "Gemini 2.5 Flash")
     product = {
         "nom": SERUM,
         "benefices": ["Texture légère, absorbée vite"],
         "avis": ["Les clientes parlent d'une peau plus douce"],
     }
-    written = await generation.write(get_llm(settings), brief(kind, product=product))
+    written = await generation.write(
+        get_llm(model.provider_ref, settings), brief(kind, product=product)
+    )
     draft: Draft = written.draft
     assert len(draft.hooks) == 4 and len(draft.versions) >= 2
     for version in draft.versions:

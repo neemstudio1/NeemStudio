@@ -17,7 +17,6 @@ décor) arrive sans approved_at : le bloc repasse « à approuver ».
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -25,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
-from app.modules.ai_gateway.service import default_image_model
 from app.modules.casting.models import MediaReference, ProjectTalent
 from app.modules.casting.rules import (
     BLOCK_KINDS,
@@ -52,7 +50,7 @@ from app.modules.casting.schemas import (
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
 from app.modules.catalog.profile import Profile
-from app.modules.catalog.rules import DEFAULT_PROFILE_STUDIO_ID, ProjectStep
+from app.modules.catalog.rules import DEFAULT_PROFILE_STUDIO_ID, ModelKind, ProjectStep
 from app.modules.catalog.seed import image_key
 from app.modules.jobs import service as jobs
 from app.modules.jobs.models import Job
@@ -154,7 +152,7 @@ async def _cast_view(
             )
             for role in profile.roles
         ],
-        create_cost=Decimal(CREATE_COST),
+        create_cost=CREATE_COST,
     )
 
 
@@ -581,7 +579,9 @@ async def start_image(
     )
     if running:
         raise AppError("generation_running", "Cette image est déjà en cours de génération.", 409)
-    model = await _image_model(db)
+    # Le décor part d'un texte ; les autres images, de photos.
+    usage = ModelKind.IMAGE if kind == SET_IMAGE else ModelKind.IMAGE_EDIT
+    model = (await catalog.pick_model(db, usage)).id
     return await jobs.create_job(
         db,
         kind=kind,
@@ -597,10 +597,6 @@ async def start_image(
         model_id=model,
         credits_estimated=COST[kind],
     )
-
-
-async def _image_model(db: AsyncSession) -> uuid.UUID:
-    return (await default_image_model(db)).id
 
 
 async def save_generated(

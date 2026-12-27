@@ -6,7 +6,7 @@ Parcours (appelé par handlers.generate) :
                    + le prompt du Studio du projet (studios.script_prompt, dans le catalogue) ;
     2. messages()  construit ce qu'on envoie : consignes (message « system ») + brief du projet
                    (message « user ») préparé par context.build ;
-    3. write()     envoie à l'IA choisie dans .env (AI_LLM), contrôle la réponse avec check()
+    3. write()     envoie au modèle de texte choisi, contrôle la réponse avec check()
                    et redemande une fois si elle enfreint les règles ;
     4. le service enregistre ensuite les versions (tables scripts et script_beats).
 

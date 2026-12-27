@@ -6,7 +6,7 @@ l'appellera après chaque modification. Un seed lancé à part est donc visible 
 
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -18,8 +18,10 @@ from app.modules.catalog.profile import Profile
 from app.modules.catalog.rules import (
     DEFAULT_PROFILE_STUDIO_ID,
     PROJECT_STEPS,
+    RECOMMENDED,
     FormatChannel,
     ModelKind,
+    PricingUnit,
     StudioCategory,
     effective_steps,
 )
@@ -33,6 +35,7 @@ from app.modules.catalog.schemas import (
     StudioOut,
 )
 from app.modules.catalog.seed import image_key
+from app.modules.credits.rules import unit_price
 from app.modules.media.storage import StorageBackend
 
 CACHE_TTL_SECONDS = 300.0
@@ -128,15 +131,86 @@ async def get_studio(db: AsyncSession, storage: StorageBackend, studio_id: uuid.
     raise AppError("studio_not_found", "Studio introuvable.", 404)
 
 
+def _default(models: Sequence[AiModel]) -> AiModel | None:
+    """Le modèle proposé d'office : badge « Recommandé », sinon le moins cher."""
+    return min(
+        models,
+        key=lambda model: (model.badge != RECOMMENDED, model.credit_cost, model.sort_order),
+        default=None,
+    )
+
+
 async def list_models(db: AsyncSession, kind: ModelKind | None = None) -> list[AiModelOut]:
+    """Modèles actifs, du plus cher au moins cher."""
+
     async def load() -> list[AiModelOut]:
-        rows = await db.scalars(
-            select(AiModel).where(AiModel.is_active).order_by(AiModel.sort_order, AiModel.name)
-        )
-        return [AiModelOut.model_validate(row, from_attributes=True) for row in rows]
+        rows = (
+            await db.scalars(
+                select(AiModel)
+                .where(AiModel.is_active)
+                .order_by(AiModel.credit_cost.desc(), AiModel.sort_order)
+            )
+        ).all()
+        defaults = {_default([row for row in rows if row.kind == each]) for each in ModelKind}
+        return [
+            AiModelOut(
+                id=row.id,
+                name=row.name,
+                provider=row.provider,
+                kind=row.kind,
+                pricing_unit=row.pricing_unit,
+                credits=unit_price(row.credit_cost, PricingUnit(row.pricing_unit)),
+                quality=row.quality,
+                durations_s=row.durations_s,
+                badge=row.badge,
+                is_default=row in defaults,
+            )
+            for row in rows
+        ]
 
     models = await _cached("models", load)
     return [model for model in models if kind is None or model.kind == kind]
+
+
+async def pick_model(
+    db: AsyncSession, kind: ModelKind, model_id: uuid.UUID | None = None
+) -> AiModel:
+    """Le modèle d'une génération : celui que l'utilisateur a choisi (422 s'il est inactif ou fait
+    pour un autre usage), sinon celui proposé d'office."""
+    if model_id is not None:
+        chosen = await db.get(AiModel, model_id)
+        if chosen is None or not chosen.is_active or chosen.kind != kind:
+            raise AppError(
+                "model_unavailable",
+                "Ce modèle d’IA n’est pas disponible ici. Choisissez-en un autre.",
+                422,
+            )
+        return chosen
+    rows = await db.scalars(select(AiModel).where(AiModel.kind == kind, AiModel.is_active))
+    default = _default(rows.all())
+    if default is None:
+        raise AppError("model_not_found", "Aucun modèle d’IA n’est disponible.", 503)
+    return default
+
+
+async def cheapest_llm(db: AsyncSession) -> AiModel:
+    """Pour les petits textes écrits au passage (fiche d'un talent…), non facturés à part."""
+    model = await db.scalar(
+        select(AiModel)
+        .where(AiModel.kind == ModelKind.LLM, AiModel.is_active)
+        .order_by(AiModel.credit_cost, AiModel.sort_order)
+        .limit(1)
+    )
+    if model is None:
+        raise AppError("model_not_found", "Aucun modèle de texte n’est disponible.", 503)
+    return model
+
+
+async def llm_of_job(db: AsyncSession, model_id: uuid.UUID | None) -> AiModel:
+    """Le modèle de texte choisi au lancement d'un job, même s'il a été désactivé depuis. Un job
+    d'avant le choix du modèle n'en a pas : le moins cher."""
+    model = await db.get(AiModel, model_id) if model_id else None
+    return model or await cheapest_llm(db)
 
 
 async def list_formats(

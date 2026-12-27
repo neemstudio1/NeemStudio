@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { toast } from '@/components/ui/toastStore'
 
 import { useUpdateProject, type Project, type ProjectChanges, type ProjectRatio } from './api'
+import { VideoQualityField } from './VideoQualityField'
 
 const RATIOS: readonly { value: ProjectRatio; label: string }[] = [
   { value: '9:16', label: '9:16' },
@@ -92,6 +93,13 @@ export function ProjectSettings({ project, readOnly }: { project: Project; readO
           </div>
         </>
       )}
+      <VideoQualityField
+        project={project}
+        readOnly={readOnly}
+        onChange={(video_quality) => {
+          save({ video_quality })
+        }}
+      />
     </Card>
   )
 }

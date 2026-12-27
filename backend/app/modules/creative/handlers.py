@@ -5,6 +5,7 @@ import uuid
 from app.core.errors import AppError
 from app.modules.ai_gateway.errors import ProviderError
 from app.modules.ai_gateway.service import get_llm
+from app.modules.catalog import service as catalog
 from app.modules.creative import generation, service
 from app.modules.creative.rules import GENERATE
 from app.modules.jobs.registry import JobHandler, Output, register
@@ -34,9 +35,10 @@ async def generate(run: JobRun) -> Output:
         if project is None or project.workspace_id != run.job.workspace_id or project.deleted_at:
             raise AppError("project_not_found", "Ce projet a été supprimé.", 404)
         brief = await service.brief_of(db, project)
+        model = await catalog.llm_of_job(db, run.job.model_id)
     await run.report_progress(30, "Écriture des versions…")
     try:
-        written = await generation.write(get_llm(run.tools.settings), brief)
+        written = await generation.write(get_llm(model.provider_ref, run.tools.settings), brief)
     except ProviderError as exc:
         if exc.code == "script_rules":
             raise AppError("script_rules", RULES_BROKEN, 502) from exc

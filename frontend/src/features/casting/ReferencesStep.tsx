@@ -22,11 +22,6 @@ import {
   type RefTarget,
 } from './api'
 
-/** « 1.50 » → « 1,5 ». */
-function credits(value: string): string {
-  return String(Number(value)).replace('.', ',')
-}
-
 function failMessage(error: Error) {
   toast(error.message, 'err')
 }
@@ -221,7 +216,7 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
                     run({ kind: 'refs.talent_product' })
                   }}
                 >
-                  Générer · {credits(step.costs['refs.talent_product'])} cr
+                  Générer · {step.costs['refs.talent_product']} cr
                 </Button>
               )}
             </div>
@@ -255,7 +250,7 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
                 run({ kind: 'refs.packshot' })
               }}
             >
-              Générer un packshot propre · {credits(step.costs['refs.packshot'])} cr
+              Générer un packshot propre · {step.costs['refs.packshot']} cr
             </Button>
           )}
         </Section>
@@ -297,7 +292,7 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
                       }}
                     >
                       {item.image ? 'Générer une variante' : 'Générer le décor'} ·{' '}
-                      {credits(step.costs['refs.set'])} cr
+                      {step.costs['refs.set']} cr
                     </Button>
                   )}
                 </li>

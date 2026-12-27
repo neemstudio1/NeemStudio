@@ -210,7 +210,8 @@ job = await provider.generate(prompt, image, duration_s=5, ratio="9:16")
 job = await provider.refresh(job)                        # à répéter jusqu'à job.is_done
 medias = await save_outputs(db, storage, provider, job, workspace_id=ws, kind=MediaKind.VIDEO)
 
-script = (await get_llm().complete(messages, schema=Script)).output   # objet Pydantic validé
+llm = get_llm(model.provider_ref)                        # modèle `llm` du catalogue
+script = (await llm.complete(messages, schema=Script)).output   # objet Pydantic validé
 ```
 
 - **`AI_PROVIDER_MODE=fake`** (par défaut, et en CI) : médias d’exemple, sans réseau ni dépense ;
@@ -218,12 +219,18 @@ script = (await get_llm().complete(messages, schema=Script)).output   # objet Py
   un agrégateur branché et sa clé dans `backend/.env` ; chaque génération est payante.
 - **Brancher un agrégateur** : copier `ai_gateway/aggregators/_modele.yaml` en `<nom>.yaml` et
   l’adapter, ajouter sa clé `AI_KEYS__<NOM>`, puis relier les modèles avec
-  `provider_ref: "<nom>:<modèle>"` dans `catalog/data/models.yaml` (textes : `AI_LLM`).
+  `provider_ref: "<nom>:<modèle>"` dans `catalog/data/models.yaml`.
 - **Textes (fiche produit, scripts)** : Gemini et Claude sont décrits, appelés directement
-  (`aggregators/gemini.yaml`, `aggregators/anthropic.yaml`). Dans `backend/.env` :
-  `AI_LLM=gemini:gemini-2.5-flash` et `AI_KEYS__GEMINI=…`, ou `AI_LLM=anthropic:claude-opus-5-5`
-  et `AI_KEYS__ANTHROPIC=…`. Changer de modèle : une ligne. Gemini demande la facturation
-  activée sur le projet Google (pas d’offre gratuite).
+  (`aggregators/gemini.yaml`, `aggregators/anthropic.yaml`), avec `AI_KEYS__GEMINI` ou
+  `AI_KEYS__ANTHROPIC` dans `backend/.env`. Gemini demande la facturation activée sur le projet
+  Google (pas d’offre gratuite).
+- **Images** : fal.ai (`aggregators/fal.yaml`), avec `AI_KEYS__FAL`. Les tailles demandées restent
+  sous 1 mégapixel, car fal.ai facture chaque mégapixel commencé.
+- **Choix du modèle** : chaque génération accepte `model_id`, un modèle actif du bon usage
+  (`llm`, `image`, `image_edit`, `video_ref`), sinon `422 model_unavailable`. Sans `model_id` :
+  celui qui porte le badge « Recommandé », sinon le moins cher (`catalog.service.pick_model`).
+  L’étape retient le dernier choix dans `project_steps.data.models`. Hors production, le catalogue
+  ne propose que les modèles les moins chers (`environments` dans `models.yaml`).
 - **Consignes données à l’IA (prompts)** : des fichiers Markdown du dépôt, jamais en base ni
   écrites dans le code Python : `products/prompts/product_analysis.md` (étape Produit),
   `creative/prompts/_regles.md` (règles communes des scripts) ; le prompt de script de chaque
@@ -273,12 +280,23 @@ Chaque espace a un compte de crédits (`credit_accounts`) et un journal de ses m
 - **Fin** : réussi, la réservation est débitée ; échoué ou annulé, elle est rendue ; relancé, il
   réserve à nouveau. Tout passe par `change_status()` : un webhook reçu deux fois ne débite qu’une
   fois.
-- **Prix** : `estimate()` (`service.py`) part de `credit_cost` du catalogue (vidéo : coût × durée / 5 ;
-  image : coût × nombre). Les prix se changent dans `catalog/data/models.yaml`.
+- **Toujours des crédits entiers** : chaque génération est arrondie au crédit supérieur, minimum 1
+  (un modèle à 0 reste gratuit).
+- **Prix** : `models.yaml` note ce que le fournisseur nous facture (`provider_cost_usd`). Le seed en
+  tire `credit_cost` : coût × `CREDIT_MARGIN` / `CREDIT_VALUE_USD`. `estimate()` le multiplie par la
+  quantité (secondes, images, appels). Les dollars ne sont jamais envoyés à l’écran.
+- **Vérifier les prix de fal.ai** (ne modifie rien) :
+  `uv run python -m app.scripts.check_model_prices`. Un prix a bougé : corriger `models.yaml`, puis
+  relancer `scripts/seed_catalog.py`.
+- **Qualité de la vidéo** : `projects.video_quality`, choisie dans les « Réglages du projet »
+  jusqu’au lancement de la génération. `POST /api/projects/estimate-video` donne le prix de chaque
+  qualité, avec le modèle actif le moins cher ; une qualité sans modèle actif n’est pas proposée.
 - **Journal en ajout seul** : la base refuse toute modification ou suppression d’une ligne, sauf
   avec l’espace entier.
 - **API** : `GET /api/credits/balance`, `GET /api/credits/ledger?page=`,
   `POST /api/credits/estimate`, `POST /api/admin/credits/grant` (administrateurs NEEM).
+- **Choix du modèle à l’écran** : `useModelChoice(kind, step.data)` et `<ModelPicker choice={…} />`
+  à côté du bouton, dont le texte vient de `choice.withCost('Générer')` (« Générer · 4 crédits »).
 - **Interface** : pastille du solde dans la barre du haut (relue après chaque événement `job.*` ou
   `credits.updated`), `<CostEstimate items={…} />`, fenêtre « Crédits insuffisants » ouverte sur tout
   refus 402, page `/credits`. Le banc d’essai `/design/taches` lance des jobs payants.
@@ -289,8 +307,8 @@ La fiche d’un produit (`products`) et ses photos (`product_media`, 4 au plus, 
 principale). Le module est `backend/app/modules/products/`. Un projet présente un produit
 (`projects.product_id`) ; marché, langue, audience, offre et objectif sont rangés dans le projet.
 
-- **Analyse** : `POST /api/products/{id}/analyze` crée le job `product.analyze` (gratuit pour
-  l’utilisateur ; coût réel noté sur le job). Il lit la page, puis remplit la fiche en un appel à
+- **Analyse** : `POST /api/products/{id}/analyze` crée le job `product.analyze` (au prix du
+  modèle de texte choisi ; coût réel noté sur le job). Il lit la page, puis remplit la fiche en un appel à
   l’IA (`prompts/product_analysis.md`, versionné). Progression en direct.
 - **Lecture** : `robots.txt` est respecté. Si `{url}.json` répond avec un produit, c’est Shopify
   (JSON + texte de la page, gratuit). Une boutique qui refuse les programmes (403, 429) est lue par
@@ -384,13 +402,12 @@ Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/proje
   Personnage : la fiche des talents du casting (leurs médias) ; Produit : les photos de la fiche,
   reprises dans `media_references` à l’approbation ; Décors : une image générée par décor du
   Studio. Générations (job, prix réservé puis débité seulement si l’image est produite) :
-  `…/refs/product/packshot` (1,5 crédit), `…/refs/character/talent-product` (1,5),
+  `…/refs/product/packshot` (2 crédits), `…/refs/character/talent-product` (2),
   `…/refs/sets/{place}/generate` (3, une variante remplace l’image du décor). Une nouvelle
   image repasse son bloc « à approuver ». Prompts : `casting/prompts/_references.md` +
   `studios.references_prompt`.
-- **Modèle d’images** : le premier modèle d’images actif du catalogue (Nano Banana 2). Tant que
-  son `provider_ref` n’est pas relié à un agrégateur, ces générations ne marchent qu’en mode
-  `fake` ; en mode réel elles échouent proprement, sans débit.
+- **Modèle d’images** : celui proposé d’office par le catalogue, `image` pour un décor (créé à
+  partir d’un texte), `image_edit` pour les autres (créées à partir de photos).
 
 ### Catalogue (Studios, modèles IA, formats)
 

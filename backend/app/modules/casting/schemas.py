@@ -1,7 +1,6 @@
 """Échanges des étapes Casting et Références avec l'écran."""
 
 import uuid
-from decimal import Decimal
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -29,7 +28,7 @@ class CastRole(BaseModel):
 class CastStepOut(BaseModel):
     roles: list[CastRole]
     # Prix de la création d'un talent (crédits).
-    create_cost: Decimal
+    create_cost: int
 
 
 class CastIn(BaseModel):
@@ -100,4 +99,4 @@ class RefsStepOut(BaseModel):
     sets: list[SetRef]
     # Dernière génération de chaque cible, pour les barres de progression.
     jobs: list[RefJob]
-    costs: dict[str, Decimal]
+    costs: dict[str, int]

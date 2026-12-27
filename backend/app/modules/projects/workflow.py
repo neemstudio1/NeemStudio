@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from app.core.errors import AppError
+from app.modules.catalog.models import AiModel
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep
 from app.modules.projects.models import Project, ProjectStepRow
 from app.modules.projects.rules import ProjectStatus, StepStatus
@@ -72,6 +73,17 @@ def reopen(project: Project, steps: Steps, step: ProjectStep) -> bool:
     project.current_step = step
     project.status = ProjectStatus.IN_PROGRESS
     return True
+
+
+def can_change_quality(project: Project, steps: Steps) -> bool:
+    """La qualité se choisit jusqu'au lancement de la génération des plans."""
+    generated = any(s.step == ProjectStep.GEN and s.status == StepStatus.DONE for s in steps)
+    return project.status != ProjectStatus.GENERATING and not generated
+
+
+def remember_model(row: ProjectStepRow, model: AiModel) -> None:
+    """L'étape retient le dernier modèle choisi pour chaque usage : data["models"][<usage>]."""
+    row.data = {**row.data, "models": {**row.data.get("models", {}), model.kind: str(model.id)}}
 
 
 def status_of(steps: Steps) -> ProjectStatus:

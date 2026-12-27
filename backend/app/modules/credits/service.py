@@ -7,7 +7,6 @@ journal. Le journal ne se modifie jamais (déclencheur en base).
 
 import uuid
 from collections.abc import Sequence
-from decimal import Decimal
 
 import structlog
 from sqlalchemy import Text, cast, func, select
@@ -17,9 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.accounts.models import Workspace
 from app.modules.catalog.models import AiModel
-from app.modules.catalog.rules import PricingUnit
+from app.modules.catalog.rules import ModelKind, PricingUnit, VideoQuality
 from app.modules.credits.models import CreditAccount, CreditLedger
-from app.modules.credits.rules import ENTRY_LABEL, VISIBLE, CreditEntryType, fmt, price
+from app.modules.credits.rules import (
+    ENTRY_LABEL,
+    VISIBLE,
+    CreditEntryType,
+    fmt,
+    price,
+    unit_price,
+)
 from app.modules.credits.schemas import (
     BalanceOut,
     EstimatedItem,
@@ -45,13 +51,13 @@ def generation_reason(what: str, project: str | None = None) -> str:
     return text[:REASON_MAX]
 
 
-def insufficient(needed: Decimal, available: Decimal) -> AppError:
+def insufficient(needed: int, available: int) -> AppError:
     missing = needed - available
     return AppError(
         "insufficient_credits",
         f"Crédits insuffisants : il en faut {fmt(needed)}, il en reste {fmt(available)}.",
         402,
-        details={"needed": str(needed), "available": str(available), "missing": str(missing)},
+        details={"needed": needed, "available": available, "missing": missing},
     )
 
 
@@ -83,8 +89,8 @@ def _write(
     account: CreditAccount,
     entry_type: CreditEntryType,
     *,
-    delta_balance: Decimal = Decimal(0),
-    delta_reserved: Decimal = Decimal(0),
+    delta_balance: int = 0,
+    delta_reserved: int = 0,
     reason: str,
     job: Job | None = None,
     job_run: int | None = None,
@@ -115,7 +121,7 @@ async def get_balance(db: AsyncSession, workspace_id: uuid.UUID) -> BalanceOut:
     return BalanceOut.of(account)
 
 
-async def give_welcome(db: AsyncSession, workspace_id: uuid.UUID, amount: Decimal) -> None:
+async def give_welcome(db: AsyncSession, workspace_id: uuid.UUID, amount: int) -> None:
     """Crédits de bienvenue : une seule fois par espace (index unique)."""
     if amount <= 0:
         return
@@ -131,7 +137,7 @@ async def give_welcome(db: AsyncSession, workspace_id: uuid.UUID, amount: Decima
 
 
 async def grant(
-    db: AsyncSession, workspace_id: uuid.UUID, amount: Decimal, reason: str, by: uuid.UUID
+    db: AsyncSession, workspace_id: uuid.UUID, amount: int, reason: str, by: uuid.UUID
 ) -> BalanceOut:
     """Crédits offerts par un administrateur NEEM."""
     if await db.get(Workspace, workspace_id) is None:
@@ -159,7 +165,7 @@ async def reserve_batch(db: AsyncSession, jobs: Sequence[Job], reason: str) -> N
     workspaces = {job.workspace_id for job in paying}
     if len(workspaces) != 1:
         raise ValueError("reserve_batch : des jobs de plusieurs espaces")
-    total = sum((job.credits_estimated for job in paying), Decimal(0))
+    total = sum(job.credits_estimated for job in paying)
     account = await _lock(db, workspaces.pop())
     if total > account.available:
         raise insufficient(total, account.available)
@@ -228,7 +234,7 @@ async def _settle(db: AsyncSession, job: Job, entry_type: CreditEntryType) -> No
         db,
         account,
         entry_type,
-        delta_balance=-amount if entry_type is CreditEntryType.CAPTURE else Decimal(0),
+        delta_balance=-amount if entry_type is CreditEntryType.CAPTURE else 0,
         delta_reserved=-amount,
         reason=reservation.reason,
         job=job,
@@ -314,19 +320,44 @@ async def list_ledger(db: AsyncSession, workspace_id: uuid.UUID, page: int) -> L
 # ── Estimation ───────────────────────────────────────────────────────────────
 
 
-def estimate(model: AiModel, item: EstimateItem) -> Decimal:
-    """Prix d'une demande, en crédits. Vidéo : coût x durée / 5 ; image : coût x nombre."""
+def estimate(model: AiModel, item: EstimateItem) -> int:
+    """Prix d'une demande, en crédits entiers. Vidéo : coût x durée ; image, texte : à l'unité.
+    `count` demandes identiques sont autant de jobs : chacun est arrondi puis débité à part."""
     unit = PricingUnit(model.pricing_unit)
-    if unit is PricingUnit.PER_5S_VIDEO:
-        duration = item.duration_s or (model.durations_s or [5])[0]
-        one = price(model.credit_cost, unit, Decimal(duration))
-    elif unit is PricingUnit.PER_IMAGE:
-        one = price(model.credit_cost, unit, Decimal(1))
-    elif unit is PricingUnit.PER_1000_CHARS:
-        one = price(model.credit_cost, unit, Decimal(item.chars or 0))
-    else:
-        one = price(model.credit_cost, unit, Decimal(item.tokens or 0))
-    return one * item.count
+    quantity = {
+        PricingUnit.PER_SECOND: item.duration_s or (model.durations_s or [5])[0],
+        PricingUnit.PER_IMAGE: 1,
+        PricingUnit.PER_CALL: 1,
+        PricingUnit.PER_1000_CHARS: item.chars or 0,
+        PricingUnit.PER_1000_TOKENS: item.tokens or 0,
+    }[unit]
+    return price(model.credit_cost, unit, quantity) * item.count
+
+
+def cost_of(model: AiModel) -> int:
+    """Prix d'une génération facturée à l'image ou à l'appel : celui affiché sur le bouton."""
+    return unit_price(model.credit_cost, PricingUnit(model.pricing_unit))
+
+
+async def video_costs(db: AsyncSession, duration_s: int) -> dict[VideoQuality, int]:
+    """Prix d'une vidéo de cette durée dans chaque qualité proposée, avec le modèle actif le moins
+    cher. Une qualité sans modèle actif est absente."""
+    rows = await db.execute(
+        select(AiModel.quality, func.min(AiModel.credit_cost))
+        .where(
+            AiModel.kind == ModelKind.VIDEO_REF,
+            AiModel.pricing_unit == PricingUnit.PER_SECOND,
+            AiModel.is_active,
+            AiModel.quality.is_not(None),
+        )
+        .group_by(AiModel.quality)
+    )
+    cheapest = {VideoQuality(quality): cost for quality, cost in rows if quality}
+    return {
+        quality: price(cheapest[quality], PricingUnit.PER_SECOND, duration_s)
+        for quality in VideoQuality
+        if quality in cheapest
+    }
 
 
 async def estimate_items(db: AsyncSession, items: Sequence[EstimateItem]) -> EstimateOut:
@@ -343,4 +374,4 @@ async def estimate_items(db: AsyncSession, items: Sequence[EstimateItem]) -> Est
         EstimatedItem(model_id=item.model_id, credits=estimate(models[item.model_id], item))
         for item in items
     ]
-    return EstimateOut(total=sum((p.credits for p in priced), Decimal(0)), items=priced)
+    return EstimateOut(total=sum(p.credits for p in priced), items=priced)

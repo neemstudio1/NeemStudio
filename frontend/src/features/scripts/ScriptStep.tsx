@@ -8,6 +8,9 @@ import { Notice } from '@/components/ui/Notice'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { Select } from '@/components/ui/Select'
 import { toast } from '@/components/ui/toastStore'
+import { ModelPicker } from '@/features/catalog/ModelPicker'
+import { useModelChoice } from '@/features/catalog/useModelChoice'
+import { handleInsufficientCredits } from '@/features/credits/insufficient'
 import { isActive, useJobs, type Job } from '@/features/jobs/api'
 import type { Project } from '@/features/projects/api'
 
@@ -28,6 +31,8 @@ import {
 } from './api'
 
 function failMessage(error: unknown) {
+  // Crédits insuffisants : une fenêtre l'explique, pas de message en plus.
+  if (handleInsufficientCredits(error)) return
   toast(error instanceof Error ? error.message : 'L’action a échoué.', 'err')
 }
 
@@ -60,15 +65,17 @@ export function ScriptStep({ project, readOnly }: { project: Project; readOnly: 
   const generate = useGenerateScript(project.id)
   const select = useSelectScript(project.id)
   const [confirming, setConfirming] = useState(false)
+  const choice = useModelChoice('llm', project.steps.find(({ key }) => key === 'script')?.data)
 
   if (isPending) return <p className="text-sm text-t3">Chargement du script…</p>
   if (error) return <Notice tone="error">{error.message}</Notice>
 
   const start = (replace: boolean) => {
-    generate.mutate(replace, { onError: failMessage })
+    generate.mutate({ replace, model_id: choice.model?.id }, { onError: failMessage })
   }
   const chosen = selectedOf(step)
   const failed = !running && job?.status === 'failed'
+  const busy = running || generate.isPending
 
   return (
     <div className="flex flex-col gap-5">
@@ -86,15 +93,18 @@ export function ScriptStep({ project, readOnly }: { project: Project; readOnly: 
             Produit, et 4 phrases d’ouverture. Seules les informations vérifiées sont utilisées.
           </p>
           {!readOnly && (
-            <Button
-              icon="spark"
-              disabled={running || generate.isPending}
-              onClick={() => {
-                start(false)
-              }}
-            >
-              {running ? 'Écriture…' : 'Écrire le script'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <ModelPicker choice={choice} disabled={busy} />
+              <Button
+                icon="spark"
+                disabled={busy || !choice.model}
+                onClick={() => {
+                  start(false)
+                }}
+              >
+                {running ? 'Écriture…' : choice.withCost('Écrire le script')}
+              </Button>
+            </div>
           )}
         </section>
       ) : (
@@ -107,17 +117,20 @@ export function ScriptStep({ project, readOnly }: { project: Project; readOnly: 
                 hint="NEEM a écrit plusieurs scripts à partir de la fiche"
               />
               {!readOnly && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="refresh"
-                  disabled={running || generate.isPending}
-                  onClick={() => {
-                    setConfirming(true)
-                  }}
-                >
-                  Nouvelle proposition
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ModelPicker choice={choice} disabled={busy} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="refresh"
+                    disabled={busy || !choice.model}
+                    onClick={() => {
+                      setConfirming(true)
+                    }}
+                  >
+                    {choice.withCost('Nouvelle proposition')}
+                  </Button>
+                </div>
               )}
             </div>
             <div role="radiogroup" aria-label="Version du script" className="grid gap-2">
@@ -191,7 +204,7 @@ export function ScriptStep({ project, readOnly }: { project: Project; readOnly: 
                 start(true)
               }}
             >
-              Remplacer
+              {choice.withCost('Remplacer')}
             </Button>
           </div>
         </Modal>

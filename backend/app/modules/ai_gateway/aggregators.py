@@ -209,10 +209,12 @@ class Aggregator(Section):
     webhook: Webhook | None = None
     llm: Llm | None = None
     models: dict[str, ModelSpec] = {}
-    # Échappatoire pour une API impossible à décrire : « module:Classe » par capacité (image,
-    # video, llm), appelée avec (aggregator, model, key). Voir interfaces.py. « webhook » :
-    # fonction async (aggregator, secret, headers, body) -> identifiant de la demande.
-    adapters: dict[Literal["image", "video", "tts", "lipsync", "llm", "webhook"], str] = {}
+    # Échappatoire pour une API impossible à décrire : « module:Classe » par usage (image,
+    # image_edit, video_ref, llm), appelée avec (aggregator, model, key). Voir interfaces.py.
+    # « webhook » : fonction async (aggregator, secret, headers, body) -> identifiant de la demande.
+    adapters: dict[
+        Literal["image", "image_edit", "video_ref", "tts", "lipsync", "llm", "webhook"], str
+    ] = {}
 
     @model_validator(mode="after")
     def _check_addresses(self) -> "Aggregator":

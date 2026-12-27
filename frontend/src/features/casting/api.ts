@@ -20,7 +20,7 @@ export interface CastRole {
 export interface CastStep {
   roles: CastRole[]
   /** Décimal envoyé en texte. */
-  create_cost: string
+  create_cost: number
 }
 
 // ── Références ───────────────────────────────────────────────────────────────
@@ -80,7 +80,7 @@ export interface RefsStep {
   sets: SetRef[]
   jobs: RefJob[]
   /** Prix de chaque génération, en crédits (texte). */
-  costs: Record<RefJobKind, string>
+  costs: Record<RefJobKind, number>
 }
 
 function useWorkspaceId() {

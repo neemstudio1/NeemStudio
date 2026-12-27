@@ -53,7 +53,7 @@ const pill = () => screen.findByRole('link', { name: /^Solde : / })
 beforeEach(() => {
   streams = []
   calls = []
-  balance = { balance: '50.00', reserved: '6.00', available: '44.00' }
+  balance = { balance: 50, reserved: 6, available: 44 }
   ledger = [
     {
       id: 'l1',
@@ -62,7 +62,7 @@ beforeEach(() => {
       reason: 'Génération — 6 plans vidéo (Sérum Éclat)',
       project_id: 'p1',
       project_name: 'Sérum Éclat',
-      amount: '-24.00',
+      amount: -24,
       jobs: 4,
       jobs_launched: 6,
     },
@@ -73,7 +73,7 @@ beforeEach(() => {
       reason: 'Crédits de bienvenue',
       project_id: null,
       project_name: null,
-      amount: '50.00',
+      amount: 50,
       jobs: 0,
       jobs_launched: 0,
     },
@@ -159,7 +159,7 @@ describe('solde', () => {
       updated_at: '2026-12-21T10:00:00Z',
     }
     send('job.progress', { ...job, status: 'running' })
-    balance = { balance: '50.00', reserved: '0.00', available: '50.00' }
+    balance = { balance: 50, reserved: 0, available: 50 }
     send('job.failed', { ...job, status: 'failed' })
     await waitFor(async () => {
       expect(await pill()).toHaveTextContent('50')
