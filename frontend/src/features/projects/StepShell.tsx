@@ -136,7 +136,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
               ) : isScript ? (
                 <ScriptStep project={project} readOnly={!canWrite || done} />
               ) : isCast ? (
-                <CastingStep project={project} readOnly={!canWrite || done} />
+                <CastingStep project={project} readOnly={!canWrite} done={done} />
               ) : isRefs ? (
                 <ReferencesStep project={project} readOnly={!canWrite || done} />
               ) : (
@@ -148,7 +148,9 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
                 />
               )}
             </Card>
-            <div className="flex flex-col gap-4">
+            {/* Reste en place quand on descend dans l'étape ; plus haute que l'écran, elle défile
+                à part (hauteur : sous la barre du haut, au-dessus du pied). */}
+            <div className="flex flex-col gap-4 xl:sticky xl:top-20 xl:-mx-1 xl:max-h-[calc(100dvh-9.5rem)] xl:overflow-y-auto xl:px-1 xl:[scrollbar-width:thin]">
               <ProjectSettings project={project} readOnly={!canWrite} />
               {isScript && <ScriptAssistant project={project} readOnly={!canWrite || done} />}
               {isCast && <CastingPanel project={project} />}

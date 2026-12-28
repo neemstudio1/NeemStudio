@@ -1,4 +1,5 @@
-"""Étapes Casting et Références : attribution des rôles, création de talent, références.
+"""Étapes Casting et Références : attribution des rôles et des voix, création de talent,
+références.
 
 Sans fournisseur réel : FakeLLM et FakeImageProvider (mode factice).
 """
@@ -20,6 +21,7 @@ from app.modules.ai_gateway.fake import FakeLLM
 from app.modules.ai_gateway.interfaces import LLMMessage
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.seed import seed_catalog
+from app.modules.creative.models import Script, ScriptBeat
 from app.modules.jobs import tasks
 from app.modules.jobs.models import Job
 from app.modules.jobs.rules import JobStatus
@@ -27,15 +29,14 @@ from app.modules.jobs.runner import Tools, execute
 from app.modules.media.models import Media
 from app.modules.media.storage import get_storage
 from app.modules.media.tasks import get_thumbnail_queue
-from app.modules.talents import creation
 from app.modules.talents import handlers as talent_handlers
 from app.modules.talents.models import Talent
-from app.modules.talents.rules import Gender
 from app.modules.talents.seed import load_talents, seed_talents
 from tests.conftest import TokenFactory
 from tests.test_media import FakeStorage
 from tests.test_products import CATALOG, User, settings_with
 from tests.test_scripts import generate, project_ready
+from tests.test_voices import ALIMATA, INACTIVE, TONY, add_voices, no_download
 
 Json = dict[str, Any]
 TALENTS = {t.name.split()[0]: str(t.id) for t in load_talents()}
@@ -52,9 +53,11 @@ async def client(
     sessions: Any, tokens: TokenFactory, storage: FakeStorage, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[AsyncClient]:
     monkeypatch.setattr(tasks, "send", lambda _: None)
+    no_download(monkeypatch)
     async with sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
         await seed_talents(db, storage)
+        add_voices(db)
     catalog_service.invalidate_cache()
     app = create_app()
     app.dependency_overrides[get_storage] = lambda: storage
@@ -110,6 +113,15 @@ async def at_casting(user: User, worker: Tools, storage: FakeStorage, studio: st
     return project
 
 
+async def validate_cast(user: User, base: str) -> Json:
+    """Donne une voix à chaque rôle qui parle, puis valide le Casting."""
+    cast = await user.ok("GET", f"{base}/cast")
+    speaking = {r["key"]: TONY for r in cast["roles"] if r["speaks"]}
+    await user.ok("PUT", f"{base}/cast/voices", {"roles": speaking})
+    validated: Json = await user.ok("POST", f"{base}/steps/cast/validate")
+    return validated
+
+
 async def available(user: User) -> Decimal:
     return Decimal((await user.ok("GET", "/credits/balance"))["available"])
 
@@ -126,14 +138,6 @@ def test_prompts_de_casting_et_de_references_par_studio() -> None:
         assert bool(studio.casting_prompt) == has_cast, studio.name
 
 
-def test_trois_voix_proches_du_talent() -> None:
-    voices = creation.propose_voices(Gender.FEMALE, 28, "fr")
-    assert len(voices) == 3
-    assert all(v.gender is Gender.FEMALE and v.language == "fr" for v in voices)
-    men = creation.propose_voices(Gender.MALE, 35, "en")
-    assert men[0].gender is Gender.MALE and men[0].language == "en"
-
-
 # ── Casting ─────────────────────────────────────────────────────────────────
 
 
@@ -148,8 +152,16 @@ async def test_podcast_casting_valide_seulement_avec_les_2_roles(
     assert Decimal(cast["create_cost"]) == 6
 
     refused = await aicha.call("POST", f"{base}/steps/cast/validate")
-    assert refused.status_code == 422 and len(refused.json()["error"]["details"]["missing"]) == 2
+    assert refused.status_code == 422 and refused.json()["error"]["details"]["missing"] == [
+        "Talent pour « Hôte principal »",
+        "Voix pour « Hôte principal »",
+        "Talent pour « Co-hôte »",
+        "Voix pour « Co-hôte »",
+    ]
 
+    voiced = {"roles": {"h1": TONY, "h2": ALIMATA}}
+    cast = await aicha.ok("PUT", f"{base}/cast/voices", voiced)
+    assert [r["voice"]["id"] for r in cast["roles"]] == [TONY, ALIMATA]
     cast = await aicha.ok("PUT", f"{base}/cast", {"roles": {"h1": TALENTS["Kofi"]}})
     assert cast["roles"][0]["talent"]["name"].startswith("Kofi")
     refused = await aicha.call("POST", f"{base}/steps/cast/validate")
@@ -191,7 +203,7 @@ async def test_talent_d_un_autre_espace_refuse(
 # ── Création de talent ──────────────────────────────────────────────────────
 
 
-async def test_creer_un_talent_portrait_fiche_3_voix_6_credits(
+async def test_creer_un_talent_portrait_fiche_6_credits(
     aicha: User,
     worker: Tools,
     storage: FakeStorage,
@@ -234,9 +246,6 @@ async def test_creer_un_talent_portrait_fiche_3_voix_6_credits(
     assert (sheet["age"], sheet["city"]) == (28, "Cotonou")
     assert sheet["portrait_url"]
     assert [v["slot"] for v in sheet["views"]] == ["face", "three_quarter", "profile", "full_body"]
-    voices = await aicha.ok("GET", f"/talents/{talent_id}/voices")
-    assert len(voices) == 3 and sum(v["is_current"] for v in voices) == 1
-    assert sheet["voice_label"] == next(v["label"] for v in voices if v["is_current"])
     # Les consignes de casting du Studio UGC guident l'IA ; la demande arrive comme donnée.
     assert "Consignes du Studio « UGC Studio »" in sent[0][0].content
     assert "Cotonou" in sent[0][1].content and "<demande>" in sent[0][1].content
@@ -244,15 +253,6 @@ async def test_creer_un_talent_portrait_fiche_3_voix_6_credits(
     # Le talent est privé : visible dans l'espace, et attribuable au rôle.
     cast = await aicha.ok("PUT", f"/projects/{project['id']}/cast", {"roles": {"host": talent_id}})
     assert cast["roles"][0]["talent"]["id"] == talent_id
-
-    # Changer de voix parmi les propositions.
-    other = next(v for v in voices if not v["is_current"])
-    changed = await aicha.ok("PUT", f"/talents/{talent_id}/voice", {"voice_id": other["id"]})
-    assert changed["voice_label"] == other["label"]
-    public = await aicha.call(
-        "PUT", f"/talents/{TALENTS['Aïcha']}/voice", {"voice_id": other["id"]}
-    )
-    assert public.status_code == 403
 
 
 async def test_echec_de_creation_rien_n_est_debite(
@@ -287,7 +287,7 @@ async def test_references_valides_seulement_quand_les_3_blocs_sont_approuves(
     project = await at_casting(aicha, worker, storage, "UGC Studio")
     base = f"/projects/{project['id']}"
     await aicha.ok("PUT", f"{base}/cast", {"roles": {"host": TALENTS["Aïcha"]}})
-    await aicha.ok("POST", f"{base}/steps/cast/validate")
+    await validate_cast(aicha, base)
 
     refs = await aicha.ok("GET", f"{base}/refs")
     blocks = {b["block"]: b for b in refs["blocks"]}
@@ -349,11 +349,11 @@ async def test_changer_le_casting_annule_l_approbation_du_personnage(
     project = await at_casting(aicha, worker, storage, "UGC Studio")
     base = f"/projects/{project['id']}"
     await aicha.ok("PUT", f"{base}/cast", {"roles": {"host": TALENTS["Aïcha"]}})
-    await aicha.ok("POST", f"{base}/steps/cast/validate")
+    await validate_cast(aicha, base)
     await aicha.ok("POST", f"{base}/refs/character/approve")
     await aicha.ok("POST", f"{base}/steps/cast/reopen")
     await aicha.ok("PUT", f"{base}/cast", {"roles": {"host": TALENTS["Fatou"]}})
-    await aicha.ok("POST", f"{base}/steps/cast/validate")
+    await validate_cast(aicha, base)
     refs = await aicha.ok("GET", f"{base}/refs")
     character = next(b for b in refs["blocks"] if b["block"] == "character")
     assert not character["approved"]
@@ -366,6 +366,109 @@ async def test_studio_sans_casting_pas_de_bloc_personnage(
     project = await project_ready(aicha, storage, "Product Demo")
     await generate(aicha, worker, project)
     await aicha.ok("POST", f"/projects/{project['id']}/steps/script/validate")
-    refs = await aicha.ok("GET", f"/projects/{project['id']}/refs")
+    base = f"/projects/{project['id']}"
+    # Pas de personnage, mais une voix à choisir.
+    [voiceover] = (await aicha.ok("GET", f"{base}/cast"))["roles"]
+    assert (voiceover["key"], voiceover["label"]) == ("voiceover", "Voix off")
+    assert not voiceover["has_character"] and voiceover["speaks"] and voiceover["voice"] is None
+    refused = await aicha.call("POST", f"{base}/steps/cast/validate")
+    assert refused.json()["error"]["details"]["missing"] == ["Voix pour « Voix off »"]
+    await validate_cast(aicha, base)
+    refs = await aicha.ok("GET", f"{base}/refs")
     character = next(b for b in refs["blocks"] if b["block"] == "character")
     assert not character["required"] and refs["characters"] == []
+
+
+# ── Voix du casting ─────────────────────────────────────────────────────────
+
+
+async def test_projet_commence_par_sa_voix(
+    aicha: User, sessions: Any, worker: Tools, storage: FakeStorage
+) -> None:
+    studios = {s["name"]: s["id"] for s in await aicha.ok("GET", "/catalog/studios")}
+    for studio, role in {
+        "UGC Studio": "host",
+        "Product Demo": "voiceover",
+        "Voice / WhatsApp": "contact",
+    }.items():
+        project = await aicha.ok(
+            "POST", "/projects", {"studio_id": studios[studio], "voice_id": ALIMATA}
+        )
+        cast = await aicha.ok("GET", f"/projects/{project['id']}/cast")
+        assert cast["roles"][0]["key"] == role
+        assert cast["roles"][0]["voice"]["id"] == ALIMATA
+    # L'extrait de la voix choisie est gardé chez nous.
+    async with sessions() as db:
+        kept = await db.scalar(select(Media).where(Media.voice_id == uuid.UUID(ALIMATA)))
+    assert kept is not None and kept.storage_key in storage.objects
+
+    # Changer, puis retirer la voix, avant même d'ouvrir l'étape ; la copie d'un projet la garde.
+    base = f"/projects/{project['id']}"
+    changed = await aicha.ok("PUT", f"{base}/cast/voices", {"roles": {"contact": TONY}})
+    assert changed["roles"][0]["voice"]["id"] == TONY
+    copy = await aicha.ok("POST", f"{base}/duplicate")
+    removed = await aicha.ok("PUT", f"{base}/cast/voices", {"roles": {"contact": None}})
+    assert removed["roles"][0]["voice"] is None
+    copied = await aicha.ok("GET", f"/projects/{copy['id']}/cast")
+    assert copied["roles"][0]["voice"]["id"] == TONY
+
+
+async def test_voix_refusees(aicha: User, kofi: User) -> None:
+    studios = {s["name"]: s["id"] for s in await aicha.ok("GET", "/catalog/studios")}
+    unknown = {"studio_id": studios["UGC Studio"], "voice_id": str(uuid.uuid4())}
+    assert (await aicha.call("POST", "/projects", unknown)).status_code == 404
+    assert (await aicha.ok("GET", "/projects"))["total"] == 0  # rien n'est créé à moitié
+    project = await aicha.ok("POST", "/projects", {"studio_id": studios["UGC Studio"]})
+    path = f"/projects/{project['id']}/cast/voices"
+    assert (await aicha.call("PUT", path, {"roles": {"h1": TONY}})).status_code == 422
+    assert (await aicha.call("PUT", path, {"roles": {"host": INACTIVE}})).status_code == 404
+    assert (await kofi.call("PUT", path, {"roles": {"host": TONY}})).status_code == 404
+
+
+async def set_speakers(sessions: Any, project_id: str, first: str | None, rest: str | None) -> None:
+    """Script choisi : qui dit la première réplique, qui dit les suivantes (None : voix off)."""
+    chosen = select(Script.id).where(Script.project_id == uuid.UUID(project_id), Script.is_selected)
+    beats = update(ScriptBeat).where(ScriptBeat.script_id.in_(chosen))
+    async with sessions() as db, db.begin():
+        await db.execute(beats.where(ScriptBeat.position == 0).values(speaker_role=first))
+        await db.execute(beats.where(ScriptBeat.position > 0).values(speaker_role=rest))
+
+
+@pytest.mark.parametrize("rest", ["host", None])
+async def test_voix_off_d_un_personnage_seul(
+    aicha: User, worker: Tools, storage: FakeStorage, sessions: Any, rest: str | None
+) -> None:
+    """Un seul personnage : c'est lui qu'on entend en voix off, pas de deuxième voix à choisir."""
+    project = await at_casting(aicha, worker, storage, "UGC Studio")
+    base = f"/projects/{project['id']}"
+    await set_speakers(sessions, project["id"], None, rest)
+    [host] = (await aicha.ok("GET", f"{base}/cast"))["roles"]
+    assert (host["key"], host["has_character"], host["speaks"]) == ("host", True, True)
+    await aicha.ok("PUT", f"{base}/cast", {"roles": {"host": TALENTS["Aïcha"]}})
+    refused = await aicha.call("POST", f"{base}/steps/cast/validate")
+    assert refused.json()["error"]["details"]["missing"] == ["Voix pour « Créatrice UGC »"]
+    await aicha.ok("PUT", f"{base}/cast/voices", {"roles": {"host": TONY}})
+    assert (await aicha.ok("POST", f"{base}/steps/cast/validate"))["current_step"] == "refs"
+
+
+async def test_voix_off_avec_plusieurs_personnages(
+    aicha: User, worker: Tools, storage: FakeStorage, sessions: Any
+) -> None:
+    project = await at_casting(aicha, worker, storage, "Podcast Studio")
+    base = f"/projects/{project['id']}"
+    await set_speakers(sessions, project["id"], None, "h1")
+    roles = (await aicha.ok("GET", f"{base}/cast"))["roles"]
+    # Le co-hôte ne parle pas dans ce script : sa voix est facultative.
+    assert [(r["key"], r["has_character"], r["speaks"]) for r in roles] == [
+        ("h1", True, True),
+        ("h2", True, False),
+        ("voiceover", False, True),
+    ]
+    talents = {"h1": TALENTS["Aïcha"], "h2": TALENTS["Kofi"]}
+    await aicha.ok("PUT", f"{base}/cast", {"roles": talents})
+    await aicha.ok("PUT", f"{base}/cast/voices", {"roles": {"h1": TONY}})
+    refused = await aicha.call("POST", f"{base}/steps/cast/validate")
+    assert refused.json()["error"]["details"]["missing"] == ["Voix pour « Voix off »"]
+    # La même voix peut servir à plusieurs rôles.
+    await aicha.ok("PUT", f"{base}/cast/voices", {"roles": {"voiceover": TONY}})
+    assert (await aicha.ok("POST", f"{base}/steps/cast/validate"))["current_step"] == "refs"

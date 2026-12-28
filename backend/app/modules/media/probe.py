@@ -49,6 +49,15 @@ def image_metadata(data: bytes, mime: str) -> Metadata:
     return Metadata(width=width, height=height)
 
 
+def audio_mime(data: bytes) -> str | None:
+    """Type d'un son lu dans ses premiers octets : certains serveurs annoncent « text/plain »."""
+    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "audio/wav"
+    return "audio/mp4" if data[4:8] == b"ftyp" else None
+
+
 def av_metadata(source: str | BinaryIO, kind: MediaKind) -> Metadata:
     """Durée (et dimensions pour une vidéo) d'un fichier audio/vidéo, local ou distant."""
     try:

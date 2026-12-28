@@ -10,14 +10,7 @@ const linkCard =
 
 export { TalentsPage } from '@/features/talents/TalentsPage'
 
-export function AudioPage() {
-  return (
-    <PlaceholderPage
-      title="Audio"
-      upcoming="Voix, doublage et effets sonores arrivent dans une prochaine tâche."
-    />
-  )
-}
+export { AudioPage } from '@/features/voices/AudioPage'
 
 export { CreditsPage } from '@/features/credits/CreditsPage'
 

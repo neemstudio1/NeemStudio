@@ -37,7 +37,9 @@ Storage = Annotated[StorageBackend, Depends(get_storage)]
 async def create_project(
     body: ProjectCreate, ctx: Writer, db: DbSession, storage: Storage
 ) -> ProjectOut:
-    return await service.create_project(db, ctx, storage, studio_id=body.studio_id, name=body.name)
+    return await service.create_project(
+        db, ctx, storage, studio_id=body.studio_id, name=body.name, voice_id=body.voice_id
+    )
 
 
 @router.get("", response_model=ProjectPage)

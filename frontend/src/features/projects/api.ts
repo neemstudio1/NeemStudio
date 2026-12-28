@@ -130,8 +130,12 @@ export function useCreateProject() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
-    mutationFn: (studioId: string) =>
-      apiFetch<Project>('/projects', { method: 'POST', json: { studio_id: studioId } }),
+    /** voiceId : voix choisie dans l'onglet Audio, posée sur le premier rôle. */
+    mutationFn: ({ studioId, voiceId }: { studioId: string; voiceId?: string }) =>
+      apiFetch<Project>('/projects', {
+        method: 'POST',
+        json: { studio_id: studioId, ...(voiceId ? { voice_id: voiceId } : {}) },
+      }),
     onSuccess: (project) => {
       queryClient.setQueryData(projectKey(workspaceId, project.id), project)
       void refreshLists(queryClient, workspaceId)

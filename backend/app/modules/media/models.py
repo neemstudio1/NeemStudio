@@ -35,7 +35,7 @@ class Media(UUIDPrimaryKey, Timestamps, Base):
         ),
         # Listes d'un espace, des plus récents aux plus anciens ; sert aussi d'index à workspace_id.
         Index("ix_media_workspace_id_created_at", "workspace_id", "created_at"),
-        # Sans espace : seulement les fichiers fournis par NEEM (talents publics).
+        # Sans espace : seulement les fichiers fournis par NEEM (talents publics, extraits de voix).
         CheckConstraint(
             "workspace_id IS NOT NULL OR source = 'system'", name="workspace_or_system"
         ),
@@ -43,6 +43,9 @@ class Media(UUIDPrimaryKey, Timestamps, Base):
         enum_check("talent_slot", TalentSlot),
         CheckConstraint("(talent_id IS NULL) = (talent_slot IS NULL)", name="talent_slot_pair"),
         UniqueConstraint("talent_id", "talent_slot"),
+        # Extrait d'une voix : un seul par voix (sert d'index à voice_id), jamais d'un talent.
+        UniqueConstraint("voice_id"),
+        CheckConstraint("voice_id IS NULL OR talent_id IS NULL", name="talent_or_voice"),
     )
 
     # NULL : fichier fourni par NEEM (source = system), visible par tous les espaces.
@@ -66,11 +69,13 @@ class Media(UUIDPrimaryKey, Timestamps, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
-    # Talent dont c'est un média (portrait, fiche, extrait de voix), et sa place. Talent
-    # supprimé : ses médias aussi.
+    # Talent dont c'est un média (portrait, fiche), et sa place. Talent supprimé :
+    # ses médias aussi.
     talent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("talents.id", ondelete="CASCADE")
     )
     talent_slot: Mapped[TalentSlot | None] = mapped_column(String(15))
+    # Voix dont c'est l'extrait à écouter.
+    voice_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("voices.id", ondelete="CASCADE"))
     # Suppression logique : le fichier est purgé plus tard.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

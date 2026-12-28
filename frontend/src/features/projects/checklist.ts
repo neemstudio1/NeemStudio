@@ -44,10 +44,18 @@ export function scriptChecklist(step: ScriptStep | undefined): { label: string; 
   ]
 }
 
-/** Étape Casting : un talent pour chaque rôle du Studio. */
+/** Étape Casting : un personnage pour chaque rôle, et une voix pour ceux qui parlent. */
 export function castChecklist(step: CastStep | undefined): { label: string; done: boolean }[] {
-  if (!step) return [{ label: 'Talents', done: false }]
-  return step.roles.map((role) => ({ label: role.label, done: role.talent !== null }))
+  if (!step) return [{ label: 'Casting', done: false }]
+  const only = step.roles.length === 1
+  return step.roles.flatMap((role) => [
+    ...(role.has_character
+      ? [{ label: only ? 'Personnage' : role.label, done: role.talent !== null }]
+      : []),
+    ...(role.speaks
+      ? [{ label: only ? 'Voix' : `Voix · ${role.label}`, done: role.voice !== null }]
+      : []),
+  ])
 }
 
 /** Étape Références : chaque bloc concerné, approuvé. */

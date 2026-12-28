@@ -75,7 +75,7 @@ def _studio_out(
     studio: Studio, default: dict[str, Any] | None, storage: StorageBackend
 ) -> StudioOut:
     profile, inherited = studio_profile(studio, default)
-    steps = effective_steps(studio.steps, profile.casting)
+    steps = effective_steps(studio.steps)
     return StudioOut(
         id=studio.id,
         name=studio.name,

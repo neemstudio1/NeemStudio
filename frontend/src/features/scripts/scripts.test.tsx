@@ -18,6 +18,7 @@ import {
   type Beat,
   type BeatInput,
   type Script,
+  type ScriptPart,
   type ScriptStep,
 } from './api'
 
@@ -25,7 +26,7 @@ const WORKSPACE = '11111111-0000-4000-8000-000000000000'
 const STEP_URL = `/projets/${PROJECT_ID}/script`
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
-const beat = (id: string, key: string, text: string, role: string | null = 'host'): Beat => ({
+const beat = (id: string, key: ScriptPart, text: string, role: string | null = 'host'): Beat => ({
   id,
   position: 0,
   key,
@@ -66,7 +67,7 @@ function makeStep(changes: Partial<ScriptStep> = {}): ScriptStep {
         'Version A — Routine',
         [
           beat('b1', 'Hook', 'Arrêtez d’acheter quatre produits.'),
-          beat('b2', 'Problème', 'Ma peau était terne chaque matin.'),
+          beat('b2', 'Body', 'Ma peau était terne chaque matin.'),
           beat('b3', 'CTA', 'Paiement à la livraison.', null),
         ],
         true,
@@ -193,7 +194,7 @@ describe('étape Script', () => {
 
   it('corriger une réplique l’enregistre en gardant son identifiant', async () => {
     renderAt(STEP_URL)
-    const line = await screen.findByRole('textbox', { name: 'Réplique 02' })
+    const line = await screen.findByRole('textbox', { name: 'Body' })
     await userEvent.clear(line)
     await userEvent.type(line, 'Rien ne marchait.')
     await userEvent.tab()
@@ -208,7 +209,7 @@ describe('étape Script', () => {
 
   it('une réplique vide est signalée et la durée suit la saisie', async () => {
     renderAt(STEP_URL)
-    const line = await screen.findByRole('textbox', { name: 'Réplique 02' })
+    const line = await screen.findByRole('textbox', { name: 'Body' })
     await userEvent.clear(line)
     expect(screen.getByText('Réplique vide')).toBeVisible()
     await userEvent.click(line)
@@ -227,6 +228,28 @@ describe('étape Script', () => {
     const sent = (puts()[0]?.body as { beats: BeatInput[] }).beats
     expect(sent[0]).toMatchObject({ id: 'b1', text: 'Personne ne m’avait dit ça…' })
     expect(await screen.findByDisplayValue('Personne ne m’avait dit ça…')).toBeVisible()
+  })
+
+  it('range le script en 3 parties, avec plusieurs répliques dans le Body', async () => {
+    const lines = [
+      beat('d1', 'Hook', 'Sois honnête.'),
+      beat('d2', 'Body', 'Rien du tout !'),
+      beat('d3', 'Body', 'Essaie ça.'),
+      beat('d4', 'CTA', 'Le lien est en bio.'),
+    ]
+    step = makeStep({ versions: [version('v1', 'Version A — Le débat', lines, true)] })
+    renderAt(STEP_URL)
+    const body = await screen.findByRole('region', { name: 'Body' })
+    expect(within(body).getAllByRole('textbox')).toHaveLength(2)
+    const second = within(body).getByRole('textbox', { name: 'Body, réplique 2' })
+    await userEvent.type(second, ' Vraiment.')
+    await userEvent.tab()
+    await waitFor(() => {
+      expect(puts()).toHaveLength(1)
+    })
+    const sent = (puts()[0]?.body as { beats: BeatInput[] }).beats
+    expect(sent.map(({ key }) => key)).toEqual(['Hook', 'Body', 'Body', 'CTA'])
+    expect(sent[2]).toMatchObject({ id: 'd3', text: 'Essaie ça. Vraiment.' })
   })
 
   it('choisir une autre version, puis en demander une nouvelle après confirmation', async () => {
@@ -250,8 +273,8 @@ describe('étape Script', () => {
 
   it('Conversation WhatsApp : les répliques sont des bulles', async () => {
     const chat = [
-      beat('c1', 'Vocal 1', 'Il faut que je te parle !', 'contact'),
-      beat('c2', 'Texte', 'Envoie le lien', 'moi'),
+      beat('c1', 'Hook', 'Il faut que je te parle !', 'contact'),
+      beat('c2', 'Body', 'Envoie le lien', 'moi'),
     ]
     step = makeStep({
       kind: 'voice',
@@ -262,8 +285,8 @@ describe('étape Script', () => {
       versions: [{ ...version('w1', 'Version A — Le vocal', chat, true), kind: 'voice' }],
     })
     renderAt(STEP_URL)
-    expect(await screen.findByText('Moi · Texte')).toBeVisible()
-    expect(screen.getByText('Contact · Vocal 1')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Moi · Face caméra')).toBeVisible()
+    expect(screen.getByText('Contact · Face caméra')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Modifier/ })).not.toBeInTheDocument()
   })
 })

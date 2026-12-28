@@ -30,16 +30,16 @@ from app.modules.catalog.rules import ScriptKind
 from app.modules.creative.context import Brief, problems
 from app.modules.creative.examples import example
 from app.modules.creative.rules import (
-    BEAT_KEY_MAX,
     DIRECTION_MAX,
     HOOK_COUNT,
     MAX_BEATS,
-    MAX_VERSIONS,
     MIN_BEATS,
-    MIN_VERSIONS,
     NAME_MAX,
     SUMMARY_MAX,
     TEXT_MAX,
+    VERSION_COUNT,
+    ScriptPart,
+    structure_problem,
 )
 
 # Règles communes à tous les Studios : un fichier du dépôt, relu en revue de code. Ce qui change
@@ -53,9 +53,9 @@ RULES_FILE = Path(__file__).parent / "prompts" / "_regles.md"
 
 
 class Beat(BaseModel):
-    """Une réplique : son rôle dans le récit (key), qui parle, ce qui est dit, ce qu'on voit."""
+    """Une réplique : sa partie du script (key), qui parle, ce qui est dit, ce qu'on voit."""
 
-    key: str = Field(min_length=1, max_length=BEAT_KEY_MAX)
+    key: ScriptPart
     speaker_role: str | None
     text: str = Field(min_length=1, max_length=TEXT_MAX)
     direction: str | None = Field(max_length=DIRECTION_MAX)
@@ -72,7 +72,7 @@ class Version(BaseModel):
 class Draft(BaseModel):
     """Sortie commune à tous les gabarits."""
 
-    versions: list[Version] = Field(min_length=MIN_VERSIONS, max_length=MAX_VERSIONS)
+    versions: list[Version] = Field(min_length=VERSION_COUNT, max_length=VERSION_COUNT)
     hooks: list[str] = Field(min_length=HOOK_COUNT, max_length=HOOK_COUNT)
 
 
@@ -94,7 +94,7 @@ def draft_model(brief: Brief) -> type[Draft]:
     draft = create_model(
         "Draft",
         __base__=Draft,
-        versions=(list[version], Field(min_length=MIN_VERSIONS, max_length=MAX_VERSIONS)),
+        versions=(list[version], Field(min_length=VERSION_COUNT, max_length=VERSION_COUNT)),
     )
     config = ConfigDict(json_schema_extra={"examples": [example(brief)]})
     named: type[Draft] = type("Draft", (draft,), {"model_config": config, "__doc__": Draft.__doc__})
@@ -141,7 +141,7 @@ def messages(brief: Brief, feedback: list[str] | None = None) -> list[LLMMessage
     - au 2e essai seulement, un dernier message liste les fautes du 1er (feedback).
     """
     data = json.dumps(brief.to_prompt(), ensure_ascii=False, indent=1).replace("</brief>", "")
-    ask = "Écris les versions du script et les 4 hooks de ce projet."
+    ask = "Écris les 3 versions du script et les 4 hooks de ce projet."
     result = [
         LLMMessage("system", instructions(brief)[0]),
         LLMMessage("user", f"<brief>\n{data}\n</brief>\n\n{ask}"),
@@ -170,11 +170,14 @@ def check(brief: Brief, draft: Draft) -> list[str]:
     """Liste les fautes de la réponse ; vide si tout est correct.
 
     - une allégation exclue ou un prix non confirmé dans un texte (context.problems) ;
+    - un découpage autre que Hook, Body, CTA (rules.structure_problem) ;
     - un rôle qui n'est pas celui du Studio ;
     - pour un dialogue, une réplique sans hôte (chacune doit être dite par h1 ou h2).
     """
     found = problems(brief, texts(draft))
     for version in draft.versions:
+        if wrong := structure_problem(brief.kind, [beat.key for beat in version.beats]):
+            found.append(f"{version.name} : {wrong}")
         for beat in version.beats:
             if beat.speaker_role is not None and beat.speaker_role not in brief.allowed:
                 found.append(f"rôle inconnu « {beat.speaker_role} »")

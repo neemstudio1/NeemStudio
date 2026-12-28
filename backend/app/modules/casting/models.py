@@ -1,4 +1,4 @@
-"""Casting (quel talent joue quel rôle) et images de référence d'un projet."""
+"""Casting (quel talent joue quel rôle, avec quelle voix) et images de référence d'un projet."""
 
 import uuid
 from datetime import datetime
@@ -36,6 +36,27 @@ class ProjectTalent(Base):
     # RESTRICT : un talent n'est jamais effacé (suppression douce, deleted_at).
     talent_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("talents.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProjectVoice(Base):
+    """Classe d'association Project — Voice : la voix d'un rôle, choisie à part du talent.
+
+    Clé (project_id, role_key) : une seule voix par rôle. La même voix peut servir à plusieurs
+    rôles. role_key est une clé des rôles du Studio (host, h1…), un des interlocuteurs d'une
+    conversation (contact, moi) ou « voiceover » pour la voix off ; vérifiée par le code.
+    """
+
+    __tablename__ = "project_voices"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_key: Mapped[str] = mapped_column(String(ROLE_KEY_MAX), primary_key=True)
+    # RESTRICT : une voix n'est jamais effacée (is_active).
+    voice_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("voices.id", ondelete="RESTRICT"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

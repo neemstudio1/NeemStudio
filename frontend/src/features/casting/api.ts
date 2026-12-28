@@ -3,16 +3,22 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
 import { storeJob, type Job } from '@/features/jobs/api'
 import type { SheetImage, TalentSummary } from '@/features/talents/api'
+import type { Voice } from '@/features/voices/api'
 import { apiFetch } from '@/lib/api/client'
 
 // ── Casting ──────────────────────────────────────────────────────────────────
 
-/** Un rôle du Studio et le talent qui le joue. */
+/** Un rôle du Studio, le talent qui le joue et sa voix : les deux se choisissent à part. */
 export interface CastRole {
   key: string
   label: string
   description: string
+  /** Faux : une voix seule (voix off, conversation), sans personnage à choisir. */
+  has_character: boolean
   talent: TalentSummary | null
+  /** Le rôle parle dans le script : sa voix est obligatoire. */
+  speaks: boolean
+  voice: Voice | null
   /** Talent proposé par le Studio pour ce rôle. */
   suggested_talent_id: string | null
 }
@@ -123,6 +129,19 @@ export function useSetCast(projectId: string) {
     onSuccess: (step) => {
       queryClient.setQueryData(castKey(workspaceId, projectId), step)
       void queryClient.invalidateQueries({ queryKey: refsKey(workspaceId, projectId) })
+    },
+  })
+}
+
+/** Choisit (ou retire, avec null) la voix d'un rôle ; possible avant l'ouverture du Casting. */
+export function useSetVoices(projectId: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (roles: Record<string, string | null>) =>
+      apiFetch<CastStep>(`/projects/${projectId}/cast/voices`, { method: 'PUT', json: { roles } }),
+    onSuccess: (step) => {
+      queryClient.setQueryData(castKey(workspaceId, projectId), step)
     },
   })
 }

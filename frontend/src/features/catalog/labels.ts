@@ -11,7 +11,7 @@ export const STUDIO_FILTERS: readonly { value: 'all' | StudioCategory; label: st
 ]
 
 export const CASTING_LABEL: Record<Casting, string> = {
-  none: 'Sans casting',
+  none: 'Voix seule',
   single: '1 talent',
   duo: '2 talents',
   ensemble: 'Casting multiple',

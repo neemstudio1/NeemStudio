@@ -23,6 +23,7 @@ class TalentSummary(BaseModel):
 
     id: uuid.UUID
     name: str
+    gender: Gender
     age: int
     city: str
     country: str
@@ -46,21 +47,12 @@ class TalentOut(TalentSummary):
 
     style: str
     personality: str
-    languages: list[str]
-    voice_label: str | None
-    has_voice: bool
     # Vues de référence (face, trois-quarts, profil, en pied), puis les 6 expressions.
     views: list[SheetImage]
     expressions: list[SheetImage]
     # Nombre de projets (non supprimés) où le talent joue un rôle (project_talents).
     usage_count: int
     can_edit: bool
-
-
-class VoiceSampleOut(BaseModel):
-    url: str
-    mime_type: str
-    duration_ms: int | None
 
 
 class TalentUpdate(BaseModel):
@@ -70,7 +62,6 @@ class TalentUpdate(BaseModel):
     role_label: Short | None = None
     style: Line | None = None
     personality: Line | None = None
-    languages: list[Short] | None = Field(default=None, min_length=1)
     tags: list[TalentTag] | None = Field(default=None, min_length=1)
 
 
@@ -94,16 +85,3 @@ class TalentCreate(BaseModel):
         if not any(str(value).strip() for value in given.values()):
             raise ValueError("Décrivez le talent ou remplissez au moins un champ.")
         return self
-
-
-class VoiceOption(BaseModel):
-    """Une voix proposée pour un talent créé."""
-
-    id: str
-    name: str
-    label: str
-    is_current: bool
-
-
-class VoiceChoice(BaseModel):
-    voice_id: str = Field(min_length=1, max_length=80)

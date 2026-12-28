@@ -9,10 +9,12 @@ interface ReopenModalProps {
   project: Project
   step: ProjectStepState
   onClose: () => void
+  /** Suite à donner une fois l'étape rouverte. */
+  onReopened?: () => void
 }
 
 /** Confirmation avant de rouvrir une étape : liste les étapes validées qui seront à refaire. */
-export function ReopenModal({ project, step, onClose }: ReopenModalProps) {
+export function ReopenModal({ project, step, onClose, onReopened }: ReopenModalProps) {
   const reopen = useStepAction(project.id, 'reopen')
   const following = project.steps
     .slice(project.steps.findIndex((item) => item.key === step.key) + 1)
@@ -44,7 +46,10 @@ export function ReopenModal({ project, step, onClose }: ReopenModalProps) {
             disabled={reopen.isPending}
             onClick={() => {
               reopen.mutate(step.key, {
-                onSuccess: onClose,
+                onSuccess: () => {
+                  onReopened?.()
+                  onClose()
+                },
                 onError: (error) => {
                   toast(error.message, 'err')
                 },

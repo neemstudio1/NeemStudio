@@ -24,6 +24,7 @@ from app.modules.creative.generation import Draft
 from app.modules.creative.models import Script, ScriptBeat
 from app.modules.creative.rules import GENERATE, ScriptSource
 from app.modules.creative.schemas import (
+    BeatIn,
     BeatOut,
     RoleOut,
     ScriptOut,
@@ -133,9 +134,41 @@ async def _last_job(db: AsyncSession, project_id: uuid.UUID) -> Job | None:
 # ── Réponses ────────────────────────────────────────────────────────────────
 
 
-def script_out(script: Script, beats: list[ScriptBeat], target_s: int) -> ScriptOut:
+def _blocks(kind: ScriptKind, beats: list[ScriptBeat]) -> list[BeatIn]:
+    """Répliques à montrer. Quand une seule voix parle, le Body est un seul paragraphe : celui des
+    scripts d'avant (Problème, Solution, Preuve…) est réuni, sous l'identifiant de sa première
+    réplique. À la prochaine modification, la version est enregistrée ainsi."""
+    blocks: list[BeatIn] = []
+    for index, beat in enumerate(beats):
+        part = rules.part_of(beat.beat_key, index, len(beats))
+        last = blocks[-1] if blocks else None
+        if (
+            kind in rules.SOLO
+            and last is not None
+            and part == last.key == rules.ScriptPart.BODY
+            and beat.speaker_role == last.speaker_role
+            and len(last.text) + len(beat.text) < rules.TEXT_MAX
+        ):
+            last.text = f"{last.text} {beat.text}".strip()
+            seen = [d.rstrip(".") for d in (last.direction, beat.direction) if d]
+            last.direction = ". ".join(seen)[: rules.DIRECTION_MAX] or None
+            continue
+        blocks.append(
+            BeatIn(
+                id=beat.id,
+                key=part,
+                speaker_role=beat.speaker_role,
+                text=beat.text,
+                direction=beat.direction,
+            )
+        )
+    return blocks
+
+
+def script_out(script: Script, rows: list[ScriptBeat], target_s: int) -> ScriptOut:
     """Une version pour l'écran, avec ce qui se calcule : début de chaque réplique, durée
     estimée (mots / 2,6) et alertes « trop long »."""
+    beats = _blocks(script.kind, rows)
     texts = [b.text for b in beats]
     starts = rules.starts(texts)
     return ScriptOut(
@@ -150,15 +183,15 @@ def script_out(script: Script, beats: list[ScriptBeat], target_s: int) -> Script
         beats=[
             BeatOut(
                 id=b.id,
-                position=b.position,
-                key=b.beat_key,
+                position=index,
+                key=b.key,
                 speaker_role=b.speaker_role,
                 text=b.text,
                 direction=b.direction,
                 start_s=start,
                 words=rules.words(b.text),
             )
-            for b, start in zip(beats, starts, strict=True)
+            for index, (b, start) in enumerate(zip(beats, starts, strict=True))
         ],
         duration_s=round(rules.duration_s(texts), 1),
         too_long=rules.is_too_long(texts, target_s),
@@ -285,7 +318,7 @@ async def save_draft(
             ScriptBeat(
                 script_id=script.id,
                 position=position,
-                beat_key=beat.key.strip()[: rules.BEAT_KEY_MAX],
+                beat_key=beat.key,
                 speaker_role=beat.speaker_role,
                 text=beat.text.strip(),
                 direction=(beat.direction or "").strip()[: rules.DIRECTION_MAX] or None,
@@ -330,6 +363,8 @@ async def update_script(
     et la voix qui en viendront pointeront vers elle)."""
     project, _, script = await _editable_script(db, ctx, project_id, script_id)
     brief = await brief_of(db, project)
+    if not rules.in_order([b.key for b in changes.beats]):
+        raise AppError("parts_order", "Un script suit l’ordre Hook, Body, CTA.", 422)
     for sent_beat in changes.beats:
         role = sent_beat.speaker_role
         if role is not None and role not in brief.allowed:
@@ -427,3 +462,15 @@ async def copy_scripts(db: AsyncSession, source_id: uuid.UUID, copy: Project) ->
             for b in beats[script.id]
         )
     await db.flush()
+
+
+async def speakers(db: AsyncSession, project_id: uuid.UUID) -> set[str | None] | None:
+    """Qui parle dans la version choisie du script : clés de rôles, et None pour la voix off.
+    None (tout court) si le projet n'a pas encore de script."""
+    roles = await db.scalars(
+        select(ScriptBeat.speaker_role)
+        .join(Script, Script.id == ScriptBeat.script_id)
+        .where(Script.project_id == project_id, Script.is_selected)
+        .distinct()
+    )
+    return set(roles) or None

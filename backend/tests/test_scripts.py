@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete, select
 
 from app.core.config import get_settings
 from app.main import create_app
@@ -25,6 +26,8 @@ from app.modules.creative import context, generation, handlers, rules
 from app.modules.creative.context import Brief
 from app.modules.creative.examples import example
 from app.modules.creative.generation import Draft, check, draft_model
+from app.modules.creative.models import ScriptBeat
+from app.modules.creative.rules import ScriptPart
 from app.modules.jobs import tasks
 from app.modules.jobs.runner import Tools, execute
 from app.modules.media.storage import get_storage
@@ -183,10 +186,15 @@ def brief(kind: ScriptKind, **changes: Any) -> Brief:
 async def test_chaque_type_de_script_respecte_le_schema(kind: ScriptKind) -> None:
     written = await generation.write(FakeLLM(delay_s=0), brief(kind))
     draft = written.draft
-    assert written.prompt_version.startswith("r2-") and written.prompt_version != "r2-aucun"
+    assert written.prompt_version.startswith("r3-") and written.prompt_version != "r3-aucun"
     system = generation.instructions(brief(kind))[0]
     assert "<brief>" in system and f"Consignes du Studio pour un {kind.value}." in system
-    assert 2 <= len(draft.versions) <= 3 and len(draft.hooks) == 4
+    assert len(draft.versions) == 3 and len(draft.hooks) == 4
+    for version in draft.versions:
+        parts = [b.key for b in version.beats]
+        assert rules.structure_problem(kind, parts) is None
+        assert len(parts) == 3 or kind not in rules.SOLO
+        assert not rules.hook_too_long(version.beats[0].text)
     schema = draft_model(brief(kind))
     schema.model_validate(draft.model_dump())  # rôles du Studio ou voix off seulement
     assert not check(brief(kind), draft)
@@ -204,7 +212,7 @@ def test_chaque_studio_a_ses_consignes() -> None:
     assert "Ton UGC." in ugc[0] and "Ton VSL." in vsl[0]
     assert ugc[1] != vsl[1]  # même type de script, consignes et version différentes
     bare = generation.instructions(brief(ScriptKind.MONOLOGUE, studio_prompt=None))
-    assert bare[1] == "r2-aucun" and "Consignes du Studio" not in bare[0]
+    assert bare[1] == "r3-aucun" and "Consignes du Studio" not in bare[0]
 
 
 def test_le_schema_refuse_un_role_inconnu() -> None:
@@ -281,6 +289,28 @@ async def test_regles_enfreintes_l_ia_recommence_une_fois() -> None:
     assert "allégation exclue" in retry and EXCLUDED in retry
 
 
+def test_script_en_trois_parties() -> None:
+    hook, body, cta = ScriptPart
+    solo, duo = ScriptKind.MONOLOGUE, ScriptKind.DIALOGUE
+    assert rules.structure_problem(solo, [hook, body, cta]) is None
+    assert rules.structure_problem(duo, [hook, body, body, cta]) is None
+    assert rules.structure_problem(solo, [hook, body, body, cta])  # une voix : 3 répliques
+    for wrong in ([hook, cta], [body, hook, cta], [hook, hook, cta], [hook, body, body]):
+        assert rules.structure_problem(duo, wrong)
+    # Un script d'avant les 3 parties se range par la place de ses répliques.
+    old = ["Accroche", "Problème", "Solution", "Preuve", "Fin"]
+    assert [rules.part_of(k, i, 5) for i, k in enumerate(old)] == [hook, body, body, body, cta]
+
+
+async def test_mauvais_decoupage_l_ia_recommence() -> None:
+    clean = example(brief(ScriptKind.MONOLOGUE))
+    cut = example(brief(ScriptKind.MONOLOGUE))
+    cut["versions"][0]["beats"].insert(1, cut["versions"][0]["beats"][1])
+    stub = StubLLM(cut, clean)
+    await generation.write(stub, brief(ScriptKind.MONOLOGUE))
+    assert "3 répliques exactement" in stub.calls[1][-1].content
+
+
 # ── Parcours complet par l'API ──────────────────────────────────────────────
 
 
@@ -305,15 +335,16 @@ async def test_ugc_serum_quatre_hooks_et_versions_de_30_s(
     step = await generate(aicha, worker, project)
     assert step["job"]["status"] == "succeeded" and step["job"]["credits_charged"] == 1
     assert len(step["hooks"]) == 4
-    assert len(step["versions"]) >= 2
+    assert len(step["versions"]) == 3
     for version in step["versions"]:
         assert version["kind"] == "monologue" and version["source"] == "generated"
-        assert version["prompt_version"].startswith("r2-")
+        assert version["prompt_version"].startswith("r3-")
         assert 20 <= version["duration_s"] <= 36 and not version["too_long"]
         assert all(b["speaker_role"] == "host" for b in version["beats"])
         assert [b["position"] for b in version["beats"]] == list(range(len(version["beats"])))
+        assert [b["key"] for b in version["beats"]] == ["Hook", "Body", "CTA"]
         assert version["beats"][0]["start_s"] == 0
-    assert [v["is_selected"] for v in step["versions"]][:2] == [True, False]
+    assert [v["is_selected"] for v in step["versions"]] == [True, False, False]
     assert any("prix n’est pas confirmé" in note for note in step["notes"])
     assert any("allégation(s) exclue(s)" in note for note in step["notes"])
 
@@ -365,21 +396,23 @@ async def test_modifier_une_replique_puis_recharger(
     version = step["versions"][1]
     first, second, *rest = version["beats"]
     beats = [
-        {**second, "text": "Nouvelle phrase écrite à la main."},
-        {"key": "Ajout", "speaker_role": None, "text": "Voix off ajoutée.", "direction": "Plan"},
-        first,
+        {**first, "text": "Nouvelle phrase écrite à la main."},
+        {"key": "Body", "speaker_role": None, "text": "Voix off ajoutée.", "direction": "Plan"},
+        second,
         *rest,
     ]
     saved = await aicha.ok("PUT", f"{base}/{version['id']}", {"name": "Ma version", "beats": beats})
     assert saved["name"] == "Ma version"
-    assert saved["beats"][0]["id"] == second["id"]  # gardée : même identifiant
+    assert saved["beats"][0]["id"] == first["id"]  # gardée : même identifiant
     assert saved["beats"][0]["text"] == "Nouvelle phrase écrite à la main."
-    assert saved["beats"][1]["speaker_role"] is None and saved["beats"][2]["id"] == first["id"]
+    assert saved["beats"][1]["speaker_role"] is None and saved["beats"][2]["id"] == second["id"]
 
     reloaded = await aicha.ok("GET", base)
     again = next(v for v in reloaded["versions"] if v["id"] == version["id"])
     assert [b["text"] for b in again["beats"]] == [b["text"] for b in saved["beats"]]
 
+    response = await aicha.call("PUT", f"{base}/{version['id']}", {"beats": [second, first]})
+    assert response.json()["error"]["code"] == "parts_order"
     unknown_role = [{**first, "speaker_role": "h9"}]
     response = await aicha.call("PUT", f"{base}/{version['id']}", {"beats": unknown_role})
     assert response.status_code == 422
@@ -407,6 +440,45 @@ async def test_modifier_une_replique_puis_recharger(
     copied = await aicha.ok("GET", f"/projects/{copy['id']}/script")
     assert [v["name"] for v in copied["versions"]] == [v["name"] for v in reloaded["versions"]]
     assert copied["versions"][1]["id"] != version["id"]
+
+
+async def test_ancien_script_le_body_devient_un_seul_paragraphe(
+    aicha: User, worker: Tools, storage: FakeStorage, sessions: Any
+) -> None:
+    project = await project_ready(aicha, storage)
+    step = await generate(aicha, worker, project)
+    base = f"/projects/{project['id']}/script"
+    version = step["versions"][0]
+    # Un script d'avant les 3 parties : une réplique par idée.
+    script_id = uuid.UUID(version["id"])
+    async with sessions() as db, db.begin():
+        await db.execute(delete(ScriptBeat).where(ScriptBeat.script_id == script_id))
+        old = [("Hook", "Stop."), ("Problème", "Un."), ("Solution", "Deux."), ("Preuve", "Trois.")]
+        db.add_all(
+            ScriptBeat(
+                script_id=script_id,
+                position=i,
+                beat_key=key,
+                speaker_role="host",
+                text=text,
+                direction=f"Plan {i}",
+            )
+            for i, (key, text) in enumerate([*old, ("CTA", "Commandez.")])
+        )
+
+    seen = (await aicha.ok("GET", base))["versions"][0]["beats"]
+    assert [b["key"] for b in seen] == ["Hook", "Body", "CTA"]
+    assert (seen[1]["text"], seen[1]["direction"]) == ("Un. Deux. Trois.", "Plan 1. Plan 2. Plan 3")
+    # Une correction enregistre le paragraphe entier, sans perdre ni doubler de texte.
+    seen[1]["text"] += " Quatre."
+    await aicha.ok("PUT", f"{base}/{version['id']}", {"beats": seen})
+    async with sessions() as db:
+        rows = await db.scalars(
+            select(ScriptBeat.text)
+            .where(ScriptBeat.script_id == script_id)
+            .order_by(ScriptBeat.position)
+        )
+        assert list(rows) == ["Stop.", "Un. Deux. Trois. Quatre.", "Commandez."]
 
 
 async def test_regenerer_remplace_apres_confirmation(
@@ -467,7 +539,7 @@ async def test_vraie_ia(kind: ScriptKind) -> None:
         get_llm(model.provider_ref, settings), brief(kind, product=product)
     )
     draft: Draft = written.draft
-    assert len(draft.hooks) == 4 and len(draft.versions) >= 2
+    assert len(draft.hooks) == 4 and len(draft.versions) == 3
     for version in draft.versions:
         assert not rules.is_too_long([b.text for b in version.beats], 30)
     assert not check(brief(kind, product=product), draft)

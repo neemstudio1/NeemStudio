@@ -93,7 +93,7 @@ describe('routes du shell', () => {
     [`/projets/${PROJECT_ID}/script`, 'Script'],
     ['/projets/abc/script', 'Projet introuvable'],
     ['/talents', 'AI Talent'],
-    ['/audio', 'Audio'],
+    ['/audio', 'Voix'],
     ['/credits', 'Crédits & abonnement'],
     ['/parametres', 'Paramètres'],
     ['/parametres/langue', 'Paramètres'],

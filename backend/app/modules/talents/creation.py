@@ -1,5 +1,5 @@
-"""Création d'un talent (étape Casting) : la fiche écrite par l'IA, les prompts des images et
-les voix proposées. Sans accès à la base ni au stockage : le job talent.create (handlers.py)
+"""Création d'un talent (étape Casting) : la fiche écrite par l'IA et les prompts des
+images. Sans accès à la base ni au stockage : le job talent.create (handlers.py)
 appelle ces fonctions, puis enregistre.
 
 Parcours du job :
@@ -8,8 +8,7 @@ Parcours du job :
                         la demande, avec les règles communes (prompts/_creation.md) et les
                         consignes du Studio (studios.casting_prompt) ;
     2. portrait_prompt() puis view_prompt() : le portrait, puis les 4 vues de la fiche
-                        personnage, chacune avec le portrait comme image de référence ;
-    3. propose_voices() les 3 voix du catalogue (data/voices.yaml) les plus proches.
+                        personnage, chacune avec le portrait comme image de référence.
 """
 
 import hashlib
@@ -19,19 +18,16 @@ from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.ai_gateway.interfaces import LLMMessage, LLMProvider
 from app.modules.talents.rules import (
     AGE_MAX,
     AGE_MIN,
-    LANGUAGES_MAX,
     TAGS_MAX,
     VIEWS,
-    VOICE_PROPOSALS,
     Gender,
     TalentSlot,
     TalentTag,
@@ -39,9 +35,6 @@ from app.modules.talents.rules import (
 from app.modules.talents.schemas import TalentCreate
 
 RULES_FILE = Path(__file__).parent / "prompts" / "_creation.md"
-VOICES_FILE = Path(__file__).parent / "data" / "voices.yaml"
-
-Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 
 
 # ── Fiche écrite par l'IA ───────────────────────────────────────────────────
@@ -58,7 +51,6 @@ class TalentDraft(BaseModel):
     role_label: str = Field(min_length=1, max_length=80)
     style: str = Field(min_length=1, max_length=200)
     personality: str = Field(min_length=1, max_length=200)
-    languages: list[Language] = Field(min_length=1, max_length=LANGUAGES_MAX)
     tags: list[TalentTag] = Field(min_length=1, max_length=TAGS_MAX)
     identity_prompt: str = Field(min_length=40, max_length=1200)
 
@@ -77,7 +69,6 @@ def example(request: TalentCreate) -> dict[str, Any]:
         "role_label": "Coiffeuse" if woman else "Commerçant",
         "style": request.style or "Pagne wax coloré, foulard assorti",
         "personality": request.personality or "Joyeuse, rit facilement",
-        "languages": ["FR", "Fon"],
         "tags": ["ugc"],
         "identity_prompt": (
             f"West African {'woman' if woman else 'man'} in late twenties, deep brown skin, "
@@ -197,47 +188,3 @@ def view_prompt(draft: TalentDraft, slot: TalentSlot) -> str:
         "The same person as in the reference image: identical face, skin tone, hairstyle and "
         f"outfit. {draft.identity_prompt} {_FRAMING[slot]} {_LOOK}"
     )
-
-
-# ── Voix proposées ──────────────────────────────────────────────────────────
-
-
-class Voice(BaseModel):
-    """Une voix du catalogue data/voices.yaml."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    id: str = Field(min_length=1, max_length=80)
-    name: str = Field(max_length=60)
-    label: str = Field(max_length=60)
-    gender: Gender
-    age: int = Field(ge=AGE_MIN, le=AGE_MAX)
-    language: str = Field(pattern=r"^(fr|en)$")
-
-
-@cache
-def load_voices() -> tuple[Voice, ...]:
-    raw = yaml.safe_load(VOICES_FILE.read_text(encoding="utf-8"))
-    voices = tuple(Voice.model_validate(row) for row in raw["voices"])
-    if len({v.id for v in voices}) != len(voices):
-        raise ValueError("voices.yaml : deux voix ont le même id")
-    return voices
-
-
-def find_voice(voice_id: str) -> Voice | None:
-    return next((v for v in load_voices() if v.id == voice_id), None)
-
-
-def language_of(languages: list[str]) -> str:
-    """Langue de la voix : anglais si la 1re langue du talent est l'anglais."""
-    return "en" if languages and languages[0].strip().upper() == "EN" else "fr"
-
-
-def propose_voices(gender: Gender, age: int, language: str) -> list[Voice]:
-    """Les voix les plus proches : même genre d'abord, puis même langue, puis l'âge le plus
-    proche."""
-    ranked = sorted(
-        load_voices(),
-        key=lambda v: (v.gender is not gender, v.language != language, abs(v.age - age), v.name),
-    )
-    return ranked[:VOICE_PROPOSALS]

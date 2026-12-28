@@ -1,4 +1,4 @@
-"""Job talent.create : crée un talent privé à l'espace (fiche, portrait, 4 vues, 3 voix).
+"""Job talent.create : crée un talent privé à l'espace (fiche, portrait, 4 vues).
 
 6 crédits, réservés à la création du job et débités seulement s'il réussit : en cas d'échec,
 rien n'est enregistré (ni talent, ni média) et la réservation est rendue.
@@ -35,7 +35,7 @@ from app.modules.talents import creation
 from app.modules.talents.models import Talent
 from app.modules.talents.rules import CREATE, VIEWS, TalentSlot
 from app.modules.talents.schemas import TalentCreate
-from app.modules.talents.seed import VOICE_PROVIDER, storage_key
+from app.modules.talents.seed import storage_key
 
 AI_FAILED = "Le talent n’a pas pu être créé. Relancez la création : rien n’a été débité."
 IMAGE_FAILED = "Une image du talent n’a pas pu être générée. Relancez la création."
@@ -108,8 +108,7 @@ async def create(run: JobRun) -> Output:
     1. l'IA écrit la fiche (creation.write) ;
     2. le modèle d'images dessine le portrait avec une graine fixe, puis les 4 vues de la fiche
        personnage avec le portrait comme référence ;
-    3. on propose 3 voix proches (la 1re devient sa voix, modifiable ensuite) ;
-    4. le talent et ses médias sont enregistrés ensemble, à la toute fin.
+    3. le talent et ses médias sont enregistrés ensemble, à la toute fin.
     """
     request = TalentCreate.model_validate(run.input["request"])
     workspace_id = run.job.workspace_id
@@ -163,26 +162,22 @@ async def create(run: JobRun) -> Output:
         await run.add_cost(cost)
         images.append(await _keep(run, talent_id, slot, file))
 
-    voices = creation.propose_voices(draft.gender, draft.age, creation.language_of(draft.languages))
     await run.report_progress(95, "Enregistrement…")
     async with run.tools.sessions() as db, db.begin():
         talent = Talent(
             id=talent_id,
             workspace_id=workspace_id,
             name=draft.name,
+            gender=draft.gender,
             age=draft.age,
             city=draft.city,
             country=draft.country,
             role_label=draft.role_label,
             style=draft.style,
             personality=draft.personality,
-            languages=list(draft.languages),
             tags=[tag.value for tag in draft.tags],
             identity_prompt=draft.identity_prompt,
             seed=seed,
-            voice_provider=VOICE_PROVIDER if voices else None,
-            voice_id=voices[0].id if voices else None,
-            voice_label=voices[0].label if voices else None,
             created_by=user_id,
         )
         db.add(talent)
@@ -193,7 +188,6 @@ async def create(run: JobRun) -> Output:
     return {
         "result_id": str(talent_id),
         "media_ids": [str(media.id) for media in medias],
-        "voices": [voice.id for voice in voices],
         "model": written.model,
         "image_model": str(model.id),
         "prompt_version": written.prompt_version,

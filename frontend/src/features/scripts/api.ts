@@ -6,11 +6,15 @@ import { apiFetch } from '@/lib/api/client'
 
 export type ScriptKind = 'monologue' | 'dialogue' | 'interview' | 'scenes' | 'voice' | 'voiceover'
 
+/** Les 3 parties d'un script, dans l'ordre. */
+export const PARTS = ['Hook', 'Body', 'CTA'] as const
+export type ScriptPart = (typeof PARTS)[number]
+
 /** Une réplique : qui parle, ce qu'on entend, ce qu'on voit. */
 export interface Beat {
   id: string
   position: number
-  key: string
+  key: ScriptPart
   /** Clé d'un rôle du Studio ; null : voix off. */
   speaker_role: string | null
   text: string
@@ -51,7 +55,7 @@ export interface ScriptStep {
 /** Réplique envoyée : sans id, c'est une nouvelle réplique. */
 export interface BeatInput {
   id?: string
-  key: string
+  key: ScriptPart
   speaker_role: string | null
   text: string
   direction: string | null

@@ -6,7 +6,7 @@
 # script_prompt : notre prompt qui guide l'IA qui écrit le script de ce Studio (ton, structure,
 # qui parle) ; ajouté aux règles communes (creative/prompts/_regles.md). Interne.
 # casting_prompt : consignes pour créer un talent dans ce Studio (étape Casting) ; ajoutées aux règles
-# communes (talents/prompts/_creation.md). Absent pour un Studio sans casting. Interne.
+# communes (talents/prompts/_creation.md). Absent pour un Studio sans personnage. Interne.
 # references_prompt : consignes pour les images de référence (packshot, talent avec le produit,
 # décors) ; ajoutées aux règles communes (casting/prompts/_references.md). Interne.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
@@ -290,7 +290,7 @@ studios:
   format_code: F05
   image: st_demo
   categories: [paid, product]
-  steps: [product, strategy, script, refs, board, gen, edit]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
   hot: false
   profile:
     casting: none
@@ -324,7 +324,7 @@ studios:
   format_code: F04
   image: st_3d
   categories: [product, anim]
-  steps: [product, strategy, script, refs, board, gen, edit]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
   hot: false
   profile:
     casting: none
@@ -407,7 +407,7 @@ studios:
   format_code: F08
   image: st_voice
   categories: [paid, organic]
-  steps: [product, strategy, script, board, gen, edit]
+  steps: [product, strategy, script, cast, board, gen, edit]
   hot: false
   profile:
     casting: none
@@ -511,7 +511,7 @@ studios:
   format_code: null
   image: prd_serum
   categories: [paid, product]
-  steps: [product, strategy, script, refs, board, gen, edit]
+  steps: [product, strategy, script, cast, refs, board, gen, edit]
   hot: false
   profile:
     casting: none

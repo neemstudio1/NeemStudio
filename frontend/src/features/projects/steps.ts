@@ -21,7 +21,7 @@ export const STEP_TEXT: Record<ProjectStep, StepText> = {
   },
   cast: {
     path: 'casting',
-    instruction: 'Choisissez qui porte la vidéo.',
+    instruction: 'Pour chaque rôle : un personnage et une voix.',
     validate: 'Valider le casting',
   },
   refs: {

@@ -136,13 +136,15 @@ async def test_creer_un_projet_ugc_donne_7_etapes(aicha: User) -> None:
 async def test_les_etapes_dependent_du_studio_et_sont_figees(
     aicha: User, sessions: Sessions
 ) -> None:
-    project = await aicha.create("Product Demo", name="  Blender  ")
+    project = await aicha.create("Voice / WhatsApp", name="  Blender  ")
     assert project["name"] == "Blender"
-    assert "cast" not in statuses(project)
+    assert "cast" in statuses(project) and "refs" not in statuses(project)
 
     async with sessions() as db, db.begin():
         await db.execute(
-            update(Studio).where(Studio.name == "Product Demo").values(steps=["product", "edit"])
+            update(Studio)
+            .where(Studio.name == "Voice / WhatsApp")
+            .values(steps=["product", "edit"])
         )
     catalog_service.invalidate_cache()
     assert len((await aicha.get(project))["steps"]) == 6
@@ -253,8 +255,8 @@ async def test_reprendre_au_bon_endroit_avec_ses_donnees(aicha: User) -> None:
 
 
 async def test_sauvegarde_refusee(aicha: User) -> None:
-    project = await aicha.create("Product Demo")
-    assert error(await aicha.save(project, "cast", {})) == (404, "step_not_found")
+    project = await aicha.create("Voice / WhatsApp")
+    assert error(await aicha.save(project, "refs", {})) == (404, "step_not_found")
     assert (await aicha.save(project, "inconnue", {})).status_code == 422
     assert (await aicha.save(project, "product", {"a": "\x00"})).status_code == 422
     assert (await aicha.save(project, "product", {"a": "x" * 500_001})).status_code == 422

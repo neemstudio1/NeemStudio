@@ -26,12 +26,15 @@ export function CreateProjectButton({ studioId }: { studioId: string }) {
       icon="plus"
       disabled={!workspace || create.isPending}
       onClick={() => {
-        create.mutate(studioId, {
-          onSuccess: (project) => void navigate(projectUrl(project.id, project.current_step)),
-          onError: (error) => {
-            toast(error.message, 'err')
+        create.mutate(
+          { studioId },
+          {
+            onSuccess: (project) => void navigate(projectUrl(project.id, project.current_step)),
+            onError: (error) => {
+              toast(error.message, 'err')
+            },
           },
-        })
+        )
       }}
     >
       Créer un projet

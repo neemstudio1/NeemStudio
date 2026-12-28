@@ -12,6 +12,7 @@ import { catalogReply } from '@/features/catalog/fixtures'
 import type { Job } from '@/features/jobs/api'
 import { FakeProjects, makeProject, PROJECT_ID } from '@/features/projects/fixtures'
 import type { TalentSummary } from '@/features/talents/api'
+import { ALIMATA, VOICES, voicesReply } from '@/features/voices/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 
 import type { CastStep, RefsStep } from './api'
@@ -22,6 +23,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const talent = (id: string, name: string, tags: TalentSummary['tags']): TalentSummary => ({
   id,
   name,
+  gender: name.startsWith('Kofi') ? 'male' : 'female',
   age: 28,
   city: 'Abidjan',
   country: 'CI',
@@ -42,14 +44,20 @@ function podcastCast(): CastStep {
         key: 'h1',
         label: 'Hôte principal',
         description: 'Mène',
+        has_character: true,
         talent: null,
+        speaks: true,
+        voice: null,
         suggested_talent_id: 't-kofi',
       },
       {
         key: 'h2',
         label: 'Co-hôte',
         description: 'Relance',
+        has_character: true,
         talent: null,
+        speaks: true,
+        voice: null,
         suggested_talent_id: null,
       },
     ],
@@ -121,6 +129,7 @@ function makeRefs(): RefsStep {
 let projects: FakeProjects
 let cast: CastStep
 let refs: RefsStep
+let bank: TalentSummary[]
 let jobs: Job[]
 let calls: { method: string; path: string; body: unknown }[]
 
@@ -134,6 +143,18 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
     path.startsWith('/api/talents')
   ) {
     calls.push({ method, path, body })
+  }
+  if (path === `${base}/cast/voices`) {
+    const wanted = (body as { roles: Record<string, string | null> }).roles
+    cast = {
+      ...cast,
+      roles: cast.roles.map((role) =>
+        role.key in wanted
+          ? { ...role, voice: VOICES.find((v) => v.id === wanted[role.key]) ?? null }
+          : role,
+      ),
+    }
+    return json(cast)
   }
   if (path === `${base}/cast` && method === 'PUT') {
     const wanted = (body as { roles: Record<string, string | null> }).roles
@@ -170,16 +191,13 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
   }
   if (path.startsWith('/api/talents?') || path === '/api/talents') {
     const tag = new URL(path, 'http://x').searchParams.get('tag')
-    return json([AICHA, KOFI, AWA].filter((t) => !tag || t.tags.includes(tag as never)))
+    return json(bank.filter((t) => !tag || t.tags.includes(tag as never)))
   }
   if (path.startsWith('/api/talents/')) {
     return json({
       ...KOFI,
       style: 'Sobre',
       personality: 'Posé',
-      languages: ['EN', 'Twi'],
-      voice_label: 'Grave · EN-GH',
-      has_voice: true,
       views: [],
       expressions: [],
       usage_count: 0,
@@ -207,6 +225,7 @@ function renderAt(path: string) {
 beforeEach(() => {
   cast = podcastCast()
   refs = makeRefs()
+  bank = [AICHA, KOFI, AWA]
   jobs = []
   calls = []
   useActiveWorkspaceStore.setState({ workspaceId: WORKSPACE })
@@ -228,6 +247,7 @@ beforeEach(() => {
     }
     return Promise.resolve(
       catalogReply(path) ??
+        voicesReply(path) ??
         reply(path, init) ??
         projects.reply(path, init) ??
         (path === '/api/me' ? json(me) : json([])),
@@ -246,10 +266,11 @@ describe('étape Casting', () => {
 
   it('attribue un talent au rôle actif, puis à l’autre rôle', async () => {
     renderAt(`/projets/${PROJECT_ID}/casting`)
-    const roles = await screen.findByRole('tablist', { name: 'Rôles' })
-    expect(within(roles).getAllByRole('tab')).toHaveLength(2)
+    const roles = await screen.findByRole('list', { name: 'Rôles' })
+    expect(within(roles).getAllByRole('listitem')).toHaveLength(2)
     const todo = screen.getByRole('list', { name: 'À faire' })
     expect(within(todo).getByText('Hôte principal').closest('li')).not.toHaveTextContent(': fait')
+    expect(within(todo).getByText('Voix · Co-hôte')).toBeVisible()
 
     const grid = await screen.findByRole('list', { name: 'Talents' })
     await userEvent.click(within(grid).getByRole('button', { name: 'Kofi A.' }))
@@ -263,15 +284,101 @@ describe('étape Casting', () => {
       'true',
     )
 
-    await userEvent.click(within(roles).getByRole('tab', { name: /Co-hôte/ }))
+    await userEvent.click(
+      within(roles).getByRole('button', { name: 'Personnage, Co-hôte : à choisir' }),
+    )
     // Kofi joue déjà « Hôte principal » : son portrait le dit.
-    expect(within(grid).getByRole('button', { name: 'Kofi A. (Hôte principal)' })).toBeVisible()
-    await userEvent.click(within(grid).getByRole('button', { name: 'Awa S.' }))
+    const taken = await screen.findByRole('button', { name: 'Kofi A. (Hôte principal)' })
+    expect(taken).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Awa S.' }))
     await waitFor(() => {
       expect(calls.filter(({ method }) => method === 'PUT').at(-1)?.body).toEqual({
         roles: { h2: 't-awa' },
       })
     })
+  })
+
+  it('cherche un personnage sans les accents, et propose toujours d’en créer un', async () => {
+    renderAt(`/projets/${PROJECT_ID}/casting`)
+    await screen.findByRole('button', { name: 'Kofi A.' })
+    const search = screen.getByRole('searchbox', { name: 'Rechercher un personnage' })
+    await userEvent.type(search, 'aicha abidjan')
+    expect(screen.getByRole('button', { name: 'Aïcha K.' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Kofi A.' })).toBeNull()
+    await userEvent.type(search, ' zzz')
+    expect(screen.getByText('Aucun personnage ne correspond.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Créer mon personnage' })).toBeVisible()
+  })
+
+  it('montre une grande banque par groupes de 24', async () => {
+    bank = Array.from({ length: 60 }, (_, i) => talent(`t-${String(i)}`, `Talent ${String(i)}`, []))
+    renderAt(`/projets/${PROJECT_ID}/casting`)
+    const grid = await screen.findByRole('list', { name: 'Talents' })
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(24)
+    expect(screen.getByText('60 personnages')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Afficher plus de personnages' }))
+    expect(within(grid).getAllByRole('listitem')).toHaveLength(48)
+  })
+
+  it('la voix se choisit à part, filtrée sur le genre du personnage', async () => {
+    cast = {
+      ...cast,
+      roles: cast.roles.map((role, i) => (i === 0 ? { ...role, talent: AICHA } : role)),
+    }
+    renderAt(`/projets/${PROJECT_ID}/casting`)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Voix' }))
+    const voices = await screen.findByRole('list', { name: 'Voix' })
+    expect(screen.getByRole('combobox', { name: 'Genre' })).toHaveValue('female')
+    expect(within(voices).getAllByRole('listitem')).toHaveLength(1)
+    await userEvent.click(within(voices).getByRole('button', { name: 'Choisir Alimata' }))
+    await waitFor(() => {
+      expect(calls.find(({ method }) => method === 'PUT')).toEqual({
+        method: 'PUT',
+        path: `/api/projects/${PROJECT_ID}/cast/voices`,
+        body: { roles: { h1: ALIMATA.id } },
+      })
+    })
+    expect(
+      await within(voices).findByRole('button', { name: 'Alimata, voix choisie' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Voix, Hôte principal : Alimata' })).toBeVisible()
+    // Le personnage n'a pas bougé, et le panneau de droite montre le rôle complet.
+    expect(
+      screen.getByRole('button', { name: 'Personnage, Hôte principal : Aïcha K.' }),
+    ).toBeVisible()
+    expect(screen.getByText('Complet')).toBeVisible()
+  })
+
+  it('étape validée : choisir une voix propose de la rouvrir, puis garde le choix', async () => {
+    projects = new FakeProjects([makeProject(3)])
+    renderAt(`/projets/${PROJECT_ID}/casting?choix=voix`)
+    const voices = await screen.findByRole('list', { name: 'Voix' })
+    await userEvent.click(within(voices).getByRole('button', { name: 'Choisir Tony' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Modifier « Casting » ?' })
+    expect(calls.some(({ method }) => method === 'PUT')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Modifier l’étape' }))
+    await waitFor(() => {
+      expect(calls.find(({ method }) => method === 'PUT')?.body).toEqual({
+        roles: { h1: 'v-tony' },
+      })
+    })
+    expect(await screen.findByRole('button', { name: 'Tony, voix choisie' })).toBeEnabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('un rôle sans personnage ne propose que sa voix', async () => {
+    const [first] = cast.roles
+    if (!first) throw new Error('aucun rôle')
+    cast = {
+      ...cast,
+      roles: [{ ...first, key: 'voiceover', label: 'Voix off', has_character: false }],
+    }
+    renderAt(`/projets/${PROJECT_ID}/casting`)
+    expect(await screen.findByRole('list', { name: 'Voix' })).toBeVisible()
+    expect(screen.queryByRole('radiogroup', { name: 'Personnage ou voix' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Talents' })).toBeNull()
+    const todo = screen.getByRole('list', { name: 'À faire' })
+    expect(within(todo).getAllByRole('listitem')).toHaveLength(1)
   })
 
   it('filtre la grille par univers', async () => {
@@ -285,10 +392,10 @@ describe('étape Casting', () => {
     expect(within(grid).getByRole('button', { name: 'Kofi A.' })).toBeVisible()
   })
 
-  it('« Créer un talent · 6 crédits » envoie la demande avec le projet', async () => {
+  it('« Créer mon personnage » envoie la demande avec le projet', async () => {
     renderAt(`/projets/${PROJECT_ID}/casting`)
-    await userEvent.click(await screen.findByRole('button', { name: /Créer un talent/ }))
-    const dialog = await screen.findByRole('dialog', { name: 'Créer un talent' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Créer mon personnage' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Créer un personnage' })
     const submit = within(dialog).getByRole('button', { name: 'Créer · 6 crédits' })
     expect(submit).toBeDisabled()
     await userEvent.type(
@@ -304,7 +411,7 @@ describe('étape Casting', () => {
         project_id: PROJECT_ID,
       })
     })
-    expect(await screen.findByRole('dialog', { name: 'Création du talent' })).toBeVisible()
+    expect(await screen.findByRole('dialog', { name: 'Création du personnage' })).toBeVisible()
   })
 })
 

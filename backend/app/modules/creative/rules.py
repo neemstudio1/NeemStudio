@@ -14,6 +14,14 @@ class ScriptSource(StrEnum):
     MANUAL = "manual"  # écrite à la main
 
 
+class ScriptPart(StrEnum):
+    """Les 3 parties d'un script, dans l'ordre (script_beats.beat_key)."""
+
+    HOOK = "Hook"  # la phrase d'ouverture
+    BODY = "Body"  # tout le récit
+    CTA = "CTA"  # l'appel à l'action
+
+
 GENERATE = "script.generate"
 
 # Rythme de lecture moyen d'une voix publicitaire.
@@ -25,18 +33,22 @@ OVER_TARGET = 1.2
 DEFAULT_DURATION_S = 30
 
 HOOK_COUNT = 4
-MIN_VERSIONS, MAX_VERSIONS = 2, 3
-MIN_BEATS, MAX_BEATS = 2, 20
+VERSION_COUNT = 3
+MIN_BEATS, MAX_BEATS = len(ScriptPart), 20
 
 NAME_MAX = 80
 SUMMARY_MAX = 300
 BEAT_KEY_MAX = 40
 ROLE_MAX = 20
-TEXT_MAX = 600
+# Le Body d'une vidéo longue (VSL) tient en une seule réplique.
+TEXT_MAX = 4000
 DIRECTION_MAX = 300
 
 # Conversation WhatsApp : le Studio n'a pas de casting, mais deux interlocuteurs.
 VOICE_PARTIES: dict[str, str] = {"contact": "Contact", "moi": "Moi"}
+
+# Une seule voix du début à la fin : une réplique par partie.
+SOLO = (ScriptKind.MONOLOGUE, ScriptKind.VOICEOVER)
 
 _WORD = re.compile(r"[\w’']+", re.UNICODE)
 
@@ -68,6 +80,32 @@ def is_too_long(texts: Sequence[str], target_s: int) -> bool:
 
 def hook_too_long(text: str) -> bool:
     return words(text) / WORDS_PER_SECOND > HOOK_MAX_S
+
+
+def part_of(key: str, index: int, count: int) -> ScriptPart:
+    """Partie d'une réplique. Les scripts écrits avant les 3 parties (Problème, Preuve…) se
+    rangent par leur place : la première ouvre, la dernière conclut."""
+    if key in tuple(ScriptPart):
+        return ScriptPart(key)
+    if index == 0:
+        return ScriptPart.HOOK
+    return ScriptPart.CTA if index == count - 1 else ScriptPart.BODY
+
+
+def in_order(parts: Sequence[ScriptPart]) -> bool:
+    """Hook, puis Body, puis CTA."""
+    order = [list(ScriptPart).index(part) for part in parts]
+    return order == sorted(order)
+
+
+def structure_problem(kind: ScriptKind, parts: Sequence[ScriptPart]) -> str | None:
+    """Ce qui ne va pas dans le découpage d'une version écrite par l'IA."""
+    hook, body, cta = ScriptPart
+    if len(parts) < MIN_BEATS or [*parts] != [hook, *[body] * (len(parts) - 2), cta]:
+        return "il faut un Hook, puis le Body, puis un CTA"
+    if kind in SOLO and len(parts) != len(ScriptPart):
+        return "une seule voix parle : 3 répliques exactement (Hook, Body, CTA)"
+    return None
 
 
 def allowed_roles(kind: ScriptKind, role_keys: Sequence[str]) -> tuple[str, ...]:

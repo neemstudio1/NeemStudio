@@ -50,5 +50,8 @@ JOB_TITLE = {
 LABEL_MAX = 80
 # Photos du produit reprises comme références (les premières de la fiche).
 PRODUCT_PHOTOS = 3
+# Voix sans personnage à l'écran : clé de project_voices, en plus des rôles du Studio.
+VOICEOVER = "voiceover"
+VOICEOVER_LABEL = "Voix off"
 # Clé d'un rôle : comme Role.key du profil des Studios.
 ROLE_KEY_MAX = 20

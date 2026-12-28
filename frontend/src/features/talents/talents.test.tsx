@@ -21,6 +21,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const summary = (id: string, name: string, tags: TalentSummary['tags']): TalentSummary => ({
   id,
   name,
+  gender: 'female',
   age: 26,
   city: 'Abidjan',
   country: 'CI',
@@ -38,9 +39,6 @@ const aicha: Talent = {
   ...AICHA_CARD,
   style: 'Naturel, lin clair, bijoux fins',
   personality: 'Chaleureuse, spontanée, parle vite',
-  languages: ['FR', 'Nouchi'],
-  voice_label: 'Douce · FR-CI',
-  has_voice: true,
   views: [
     { slot: 'face', label: 'Face', url: 'https://cdn.test/face.webp' },
     { slot: 'profile', label: 'Profil', url: 'https://cdn.test/profile.webp' },
@@ -51,13 +49,10 @@ const aicha: Talent = {
 }
 
 let calls: string[]
-let played: string[]
 
 function reply(path: string): Response | undefined {
   if (!path.startsWith('/api/talents')) return undefined
   calls.push(path)
-  if (path === `/api/talents/${AICHA}/voice-sample`)
-    return json({ url: 'https://cdn.test/voix.wav', mime_type: 'audio/wav', duration_ms: 3000 })
   if (path === `/api/talents/${AICHA}`) return json(aicha)
   if (path.includes('tag=tech')) return json([KOFI_CARD])
   return json(LIST)
@@ -79,7 +74,6 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   calls = []
-  played = []
   useActiveWorkspaceStore.setState({ workspaceId: WORKSPACE })
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
@@ -88,20 +82,6 @@ beforeEach(() => {
     this.open = false
   }
   window.scrollTo = () => undefined
-  vi.stubGlobal(
-    'Audio',
-    class {
-      duration = 3
-      currentTime = 0
-      constructor(readonly src: string) {}
-      play() {
-        played.push(this.src)
-        return Promise.resolve()
-      }
-      pause() {}
-      addEventListener() {}
-    },
-  )
   vi.stubGlobal('fetch', (path: string) => {
     const me = {
       id: 'u1',
@@ -138,24 +118,16 @@ describe('page AI Talent', () => {
     expect(calls).toContain('/api/talents?tag=tech')
   })
 
-  it('ouvre la fiche : identité, fiche personnage, voix', async () => {
+  it('ouvre la fiche : identité et fiche personnage, sans voix', async () => {
     renderAt('/talents')
     await userEvent.click(await screen.findByRole('button', { name: /Aïcha K\./ }))
     const drawer = await screen.findByRole('dialog', { name: 'Aïcha K.' })
     expect(await within(drawer).findByText('Naturel, lin clair, bijoux fins')).toBeVisible()
-    expect(within(drawer).getByText('FR · Nouchi')).toBeVisible()
+    expect(within(drawer).getByText('Femme')).toBeVisible()
     expect(within(drawer).getByText('Profil')).toBeVisible()
     expect(within(drawer).getByText('Neutre')).toBeVisible()
-    expect(within(drawer).getByText('Douce · FR-CI')).toBeVisible()
+    expect(within(drawer).queryByRole('button', { name: 'Écouter' })).toBeNull()
     expect(within(drawer).getByRole('link', { name: /Utiliser dans un projet/ })).toBeVisible()
-
-    // « Écouter » demande l'extrait, puis le joue.
-    expect(calls).not.toContain(`/api/talents/${AICHA}/voice-sample`)
-    await userEvent.click(within(drawer).getByRole('button', { name: 'Écouter' }))
-    await waitFor(() => {
-      expect(played).toEqual(['https://cdn.test/voix.wav'])
-    })
-    expect(within(drawer).getByRole('button', { name: 'Pause' })).toBeVisible()
   })
 
   it('la fiche s’ouvre depuis un lien partagé et se ferme', async () => {

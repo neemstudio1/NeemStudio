@@ -207,6 +207,26 @@ describe('étape Produit', () => {
     expect(within(todo).getByText('Nom', { exact: false })).toBeVisible()
   })
 
+  it('le marché se choisit parmi tous les pays du monde, avec une recherche', async () => {
+    renderAt(STEP)
+    const market = await screen.findByRole('button', { name: 'Marché À choisir' })
+    await userEvent.click(market)
+    const list = screen.getByRole('listbox', { name: 'Marché' })
+    expect(within(list).getAllByRole('option').length).toBeGreaterThan(195)
+    expect(within(list).getAllByRole('option')[0]).toHaveTextContent('Côte d’Ivoire')
+
+    const search = screen.getByRole('combobox', { name: 'Chercher un pays' })
+    await userEvent.type(search, 'zzz')
+    expect(screen.getByText('Aucun résultat pour « zzz ».')).toBeVisible()
+    await userEvent.clear(search)
+    await userEvent.type(search, 'bresil{Enter}')
+    await waitFor(() => {
+      expect(projects.calls.at(-1)?.body).toEqual({ market: 'Brésil' })
+    })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(market).toHaveFocus()
+  })
+
   it('« Choisir un produit existant » rattache le produit au projet', async () => {
     projects = new FakeProjects([makeProject()])
     renderAt(STEP)

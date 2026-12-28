@@ -31,10 +31,13 @@ export const TAG_LABEL: Record<TalentTag, string> = {
   fashion: 'Mode',
 }
 
+export type Gender = 'female' | 'male'
+
 /** Une carte de la grille. */
 export interface TalentSummary {
   id: string
   name: string
+  gender: Gender
   age: number
   city: string
   country: string
@@ -55,19 +58,10 @@ export interface SheetImage {
 export interface Talent extends TalentSummary {
   style: string
   personality: string
-  languages: string[]
-  voice_label: string | null
-  has_voice: boolean
   views: SheetImage[]
   expressions: SheetImage[]
   usage_count: number
   can_edit: boolean
-}
-
-export interface VoiceSample {
-  url: string
-  mime_type: string
-  duration_ms: number | null
 }
 
 function useWorkspaceId() {
@@ -99,24 +93,10 @@ export function useTalent(id: string | null) {
   })
 }
 
-/** Extrait de la voix : demandé au 1er « Écouter », puis gardé (l'adresse vaut 1 h). */
-export function useVoiceSample(id: string, enabled: boolean) {
-  const workspaceId = useWorkspaceId()
-  return useQuery({
-    queryKey: [...talentsKey(workspaceId), id, 'voice'],
-    queryFn: () => apiFetch<VoiceSample>(`/talents/${id}/voice-sample`),
-    enabled: enabled && workspaceId !== '',
-    staleTime: 50 * 60 * 1000,
-    retry: false,
-  })
-}
-
-/** Après une création ou un changement de voix : listes et fiches à relire. */
+/** Après une création : listes et fiches à relire. */
 export function refreshTalents(queryClient: QueryClient, workspaceId: string) {
   return queryClient.invalidateQueries({ queryKey: talentsKey(workspaceId) })
 }
-
-export type Gender = 'female' | 'male'
 
 /** Demande de création : une description libre, ou des champs, ou les deux. */
 export interface TalentRequest {
@@ -140,32 +120,5 @@ export function useCreateTalent() {
     onSuccess: (job) => {
       storeJob(queryClient, job)
     },
-  })
-}
-
-export interface VoiceOption {
-  id: string
-  name: string
-  label: string
-  is_current: boolean
-}
-
-/** Voix proposées à la création du talent (talents de l'espace seulement). */
-export function useVoiceOptions(id: string, enabled: boolean) {
-  const workspaceId = useWorkspaceId()
-  return useQuery({
-    queryKey: [...talentsKey(workspaceId), id, 'voices'],
-    queryFn: () => apiFetch<VoiceOption[]>(`/talents/${id}/voices`),
-    enabled: enabled && workspaceId !== '',
-  })
-}
-
-export function useChooseVoice(id: string) {
-  const queryClient = useQueryClient()
-  const workspaceId = useWorkspaceId()
-  return useMutation({
-    mutationFn: (voiceId: string) =>
-      apiFetch<Talent>(`/talents/${id}/voice`, { method: 'PUT', json: { voice_id: voiceId } }),
-    onSuccess: () => refreshTalents(queryClient, workspaceId),
   })
 }

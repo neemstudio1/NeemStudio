@@ -25,7 +25,7 @@ interface CreateTalentModalProps {
 }
 
 /** « Créer un talent · 6 crédits » : une description, puis le suivi de la génération
- * (fiche, portrait, 4 vues, 3 voix). En cas d'échec, rien n'est débité. */
+ * (fiche, portrait, 4 vues). En cas d'échec, rien n'est débité. */
 export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalentModalProps) {
   const create = useCreateTalent()
   const [description, setDescription] = useState('')
@@ -54,10 +54,9 @@ export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalen
   if (job?.status === 'succeeded' && job.result_id) {
     const talentId = job.result_id
     return (
-      <Modal title="Talent créé" onClose={onClose}>
+      <Modal title="Personnage créé" onClose={onClose}>
         <p className="text-sm text-t2">
-          Le portrait, la fiche personnage et 3 voix proposées sont prêts. {CREATE_COST} crédits ont
-          été débités.
+          Le portrait et la fiche personnage sont prêts. {CREATE_COST} crédits ont été débités.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -68,7 +67,7 @@ export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalen
               onCreated(talentId)
             }}
           >
-            Voir le talent
+            Voir le personnage
           </Button>
         </div>
       </Modal>
@@ -78,7 +77,7 @@ export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalen
   if (job) {
     const failed = job.status === 'failed' || job.status === 'cancelled'
     return (
-      <Modal title="Création du talent" onClose={onClose}>
+      <Modal title="Création du personnage" onClose={onClose}>
         {failed ? (
           <Notice tone="error">
             <b className="font-semibold">Le talent n’a pas pu être créé.</b>{' '}
@@ -117,7 +116,7 @@ export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalen
   }
 
   return (
-    <Modal title="Créer un talent" onClose={onClose} size="md">
+    <Modal title="Créer un personnage" onClose={onClose} size="md">
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -169,9 +168,9 @@ export function CreateTalentModal({ projectId, onClose, onCreated }: CreateTalen
           />
         </div>
         <p className="rounded-tile bg-panel-2 px-3 py-2.5 text-xs text-t2">
-          Vous recevrez un portrait, une fiche personnage (face, trois-quarts, profil, en pied) et 3
-          voix proposées. Le talent reste privé à votre espace. Si la création échoue, rien n’est
-          débité.
+          Vous recevrez un portrait, une fiche personnage (face, trois-quarts, profil, en pied). Sa
+          voix se choisit à part, au Casting. Le talent reste privé à votre espace. Si la création
+          échoue, rien n’est débité.
         </p>
         {create.isError && <Notice tone="error">{create.error.message}</Notice>}
         <div className="flex justify-end gap-2">

@@ -329,6 +329,8 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
   `POST /api/products/{id}/claims/{item_id}/confirm|exclude`.
 - **Prix** : dans l’unité de la devise (3995 = 39,95 USD ; 25000 = 25 000 XOF), « à confirmer »
   jusqu’au clic sur « Confirmer ».
+- **Marché et langue** : tous les pays du monde et une cinquantaine de langues, avec une recherche
+  (`frontend/src/features/products/markets.ts`) ; enregistrés dans `projects.settings`.
 - **Étape Produit** : validée avec au moins 1 photo, un nom, une durée et un ratio.
 - **Tests réels** (payants hors Shopify) : `LIVE_SHOPIFY_URL=… uv run pytest -m live`.
 
@@ -339,18 +341,23 @@ répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le 
 `backend/app/modules/creative/`.
 
 - **Génération** : `POST /api/projects/{id}/script/generate` crée le job `script.generate`
-  (gratuit pour l’utilisateur ; coût réel noté sur le job). Il écrit 2 ou 3 versions et 4 hooks,
+  (gratuit pour l’utilisateur ; coût réel noté sur le job). Il écrit 3 versions et 4 hooks,
   rangés dans `project_steps.data` de l’étape Script. `{"replace": true}` remplace les versions
   existantes (l’écran demande confirmation).
 - **Consignes** : les règles communes (`prompts/_regles.md`, versionné) + le prompt du Studio du
   projet (`studios.script_prompt`, rédigé dans `catalog/data/studios.yaml`) : c'est lui qui
   rend un script UGC différent d'un VSL ou d'un sketch. La version utilisée est notée sur chaque
-  version (`prompt_version`, ex. `r2-1a2b3c4d` : règles v2 + empreinte du prompt du Studio).
+  version (`prompt_version`, ex. `r3-1a2b3c4d` : règles v3 + empreinte du prompt du Studio).
   Schéma de sortie commun : `versions[] {name, summary, beats[] {key, speaker_role, text,
   direction}}` + `hooks[4]`.
+- **3 parties** : Hook, Body, CTA (`rules.ScriptPart`, rangées dans `script_beats.beat_key`). Une
+  seule voix (monologue, voix off) : une réplique par partie. Plusieurs voix : le Body a une
+  réplique par prise de parole. Les scripts écrits avant ce découpage (Problème, Preuve…) se
+  rangent à la lecture par la place de leurs répliques (`rules.part_of`) ; avec une seule voix, leur
+  Body est réuni en un seul paragraphe (`service._blocks`).
 - **Ce que reçoit l’IA** : seulement la fiche validée à l’étape Produit, informations
   « vérifiées » uniquement (une information confirmée devient vérifiée), le prix seulement s’il
-  est confirmé, les avis pour les répliques « Preuve » ; marché, langue, public, offre, objectif,
+  est confirmé, les avis pour la preuve ; marché, langue, public, offre, objectif,
   durée cible et rôles du Studio.
 - **Contrôles** : `speaker_role` n’accepte que les rôles du Studio (ou null = voix off ; la
   Conversation WhatsApp a deux interlocuteurs, `contact` et `moi`). Une allégation exclue ou un
@@ -366,32 +373,46 @@ répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le 
 
 ### Talents (bibliothèque AI Talent)
 
-Des personnages réutilisables d’une pub à l’autre : même visage, même style, même voix. Module
+Des personnages réutilisables d’une pub à l’autre : même visage, même style. Module
 `backend/app/modules/talents/`, page `/talents`.
 
 - **Talents publics NEEM** : les 12 du prototype, dans `talents/data/talents.yaml` (uuid fixes,
-  `identity_prompt` en anglais repris dans chaque plan, `seed` d’image, voix ElevenLabs) et leurs
-  images dans `talents/data/images/`. Chargement : `uv run python scripts/seed_talents.py`.
+  `identity_prompt` en anglais repris dans chaque plan, `seed` d’image) et leurs images dans `talents/data/images/`. Chargement : `uv run python scripts/seed_talents.py`.
   `workspace_id` vide : visibles par tous les espaces, jamais modifiables (403 `talent_public`).
-- **Images et voix** : dans `media`, avec `talent_id` et `talent_slot` (portrait, face,
-  trois-quarts, profil, en pied, 6 expressions, `voice_sample`). Les fichiers NEEM n’ont pas
+- **Images** : dans `media`, avec `talent_id` et `talent_slot` (portrait, face,
+  trois-quarts, profil, en pied, 6 expressions). Les fichiers NEEM n’ont pas
   d’espace (`source = system`, contrôlé par la base) et n’apparaissent jamais dans la
   médiathèque d’un espace.
 - **API** : `GET /api/talents?tag=&q=` (publics + ceux de l’espace), `GET /api/talents/{id}`
-  (fiche, URL signées), `GET /api/talents/{id}/voice-sample` (extrait généré à la 1re écoute,
-  puis réutilisé), `PATCH /api/talents/{id}` (talents de l’espace seulement).
+  (fiche, URL signées), `PATCH /api/talents/{id}` (talents de l’espace seulement).
 - **Propriété** : un talent appartient à son espace ; `created_by` garde son auteur (uuid) ; les
   droits viennent du rôle dans l’espace. Compte supprimé : `created_by` vide, le talent reste.
-- **Voix** : `aggregators/elevenlabs.yaml`, `AI_TTS=elevenlabs:eleven_multilingual_v2` et
-  `AI_KEYS__ELEVENLABS=…` ; en mode `fake`, un son d’exemple. Les voix des 12 talents publics
-  sont des voix de la bibliothèque ElevenLabs (offre payante nécessaire pour les utiliser par
-  l’API).
+- **Voix** : un talent n’en a pas. Elle se choisit à part, au Casting (voir « Voix »).
 - **Créer un talent** (`POST /api/talents`, 6 crédits) : job `talent.create`. L’IA écrit la fiche
   (règles `talents/prompts/_creation.md` + `studios.casting_prompt` du projet), le modèle d’images
-  dessine le portrait (graine fixe) puis les 4 vues avec le portrait en référence, et 3 voix
-  proches sont proposées (`talents/data/voices.yaml`). Le talent et ses médias ne sont enregistrés
-  qu’à la fin : un échec ne crée rien et ne débite rien. `GET /api/talents/{id}/voices` et
-  `PUT /api/talents/{id}/voice` pour changer de voix.
+  dessine le portrait (graine fixe) puis les 4 vues avec le portrait en référence. Le
+  talent et ses médias ne sont enregistrés qu’à la fin : un échec ne crée rien et ne débite rien.
+
+### Voix (onglet Audio)
+
+Une bibliothèque commune à tous les espaces, séparée des talents. Module
+`backend/app/modules/voices/`, page `/audio`.
+
+- **Import** : `uv run python scripts/sync_voices.py` lit toutes les voix d’ElevenLabs (lecture
+  gratuite, une dizaine de minutes, `AI_KEYS__ELEVENLABS` dans `.env`) et remplit `voices`.
+  Relançable sans doublon. Ne sont pas proposées : les voix dont l’auteur demande un supplément et
+  celles qui peuvent disparaître avec moins de 30 jours de préavis (`voices/rules.py`). Une voix
+  disparue passe `is_active = false` ; les projets qui l’utilisent la montrent encore.
+- **API** : `GET /api/voices?q=&language=&accent=&african=&gender=&age=&use=`,
+  `GET /api/voices/filters` (langues et accents présents), `GET /api/voices/{id}/sample`.
+  `language` : la langue d’origine de la voix seulement. Ordre : les accents d’Afrique, puis la popularité (caractères
+  générés dans le monde sur 12 mois, chiffre d’ElevenLabs).
+- **Extrait** : copié dans notre stockage (`media.voice_id`, un seul par voix) à la première écoute
+  ou quand la voix est choisie dans un projet, puis réutilisé.
+- **Commencer par la voix** : `POST /api/projects` accepte `voice_id` ; la voix va au premier rôle
+  du Studio.
+- **Synthèse** : `aggregators/elevenlabs.yaml`, `AI_TTS=elevenlabs:eleven_multilingual_v2` ; en mode
+  `fake`, un son d’exemple.
 
 ### Casting et références (étapes Casting et Références)
 
@@ -401,6 +422,11 @@ Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/proje
   `GET` / `PUT /api/projects/{id}/cast` `{ roles: { h1: <talent>, h2: null } }`. Valider l’étape
   exige un talent pour chaque rôle du Studio (Podcast : 2). Changer le casting annule
   l’approbation du bloc Personnage.
+- **Voix des rôles** : `project_voices`, `PUT /api/projects/{id}/cast/voices` (même forme), possible
+  dès la création du projet. Obligatoire pour chaque rôle qui parle dans le script. Avec un seul personnage, c’est
+  aussi lui qu’on entend en voix off ; avec plusieurs, une ligne « Voix off » s’ajoute si le script en
+  contient. Un Studio sans personnage garde l’étape Casting, avec la voix seule (`voiceover`, ou les deux voix de la
+  conversation WhatsApp).
 - **Références** : trois blocs à approuver, `POST` (ou `DELETE`) `…/refs/{character|product|set}/approve`.
   Personnage : la fiche des talents du casting (leurs médias) ; Produit : les photos de la fiche,
   reprises dans `media_references` à l’approbation ; Décors : une image générée par décor du

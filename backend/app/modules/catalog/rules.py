@@ -140,19 +140,16 @@ SCRIPT_KIND_LABEL: dict[ScriptKind, str] = {
 DEFAULT_PROFILE_STUDIO_ID = uuid.UUID("7488fd1e-ede7-4405-956d-76c5a7c8529f")
 
 
-def effective_steps(steps: list[str], casting: Casting) -> list[ProjectStep]:
+def effective_steps(steps: list[str]) -> list[ProjectStep]:
     """Étapes parcourues par un projet de ce Studio (règle stepsOf() du prototype).
 
     - strategy disparaît : le hook se choisit dans le Script ;
-    - cast disparaît si le Studio n'a pas de casting ;
     - edit devient preview (« Aperçu & Export »).
     """
     result: list[ProjectStep] = []
     for raw in steps:
         step = StudioStep(raw)
         if step is StudioStep.STRATEGY:
-            continue
-        if step is StudioStep.CAST and casting is Casting.NONE:
             continue
         result.append(ProjectStep.PREVIEW if step is StudioStep.EDIT else ProjectStep(step.value))
     return result

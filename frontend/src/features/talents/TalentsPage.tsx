@@ -57,7 +57,7 @@ export function TalentsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <PageHeader
           title="AI Talent"
-          description="Des personnages virtuels cohérents, réutilisables dans tous les Studios : portrait, fiche personnage, expressions et voix."
+          description="Des personnages virtuels cohérents, réutilisables dans tous les Studios : portrait, fiche personnage et expressions."
         />
         {canCreate && (
           <Button

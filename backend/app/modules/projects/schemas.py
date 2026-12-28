@@ -32,6 +32,8 @@ class ProjectCreate(BaseModel):
     studio_id: uuid.UUID
     # Absent : « Nouveau projet · <Studio> ».
     name: Name | None = None
+    # Projet commencé depuis l'onglet Audio : la voix de son premier rôle.
+    voice_id: uuid.UUID | None = None
 
 
 Setting = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]

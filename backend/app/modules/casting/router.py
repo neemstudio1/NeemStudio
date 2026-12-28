@@ -9,7 +9,7 @@ from app.core.db import DbSession
 from app.modules.accounts.context import WorkspaceContext, require_permission
 from app.modules.casting import service
 from app.modules.casting.rules import PACKSHOT, SET_IMAGE, TALENT_PRODUCT, RefBlock
-from app.modules.casting.schemas import CastIn, CastStepOut, RefsStepOut
+from app.modules.casting.schemas import CastIn, CastStepOut, RefsStepOut, VoicesIn
 from app.modules.jobs import tasks
 from app.modules.jobs.schemas import JobOut
 from app.modules.media.storage import StorageBackend, get_storage
@@ -25,7 +25,7 @@ Storage = Annotated[StorageBackend, Depends(get_storage)]
 async def get_cast(
     project_id: uuid.UUID, ctx: Reader, db: DbSession, storage: Storage
 ) -> CastStepOut:
-    """Les rôles du Studio et le talent attribué à chacun."""
+    """Les rôles du Studio, avec le talent et la voix de chacun."""
     return await service.get_cast(db, ctx, storage, project_id)
 
 
@@ -35,6 +35,15 @@ async def set_cast(
 ) -> CastStepOut:
     """{ roles: { clé du rôle: id du talent } } ; null retire le talent du rôle."""
     return await service.set_cast(db, ctx, storage, project_id, body.roles)
+
+
+@router.put("/cast/voices")
+async def set_voices(
+    project_id: uuid.UUID, body: VoicesIn, ctx: Writer, db: DbSession, storage: Storage
+) -> CastStepOut:
+    """{ roles: { clé du rôle: id de la voix } } ; null retire la voix. Possible dès la création
+    du projet (depuis l'onglet Audio), tant que le Casting n'est pas validé."""
+    return await service.set_voices(db, ctx, storage, project_id, body.roles)
 
 
 @router.get("/refs")

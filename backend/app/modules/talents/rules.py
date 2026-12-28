@@ -32,7 +32,6 @@ class TalentSlot(StrEnum):
     EXPRESSION_4 = "expression_4"
     EXPRESSION_5 = "expression_5"
     EXPRESSION_6 = "expression_6"
-    VOICE_SAMPLE = "voice_sample"  # l'extrait « Écouter », généré une fois
 
 
 # Fiche personnage : vues de référence, puis expressions, dans l'ordre d'affichage.
@@ -48,16 +47,10 @@ SLOT_LABEL = {
 }
 
 AGE_MIN, AGE_MAX = 16, 99
-# Phrase lue par la voix du talent pour l'extrait « Écouter ».
-SAMPLE_TEXT = {
-    "fr": "Bonjour, moi c’est {name}. Je suis {role} à {city}, et j’ai hâte de présenter vos "
-    "produits.",
-    "en": "Hi, I’m {name}. I’m a {role} from {city}, and I can’t wait to present your products.",
-}
 
 
 class Gender(StrEnum):
-    """Genre du talent créé : choisit les voix proposées et guide les images."""
+    """Genre d'un talent ou d'une voix."""
 
     FEMALE = "female"
     MALE = "male"
@@ -66,10 +59,8 @@ class Gender(StrEnum):
 # ── Création d'un talent (étape Casting) ─────────────────────────────────────
 
 CREATE = "talent.create"
-# Prix client : portrait + fiche (4 vues) + 3 voix proposées, comme le prototype.
+# Prix client : portrait + fiche (4 vues), comme le prototype.
 CREATE_COST = 6
 DESCRIPTION_MAX = 600
-VOICE_PROPOSALS = 3
-# Langues et tags proposés par l'IA pour un talent.
-LANGUAGES_MAX = 4
+# Tags proposés par l'IA pour un talent.
 TAGS_MAX = 4

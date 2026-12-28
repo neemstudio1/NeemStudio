@@ -78,7 +78,8 @@ class ScriptBeat(UUIDPrimaryKey, Base):
 
     script_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scripts.id", ondelete="CASCADE"))
     position: Mapped[int] = mapped_column(SmallInteger)
-    # Hook, Problème, Preuve, CTA, Scène 1…
+    # Partie du script : Hook, Body ou CTA. Les scripts d'avant ont d'autres noms (Problème,
+    # Preuve…), rangés à la lecture par rules.part_of.
     beat_key: Mapped[str] = mapped_column(String(BEAT_KEY_MAX))
     # Clé d'un rôle du Studio (h1, h2…) ; NULL : voix off. Vérifiée par le service.
     speaker_role: Mapped[str | None] = mapped_column(String(ROLE_MAX))

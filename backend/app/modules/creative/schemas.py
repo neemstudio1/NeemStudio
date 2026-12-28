@@ -8,20 +8,17 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.modules.catalog.rules import ScriptKind
 from app.modules.creative.rules import (
-    BEAT_KEY_MAX,
     DIRECTION_MAX,
     MAX_BEATS,
     NAME_MAX,
     ROLE_MAX,
     TEXT_MAX,
+    ScriptPart,
     ScriptSource,
 )
 from app.modules.jobs.schemas import JobOut
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_MAX)]
-BeatKey = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=BEAT_KEY_MAX)
-]
 # Une réplique vide est permise pendant l'écriture ; l'étape ne se valide pas tant qu'il en reste.
 BeatText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=TEXT_MAX)]
 Direction = Annotated[str, StringConstraints(strip_whitespace=True, max_length=DIRECTION_MAX)]
@@ -30,7 +27,8 @@ Direction = Annotated[str, StringConstraints(strip_whitespace=True, max_length=D
 class BeatOut(BaseModel):
     id: uuid.UUID
     position: int
-    key: str
+    # Hook, Body ou CTA.
+    key: ScriptPart
     # Clé d'un rôle du Studio ; null : voix off.
     speaker_role: str | None
     text: str
@@ -82,7 +80,7 @@ class ScriptStepOut(BaseModel):
 class BeatIn(BaseModel):
     # Absent : nouvelle réplique.
     id: uuid.UUID | None = None
-    key: BeatKey
+    key: ScriptPart
     speaker_role: Annotated[str, StringConstraints(max_length=ROLE_MAX)] | None = None
     text: BeatText
     direction: Direction | None = None

@@ -1,6 +1,7 @@
 """Étapes Casting et Références d'un projet.
 
-Casting : quel talent joue chaque rôle du Studio (table project_talents).
+Casting : quel talent joue chaque rôle du Studio (table project_talents), et avec quelle voix
+(table project_voices). Un rôle sans personnage (voix off) n'a qu'une voix.
 Références : les images qui fixent l'apparence avant de générer les plans (media_references),
 en trois blocs à approuver :
 
@@ -16,6 +17,7 @@ décor) arrive sans approved_at : le bloc repasse « à approuver ».
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
-from app.modules.casting.models import MediaReference, ProjectTalent
+from app.modules.casting.models import MediaReference, ProjectTalent, ProjectVoice
 from app.modules.casting.rules import (
     BLOCK_KINDS,
     BLOCK_LABEL,
@@ -34,6 +36,8 @@ from app.modules.casting.rules import (
     PRODUCT_PHOTOS,
     SET_IMAGE,
     TALENT_PRODUCT,
+    VOICEOVER,
+    VOICEOVER_LABEL,
     RefBlock,
     RefKind,
 )
@@ -52,6 +56,8 @@ from app.modules.catalog.models import Studio
 from app.modules.catalog.profile import Profile
 from app.modules.catalog.rules import DEFAULT_PROFILE_STUDIO_ID, ModelKind, ProjectStep
 from app.modules.catalog.seed import image_key
+from app.modules.creative import service as creative
+from app.modules.creative.rules import VOICE_PARTIES, allowed_roles
 from app.modules.jobs import service as jobs
 from app.modules.jobs.models import Job
 from app.modules.jobs.rules import ACTIVE
@@ -67,6 +73,7 @@ from app.modules.talents import service as talents
 from app.modules.talents.models import Talent
 from app.modules.talents.rules import CREATE_COST
 from app.modules.talents.schemas import TalentSummary
+from app.modules.voices import service as voices
 
 REF_JOBS = (PACKSHOT, TALENT_PRODUCT, SET_IMAGE)
 
@@ -123,6 +130,10 @@ async def cast_rows(db: AsyncSession, project_id: uuid.UUID) -> list[ProjectTale
     )
 
 
+async def voice_rows(db: AsyncSession, project_id: uuid.UUID) -> list[ProjectVoice]:
+    return list(await db.scalars(select(ProjectVoice).where(ProjectVoice.project_id == project_id)))
+
+
 async def _refs(db: AsyncSession, project_id: uuid.UUID) -> list[MediaReference]:
     return list(
         await db.scalars(
@@ -136,21 +147,70 @@ async def _refs(db: AsyncSession, project_id: uuid.UUID) -> list[MediaReference]
 # ── Casting ─────────────────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True, slots=True)
+class Part:
+    """Une ligne du casting : un personnage et sa voix, ou une voix seule."""
+
+    key: str
+    label: str
+    description: str
+    has_character: bool
+    default_talent: uuid.UUID | None = None
+
+
+def _parts(profile: Profile) -> list[Part]:
+    """Les rôles du Studio ; sans personnage : la voix off, ou les deux interlocuteurs."""
+    if profile.roles:
+        return [
+            Part(role.key, role.label, role.description, True, role.default_talent)
+            for role in profile.roles
+        ]
+    return [
+        Part(key, VOICE_PARTIES[key], "Une des deux voix de la conversation", False)
+        for key in allowed_roles(profile.script_kind, [])
+    ] or [_NARRATOR]
+
+
+_NARRATOR = Part(VOICEOVER, VOICEOVER_LABEL, "La voix qu’on entend sur les images", False)
+
+
+async def _cast_parts(
+    db: AsyncSession, project: Project, profile: Profile
+) -> list[tuple[Part, bool]]:
+    """Les lignes du casting, et si chacune parle dans le script choisi. Une réplique en voix off
+    est dite par le personnage s'il est seul ; avec plusieurs personnages, on ne sait pas lequel :
+    une ligne « Voix off » s'ajoute."""
+    parts = _parts(profile)
+    speakers = await creative.speakers(db, project.id)
+    if speakers is None:  # pas encore de script : on ne sait pas, tout le monde parle
+        return [(part, True) for part in parts]
+    if len(parts) == 1:
+        return [(parts[0], True)]
+    if None in speakers:
+        parts.append(_NARRATOR)
+    return [(part, (None if part is _NARRATOR else part.key) in speakers) for part in parts]
+
+
 async def _cast_view(
     db: AsyncSession, storage: StorageBackend, project: Project, profile: Profile
 ) -> CastStepOut:
     assigned = {row.role_key: row.talent_id for row in await cast_rows(db, project.id)}
     cards = await talents.summaries(db, storage, list(assigned.values()))
+    chosen = {row.role_key: row.voice_id for row in await voice_rows(db, project.id)}
+    heard = await voices.by_ids(db, list(chosen.values()))
     return CastStepOut(
         roles=[
             CastRole(
-                key=role.key,
-                label=role.label,
-                description=role.description,
-                talent=cards.get(assigned[role.key]) if role.key in assigned else None,
-                suggested_talent_id=role.default_talent,
+                key=part.key,
+                label=part.label,
+                description=part.description,
+                has_character=part.has_character,
+                talent=cards.get(assigned[part.key]) if part.key in assigned else None,
+                speaks=speaks,
+                voice=heard.get(chosen[part.key]) if part.key in chosen else None,
+                suggested_talent_id=part.default_talent,
             )
-            for role in profile.roles
+            for part, speaks in await _cast_parts(db, project, profile)
         ],
         create_cost=CREATE_COST,
     )
@@ -214,18 +274,84 @@ async def set_cast(
     return await _cast_view(db, storage, project, profile)
 
 
+async def set_voices(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project_id: uuid.UUID,
+    roles: dict[str, uuid.UUID | None],
+) -> CastStepOut:
+    """PUT /api/projects/{id}/cast/voices : choisit (ou retire, avec null) la voix de ces rôles.
+
+    Contrairement aux talents, permis avant l'ouverture de l'étape : un projet peut commencer par
+    sa voix, depuis l'onglet Audio."""
+    project = await project_of(db, ctx, project_id, lock=True)
+    row = workflow.find(await _steps(db, project), ProjectStep.CAST)
+    if row.status == StepStatus.DONE:
+        raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
+    _, profile = await profile_of(db, project)
+    known = {part.key for part in _parts(profile)} | {VOICEOVER}
+    unknown = sorted(set(roles) - known)
+    if unknown:
+        raise AppError("role_unknown", f"Rôle inconnu pour ce Studio : {unknown[0]}.", 422)
+    wanted = {key: voice for key, voice in roles.items() if voice is not None}
+    current = {row.role_key: row.voice_id for row in await voice_rows(db, project.id)}
+    new = [voice for key, voice in wanted.items() if current.get(key) != voice]
+    if new:
+        await voices.ensure_available(db, new)
+    if new or set(roles) - set(wanted) & set(current):
+        await db.execute(
+            delete(ProjectVoice).where(
+                ProjectVoice.project_id == project.id, ProjectVoice.role_key.in_(list(roles))
+            )
+        )
+        db.add_all(
+            ProjectVoice(project_id=project.id, role_key=key, voice_id=voice)
+            for key, voice in wanted.items()
+        )
+        project.updated_at = datetime.now(UTC)
+        await db.flush()
+        await voices.keep_samples(db, storage, list(dict.fromkeys(new)))
+    return await _cast_view(db, storage, project, profile)
+
+
+async def start_with_voice(
+    db: AsyncSession,
+    ctx: WorkspaceContext,
+    storage: StorageBackend,
+    project: Project,
+    voice_id: uuid.UUID,
+) -> None:
+    """Projet créé depuis l'onglet Audio : la voix va au premier rôle du Studio (ou à la voix
+    off). Elle reste modifiable au Casting."""
+    _, profile = await profile_of(db, project)
+    await set_voices(db, ctx, storage, project.id, {_parts(profile)[0].key: voice_id})
+
+
 async def missing_for_cast(db: AsyncSession, project: Project) -> list[str]:
-    """Ce qui manque pour valider le Casting : un talent pour chaque rôle du Studio."""
+    """Ce qui manque pour valider le Casting : un talent pour chaque personnage du Studio, et une
+    voix pour chaque rôle qui parle dans le script."""
     _, profile = await profile_of(db, project)
     assigned = {row.role_key for row in await cast_rows(db, project.id)}
-    return [f"Talent pour « {role.label} »" for role in profile.roles if role.key not in assigned]
+    voiced = {row.role_key for row in await voice_rows(db, project.id)}
+    missing = []
+    for part, speaks in await _cast_parts(db, project, profile):
+        if part.has_character and part.key not in assigned:
+            missing.append(f"Talent pour « {part.label} »")
+        if speaks and part.key not in voiced:
+            missing.append(f"Voix pour « {part.label} »")
+    return missing
 
 
 async def copy_cast(db: AsyncSession, source_id: uuid.UUID, copy: Project) -> None:
-    """Duplication d'un projet : même casting, mêmes références."""
+    """Duplication d'un projet : même casting, mêmes voix, mêmes références."""
     db.add_all(
         ProjectTalent(project_id=copy.id, role_key=row.role_key, talent_id=row.talent_id)
         for row in await cast_rows(db, source_id)
+    )
+    db.add_all(
+        ProjectVoice(project_id=copy.id, role_key=row.role_key, voice_id=row.voice_id)
+        for row in await voice_rows(db, source_id)
     )
     db.add_all(
         MediaReference(

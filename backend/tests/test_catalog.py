@@ -16,7 +16,6 @@ from app.modules.catalog import service
 from app.modules.catalog.models import AdFormat, AiModel, Studio
 from app.modules.catalog.rules import (
     DEFAULT_PROFILE_STUDIO_ID,
-    Casting,
     FormatChannel,
     ModelKind,
     ProjectStep,
@@ -55,7 +54,7 @@ def steps_of(name: str) -> list[ProjectStep]:
     studio = STUDIOS[name]
     profile = studio.profile or STUDIOS["UGC Studio"].profile
     assert profile is not None
-    return effective_steps([step.value for step in studio.steps], profile.casting)
+    return effective_steps([step.value for step in studio.steps])
 
 
 # ── Étapes effectives : un test par Studio ───────────────────────────────────
@@ -67,11 +66,11 @@ EXPECTED_STEPS = {
     "Drama Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
     "Skits & Comedy": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
     "Animation Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "Product Demo": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "3D Explainer": [P.PRODUCT, P.SCRIPT, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "Product Demo": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
+    "3D Explainer": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
     "AI Influencer Shorts": [P.PRODUCT, P.SCRIPT, P.CAST, P.BOARD, P.GEN, P.PREVIEW],
     "Storytime Studio": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
-    "Voice / WhatsApp": [P.PRODUCT, P.SCRIPT, P.BOARD, P.GEN, P.PREVIEW],
+    "Voice / WhatsApp": [P.PRODUCT, P.SCRIPT, P.CAST, P.BOARD, P.GEN, P.PREVIEW],
     "Fashion & Lifestyle": [P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW],
 }
 
@@ -81,22 +80,19 @@ def test_etapes_effectives_de_chaque_studio(name: str) -> None:
     assert steps_of(name) == EXPECTED_STEPS[name]
 
 
-def test_ugc_7_etapes_demo_6_voice_5() -> None:
+def test_le_casting_existe_dans_tous_les_studios() -> None:
     assert len(steps_of("UGC Studio")) == 7
-    assert P.CAST not in steps_of("Product Demo") and len(steps_of("Product Demo")) == 6
-    assert len(steps_of("Voice / WhatsApp")) == 5
-    assert {P.CAST, P.REFS}.isdisjoint(steps_of("Voice / WhatsApp"))
+    # Sans personnage : le Casting reste, pour choisir la voix.
+    assert P.CAST in steps_of("Product Demo") and len(steps_of("Product Demo")) == 7
+    assert P.CAST in steps_of("Voice / WhatsApp") and P.REFS not in steps_of("Voice / WhatsApp")
 
 
 def test_regles_independantes_des_donnees() -> None:
     raw = ["product", "strategy", "script", "cast", "refs", "board", "gen", "edit"]
     # strategy disparaît toujours, edit devient preview.
-    assert effective_steps(raw, Casting.SINGLE) == [
+    assert effective_steps(raw) == [
         P.PRODUCT, P.SCRIPT, P.CAST, P.REFS, P.BOARD, P.GEN, P.PREVIEW,
     ]  # fmt: skip
-    # Sans casting : plus d'étape Casting ; les références restent si le Studio les prévoit.
-    assert P.CAST not in effective_steps(raw, Casting.NONE)
-    assert P.REFS in effective_steps(raw, Casting.NONE)
 
 
 # ── Données YAML ─────────────────────────────────────────────────────────────
@@ -289,6 +285,7 @@ async def test_fiche_d_un_studio_par_son_id(client: AsyncClient) -> None:
     assert [step["key"] for step in voice["steps"]] == [
         "product",
         "script",
+        "cast",
         "board",
         "gen",
         "preview",

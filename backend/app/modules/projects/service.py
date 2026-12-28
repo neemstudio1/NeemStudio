@@ -160,6 +160,7 @@ async def create_project(
     *,
     studio_id: uuid.UUID,
     name: str | None,
+    voice_id: uuid.UUID | None = None,
 ) -> ProjectOut:
     """Crée le projet et fige ses étapes : celles du Studio aujourd'hui."""
     studio = await catalog.get_studio(db, storage, studio_id)
@@ -180,6 +181,8 @@ async def create_project(
     ]
     db.add_all(steps)
     await db.flush()
+    if voice_id is not None:
+        await casting.start_with_voice(db, ctx, storage, project, voice_id)
     return await _detail(db, ctx, storage, project, steps)
 
 

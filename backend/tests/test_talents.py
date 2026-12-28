@@ -1,9 +1,5 @@
-"""Bibliothèque de talents : seed des 12 talents publics, liste, fiche, voix, droits, media.
+"""Bibliothèque de talents : seed des 12 talents publics, liste, fiche, droits, media."""
 
-Sans fournisseur réel : la voix vient de FakeTTSProvider (mode factice).
-"""
-
-import time
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -17,7 +13,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import create_app
-from app.modules.ai_gateway import fake
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.seed import seed_catalog
 from app.modules.media.models import Media
@@ -132,12 +127,14 @@ async def test_liste_filtres_et_recherche(aicha: User) -> None:
 async def test_fiche_d_aicha(aicha: User) -> None:
     sheet = await aicha.ok("GET", f"/talents/{AICHA}")
     assert (sheet["name"], sheet["age"], sheet["city"]) == ("Aïcha K.", 26, "Abidjan")
-    assert sheet["languages"] == ["FR", "Nouchi"] and sheet["voice_label"] == "Douce · FR-CI"
+    assert sheet["gender"] == "female"
     assert [v["label"] for v in sheet["views"]] == ["Face", "Trois-quarts", "Profil", "En pied"]
     assert len(sheet["expressions"]) == 6 and all(v["url"] for v in sheet["expressions"])
     assert sheet["usage_count"] == 0 and sheet["can_edit"] is False
     # Données internes : jamais envoyées à l'écran.
-    assert not {"identity_prompt", "seed", "voice_id"} & set(sheet)
+    assert not {"identity_prompt", "seed"} & set(sheet)
+    # Un talent n'a plus de voix : elle se choisit dans chaque projet.
+    assert not {"voice_label", "has_voice", "languages"} & set(sheet)
     other = await aicha.ok("GET", f"/talents/{TALENTS['Kofi'].id}")
     assert other["views"] == [] and other["expressions"] == []
 
@@ -161,7 +158,7 @@ async def test_talent_de_l_espace_visible_et_modifiable_par_lui_seul(
             role_label="Vendeuse",
             style="Wax",
             personality="Drôle",
-            languages=["FR"],
+            gender="female",
             tags=["ugc"],
             identity_prompt="Young Ivorian woman with short braids and a bright smile.",
             seed=1,
@@ -181,41 +178,6 @@ async def test_les_images_neem_ne_sont_pas_dans_la_mediatheque(aicha: User, sess
     assert ids
     listed = await aicha.ok("GET", f"/media?ids={','.join(map(str, ids[:5]))}")
     assert listed == []
-
-
-async def test_voix_generee_une_fois_puis_reutilisee(
-    aicha: User, sessions: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    said: list[tuple[str, str]] = []
-    original = fake.FakeTTSProvider.generate
-
-    async def spy(self: Any, text: str, voice: str, **kwargs: Any) -> Any:
-        said.append((text, voice))
-        return await original(self, text, voice, **kwargs)
-
-    monkeypatch.setattr(fake.FakeTTSProvider, "generate", spy)
-    first = await aicha.ok("GET", f"/talents/{AICHA}/voice-sample")
-    assert first["mime_type"] == "audio/wav" and first["duration_ms"] > 500
-    [(text, voice)] = said
-    assert text.startswith("Bonjour, moi c’est Aïcha. Je suis testeuse beauté à Abidjan")
-    assert voice == TALENTS["Aïcha"].voice_id
-
-    started = time.perf_counter()
-    again = await aicha.ok("GET", f"/talents/{AICHA}/voice-sample")
-    assert time.perf_counter() - started < 2
-    assert len(said) == 1 and again["mime_type"] == "audio/wav"
-    async with sessions() as db:
-        sample = await db.scalar(
-            select(Media).where(
-                Media.talent_id == TALENTS["Aïcha"].id,
-                Media.talent_slot == TalentSlot.VOICE_SAMPLE,
-            )
-        )
-    assert sample is not None and sample.workspace_id is None
-    assert sample.source == MediaSource.SYSTEM and sample.kind == MediaKind.AUDIO
-
-    english = await aicha.ok("GET", f"/talents/{TALENTS['Kofi'].id}/voice-sample")
-    assert english["url"] and said[-1][0].startswith("Hi, I’m Kofi")
 
 
 async def test_requete_elevenlabs_decrite_par_le_yaml() -> None:

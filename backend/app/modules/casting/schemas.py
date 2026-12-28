@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.modules.casting.rules import ROLE_KEY_MAX, RefBlock, RefKind
 from app.modules.jobs.schemas import JobOut
 from app.modules.talents.schemas import SheetImage, TalentSummary
+from app.modules.voices.schemas import VoiceOut
 
 RoleKey = Annotated[str, StringConstraints(min_length=1, max_length=ROLE_KEY_MAX)]
 
@@ -15,12 +16,17 @@ RoleKey = Annotated[str, StringConstraints(min_length=1, max_length=ROLE_KEY_MAX
 
 
 class CastRole(BaseModel):
-    """Un rôle du Studio et le talent qui le joue."""
+    """Un rôle du Studio, le talent qui le joue et sa voix. Les deux se choisissent à part."""
 
     key: str
     label: str
     description: str
+    # Faux : une voix seule (voix off, conversation WhatsApp), sans personnage à choisir.
+    has_character: bool
     talent: TalentSummary | None
+    # Le rôle parle dans le script choisi : sa voix est obligatoire.
+    speaks: bool
+    voice: VoiceOut | None
     # Talent proposé par le Studio pour ce rôle (catalogue), à attribuer d'un clic.
     suggested_talent_id: uuid.UUID | None
 
@@ -33,6 +39,12 @@ class CastStepOut(BaseModel):
 
 class CastIn(BaseModel):
     """Attributions à enregistrer : {clé du rôle: id du talent}, null retire le talent."""
+
+    roles: dict[RoleKey, uuid.UUID | None] = Field(max_length=8)
+
+
+class VoicesIn(BaseModel):
+    """Voix à enregistrer : {clé du rôle: id de la voix}, null retire la voix."""
 
     roles: dict[RoleKey, uuid.UUID | None] = Field(max_length=8)
 

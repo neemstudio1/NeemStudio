@@ -2,8 +2,8 @@ import { useState } from 'react'
 
 import { Card } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
+import { SearchSelect, type SearchGroup } from '@/components/ui/SearchSelect'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
-import { Select } from '@/components/ui/Select'
 import { toast } from '@/components/ui/toastStore'
 import {
   useUpdateProject,
@@ -12,26 +12,26 @@ import {
   type ProjectChanges,
 } from '@/features/projects/api'
 
-const MARKETS = ['Côte d’Ivoire', 'Sénégal', 'Cameroun', 'Nigeria', 'Ghana', 'Maroc', 'France']
-const LANGUAGES = [
-  'Français (CI)',
-  'Français (SN)',
-  'Français (FR)',
-  'English (NG)',
-  'Wolof',
-  'Pidgin',
-]
+import { COUNTRIES, LANGUAGES, TOP_MARKETS } from './markets'
+
 const GOALS: readonly { value: Goal; label: string }[] = [
   { value: 'conversion_cod', label: 'Conversion COD' },
   { value: 'awareness', label: 'Notoriété' },
   { value: 'organic', label: 'Organique' },
 ]
-const NONE = ''
-
-function options(values: string[], current: string | undefined) {
-  const all = current && !values.includes(current) ? [...values, current] : values
-  return [{ value: NONE, label: 'À choisir' }, ...all.map((value) => ({ value, label: value }))]
+/** Une valeur enregistrée qui n'est plus dans la liste reste proposée. */
+function withCurrent(groups: SearchGroup[], current: string | undefined): SearchGroup[] {
+  if (!current || groups.some(({ options }) => options.includes(current))) return groups
+  return [{ label: 'Choix actuel', options: [current] }, ...groups]
 }
+
+const MARKET_GROUPS: SearchGroup[] = [
+  { label: 'Souvent choisis', options: TOP_MARKETS },
+  { label: 'Tous les pays', options: COUNTRIES.filter((name) => !TOP_MARKETS.includes(name)) },
+]
+const LANGUAGE_GROUPS: SearchGroup[] = [
+  { label: 'Toutes les langues', options: Object.keys(LANGUAGES) },
+]
 
 /** ③ Cible & format, rangés avec le projet : le même produit peut viser plusieurs marchés. */
 export function TargetPanel({
@@ -60,28 +60,26 @@ export function TargetPanel({
   return (
     <Card className="flex flex-col gap-4">
       <h2 className="font-semibold">Cible & format</h2>
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-t2">
-        Marché
-        <Select
-          disabled={readOnly}
-          options={options(MARKETS, target.market)}
-          value={target.market ?? NONE}
-          onChange={(event) => {
-            save({ market: event.target.value || null })
-          }}
-        />
-      </label>
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-t2">
-        Langue
-        <Select
-          disabled={readOnly}
-          options={options(LANGUAGES, target.language)}
-          value={target.language ?? NONE}
-          onChange={(event) => {
-            save({ language: event.target.value || null })
-          }}
-        />
-      </label>
+      <SearchSelect
+        label="Marché"
+        searchPlaceholder="Chercher un pays"
+        disabled={readOnly}
+        groups={withCurrent(MARKET_GROUPS, target.market)}
+        value={target.market ?? ''}
+        onChange={(market) => {
+          save({ market })
+        }}
+      />
+      <SearchSelect
+        label="Langue"
+        searchPlaceholder="Chercher une langue"
+        disabled={readOnly}
+        groups={withCurrent(LANGUAGE_GROUPS, target.language)}
+        value={target.language ?? ''}
+        onChange={(language) => {
+          save({ language })
+        }}
+      />
       <Field
         label="Audience"
         value={audience}
