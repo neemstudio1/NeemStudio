@@ -75,7 +75,7 @@ async def draw(run: JobRun) -> Submission:
         if talent is None:
             raise AppError("cast_missing", "Attribuez d’abord un talent.", 422)
         refs_of = ([portrait] if portrait else []) + photos
-        request["identity"] = talent.identity_prompt
+        request["identity"] = f"{talent.identity_prompt}, tenue : {talent.style}"
         seed = talent.seed
     else:
         if position is None or not 0 <= int(position) < len(profile.settings):

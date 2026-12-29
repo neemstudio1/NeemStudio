@@ -25,8 +25,6 @@ export interface CastRole {
 
 export interface CastStep {
   roles: CastRole[]
-  /** Décimal envoyé en texte. */
-  create_cost: number
 }
 
 // ── Références ───────────────────────────────────────────────────────────────
@@ -49,6 +47,8 @@ export interface CharacterRef {
   role_label: string
   talent: TalentSummary
   seed: number
+  /** Fiche complète (une image) ; les vues séparées sont celles des talents NEEM. */
+  sheet_url: string | null
   views: SheetImage[]
   expressions: SheetImage[]
 }

@@ -46,6 +46,8 @@ export interface TalentSummary {
   portrait_url: string | null
   /** Talent public NEEM : visible par tous, non modifiable. */
   is_public: boolean
+  /** Faux : son portrait attend d'être gardé, il ne peut pas encore jouer un rôle. */
+  is_ready: boolean
 }
 
 export interface SheetImage {
@@ -58,6 +60,10 @@ export interface SheetImage {
 export interface Talent extends TalentSummary {
   style: string
   personality: string
+  /** Fiche complète : face, profil, dos et gros plans sur une seule image. */
+  sheet_url: string | null
+  /** Créé depuis la photo d'une vraie personne, avec son accord. */
+  from_photo: boolean
   views: SheetImage[]
   expressions: SheetImage[]
   usage_count: number
@@ -98,27 +104,57 @@ export function refreshTalents(queryClient: QueryClient, workspaceId: string) {
   return queryClient.invalidateQueries({ queryKey: talentsKey(workspaceId) })
 }
 
-/** Demande de création : une description libre, ou des champs, ou les deux. */
+/** Demande de création : une description libre, des champs, ou les deux. */
 export interface TalentRequest {
   description?: string
+  name?: string
   gender?: Gender
   age?: number
   city?: string
   /** Projet d'où vient la demande : ses consignes de Studio guident l'IA. */
   project_id?: string
+  /** Vraie photo : la fiche complète est faite directement, avec l'accord de la personne. */
+  photo_id?: string
+  consent?: boolean
+  model_id?: string
 }
 
-/** Prix de la création d'un talent, en crédits (comme le serveur). */
-export const CREATE_COST = 6
+export interface PortraitRequest {
+  description?: string
+  project_id?: string
+  model_id?: string
+}
 
-/** « Créer un talent » : lance le job talent.create (6 crédits, rien n'est débité s'il échoue). */
-export function useCreateTalent() {
+/** Lance une génération au prix du modèle choisi ; rien n'est débité si elle échoue. */
+function useLaunch<T>(path: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (request: TalentRequest) =>
-      apiFetch<Job>('/talents', { method: 'POST', json: request }),
+    mutationFn: (request: T) => apiFetch<Job>(path, { method: 'POST', json: request }),
     onSuccess: (job) => {
       storeJob(queryClient, job)
+    },
+  })
+}
+
+/** Un nouveau personnage : son portrait, ou sa fiche complète avec une photo. */
+export const useCreateTalent = () => useLaunch<TalentRequest>('/talents')
+
+/** « Régénérer » : un autre portrait. */
+export const useRedrawPortrait = (id: string) =>
+  useLaunch<PortraitRequest>(`/talents/${id}/portrait`)
+
+/** « Garder » : la fiche complète, à partir du portrait. */
+export const useApprovePortrait = (id: string) =>
+  useLaunch<{ model_id?: string }>(`/talents/${id}/portrait/approve`)
+
+/** Abandonne un personnage dont le portrait n'a pas été gardé. */
+export function useDeleteDraft(id: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: () => apiFetch(`/talents/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...talentsKey(workspaceId), 'list'] })
     },
   })
 }

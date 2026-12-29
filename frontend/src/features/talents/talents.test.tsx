@@ -29,6 +29,7 @@ const summary = (id: string, name: string, tags: TalentSummary['tags']): TalentS
   tags,
   portrait_url: `https://cdn.test/${id}.webp`,
   is_public: true,
+  is_ready: true,
 })
 
 const AICHA_CARD = summary(AICHA, 'Aïcha K.', ['ugc', 'beauty'])
@@ -39,6 +40,8 @@ const aicha: Talent = {
   ...AICHA_CARD,
   style: 'Naturel, lin clair, bijoux fins',
   personality: 'Chaleureuse, spontanée, parle vite',
+  sheet_url: null,
+  from_photo: false,
   views: [
     { slot: 'face', label: 'Face', url: 'https://cdn.test/face.webp' },
     { slot: 'profile', label: 'Profil', url: 'https://cdn.test/profile.webp' },

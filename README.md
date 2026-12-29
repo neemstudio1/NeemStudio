@@ -376,7 +376,7 @@ répliques (`script_beats` : qui parle, ce qu’on entend, ce qu’on voit). Le 
 Des personnages réutilisables d’une pub à l’autre : même visage, même style. Module
 `backend/app/modules/talents/`, page `/talents`.
 
-- **Talents publics NEEM** : les 12 du prototype, dans `talents/data/talents.yaml` (uuid fixes,
+- **Talents publics NEEM** : les 12 du prototype et ceux ajoutés depuis, dans `talents/data/talents.yaml` (uuid fixes,
   `identity_prompt` en anglais repris dans chaque plan, `seed` d’image) et leurs images dans `talents/data/images/`. Chargement : `uv run python scripts/seed_talents.py`.
   `workspace_id` vide : visibles par tous les espaces, jamais modifiables (403 `talent_public`).
 - **Images** : dans `media`, avec `talent_id` et `talent_slot` (portrait, face,
@@ -388,10 +388,23 @@ Des personnages réutilisables d’une pub à l’autre : même visage, même st
 - **Propriété** : un talent appartient à son espace ; `created_by` garde son auteur (uuid) ; les
   droits viennent du rôle dans l’espace. Compte supprimé : `created_by` vide, le talent reste.
 - **Voix** : un talent n’en a pas. Elle se choisit à part, au Casting (voir « Voix »).
-- **Créer un talent** (`POST /api/talents`, 6 crédits) : job `talent.create`. L’IA écrit la fiche
-  (règles `talents/prompts/_creation.md` + `studios.casting_prompt` du projet), le modèle d’images
-  dessine le portrait (graine fixe) puis les 4 vues avec le portrait en référence. Le
-  talent et ses médias ne sont enregistrés qu’à la fin : un échec ne crée rien et ne débite rien.
+- **Créer un personnage** : deux temps, chacun au prix du modèle d’images choisi à côté du bouton.
+  1. `POST /api/talents` → job `talent.portrait` : l’IA écrit la fiche (règles
+     `talents/prompts/_creation.md` + `studios.casting_prompt` du projet, modèle de texte le moins
+     cher, non facturé à part), puis dessine **un portrait** (modèle `image`, 3:4). Le personnage
+     existe alors, « À terminer » (`is_ready` faux) : visible dans la liste, pas attribuable à un rôle.
+  2. **Garder** : `POST /api/talents/{id}/portrait/approve` → job `talent.sheet`, la **fiche
+     complète** (face, profil, dos et gros plans sur une image 16:9, modèle `image_edit`, portrait en
+     référence). **Régénérer** : `POST /api/talents/{id}/portrait`, avec ou sans nouvelle
+     description. **Abandonner** : `DELETE /api/talents/{id}`. 409 si une génération est en cours ou
+     si la fiche est déjà faite.
+- **Partir d’une vraie photo** : `photo_id` + `consent` (« J’ai l’accord de cette personne »), genre et
+  âge (18 ans au moins) ; 422 sinon. La photo devient le portrait, la fiche est faite directement et
+  `talents.consent_confirmed_at` garde la date de l’accord. L’IA ne décrit pas le visage : la photo
+  seule fait foi.
+- **Échec** : rien n’est enregistré ni débité ; le portrait précédent reste en place.
+- **Gabarits des images** : `backend/app/prompts/references/*.md`, accolades remplies par le code
+  (`app.prompts.fill`).
 
 ### Voix (onglet Audio)
 

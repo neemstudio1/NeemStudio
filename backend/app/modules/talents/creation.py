@@ -1,14 +1,12 @@
-"""Création d'un talent (étape Casting) : la fiche écrite par l'IA et les prompts des
-images. Sans accès à la base ni au stockage : le job talent.create (handlers.py)
-appelle ces fonctions, puis enregistre.
+"""Création d'un personnage : la fiche écrite par l'IA et les prompts des images. Sans accès à la
+base ni au stockage : les jobs talent.portrait et talent.sheet (handlers.py) appellent ces
+fonctions, puis enregistrent.
 
-Parcours du job :
-
-    1. write()          l'IA écrit la fiche (nom, ville, style, identity_prompt…) à partir de
-                        la demande, avec les règles communes (prompts/_creation.md) et les
-                        consignes du Studio (studios.casting_prompt) ;
-    2. portrait_prompt() puis view_prompt() : le portrait, puis les 4 vues de la fiche
-                        personnage, chacune avec le portrait comme image de référence.
+    1. write()            l'IA écrit la fiche (nom, ville, tenue, identity_prompt…) à partir de la
+                          demande, avec les règles communes (prompts/_creation.md) et les consignes
+                          du Studio (studios.casting_prompt) ;
+    2. portrait_prompt()  le portrait, que le client garde ou régénère ;
+    3. sheet_prompt()     la fiche complète, avec le portrait comme image de référence.
 """
 
 import hashlib
@@ -27,12 +25,11 @@ from app.modules.talents.rules import (
     AGE_MAX,
     AGE_MIN,
     TAGS_MAX,
-    VIEWS,
     Gender,
-    TalentSlot,
     TalentTag,
 )
 from app.modules.talents.schemas import TalentCreate
+from app.prompts import fill
 
 RULES_FILE = Path(__file__).parent / "prompts" / "_creation.md"
 
@@ -61,19 +58,18 @@ def example(request: TalentCreate) -> dict[str, Any]:
     gender = request.gender or Gender.FEMALE
     woman = gender is Gender.FEMALE
     return {
-        "name": "Rachida M." if woman else "Koffi M.",
+        "name": request.name or ("Rachida M." if woman else "Koffi M."),
         "gender": gender.value,
         "age": request.age or 28,
         "city": request.city or "Cotonou",
         "country": "BJ",
         "role_label": "Coiffeuse" if woman else "Commerçant",
-        "style": request.style or "Pagne wax coloré, foulard assorti",
+        "style": request.style or "Chemisier jaune uni, jupe longue marron, sandales",
         "personality": request.personality or "Joyeuse, rit facilement",
         "tags": ["ugc"],
         "identity_prompt": (
-            f"West African {'woman' if woman else 'man'} in late twenties, deep brown skin, "
-            "round face, warm dark eyes, short neat braids. Default outfit: colorful wax print "
-            "top, small gold earrings."
+            f"a {request.age or 28}-year-old West African {'woman' if woman else 'man'} with deep "
+            "brown skin, a round face, warm dark eyes and short neat hair"
         ),
     }
 
@@ -111,8 +107,7 @@ def messages(
     request: TalentCreate, studio: str | None, studio_prompt: str | None
 ) -> list[LLMMessage]:
     """Consignes (« system ») puis la demande du client en JSON entre <demande> (« user »)."""
-    asked = request.model_dump(mode="json", exclude={"project_id"}, exclude_none=True)
-    data = json.dumps(asked, ensure_ascii=False, indent=1).replace("</demande>", "")
+    data = json.dumps(request.asked(), ensure_ascii=False, indent=1).replace("</demande>", "")
     return [
         LLMMessage("system", instructions(studio, studio_prompt)[0]),
         LLMMessage("user", f"<demande>\n{data}\n</demande>\n\nCrée la fiche de ce talent."),
@@ -130,15 +125,15 @@ class Written:
 async def write(
     llm: LLMProvider, request: TalentCreate, studio: str | None, studio_prompt: str | None
 ) -> Written:
-    """Fait écrire la fiche par l'IA. Ce que le client a précisé (genre, âge, ville, style,
-    personnalité) l'emporte toujours sur ce que l'IA aurait changé."""
+    """Fait écrire la fiche par l'IA. Ce que le client a précisé (nom, genre, âge, ville,
+    style, personnalité) l'emporte toujours sur ce que l'IA aurait changé."""
     result = await llm.complete(
         messages(request, studio, studio_prompt), draft_model(request), temperature=0.9
     )
     fixed = {
         name: value
         for name, value in request.model_dump(
-            include={"gender", "age", "city", "style", "personality"}
+            include={"name", "gender", "age", "city", "style", "personality"}
         ).items()
         if value is not None
     }
@@ -153,38 +148,24 @@ async def write(
 
 # ── Images ──────────────────────────────────────────────────────────────────
 
-# Ratio de chaque image : vertical comme les pubs, en pied plus haut encore.
-RATIO = {TalentSlot.PORTRAIT: "4:5", TalentSlot.FULL_BODY: "9:16"}
-DEFAULT_RATIO = "4:5"
-_FRAMING = {
-    TalentSlot.FACE: "Close-up of the face, looking straight at the camera, neutral expression.",
-    TalentSlot.THREE_QUARTER: "Head and shoulders, body turned 45 degrees, three-quarter view.",
-    TalentSlot.PROFILE: "Head and shoulders, strict side profile facing left.",
-    TalentSlot.FULL_BODY: "Full body standing, facing the camera, whole outfit and shoes visible.",
-}
-_LOOK = (
-    "Photorealistic photo, natural skin texture, soft daylight, plain light grey background. "
-    "No text, no logo, no watermark."
-)
+PORTRAIT_RATIO = "3:4"
+SHEET_RATIO = "16:9"
+# Le portrait ne sert qu'au visage : la tenue arrive avec la fiche.
+SIMPLE_TOP = "a plain white crew-neck t-shirt"
 
 
-def ratio_of(slot: TalentSlot) -> str:
-    return RATIO.get(slot, DEFAULT_RATIO)
+def photo_identity(gender: Gender, age: int) -> str:
+    """Personnage venu d'une vraie photo : elle seule dit à quoi il ressemble. L'IA qui écrit la
+    fiche ne la voit pas ; sa description contredirait le visage."""
+    who = "woman" if gender is Gender.FEMALE else "man"
+    return f"the {who} in the reference photo, about {age} years old"
 
 
-def portrait_prompt(draft: TalentDraft) -> str:
+def portrait_prompt(identity: str) -> str:
     """Le portrait affiché partout : il fixe le visage pour toutes les images suivantes."""
-    return (
-        f"{draft.identity_prompt} Head and shoulders portrait, facing the camera, gentle "
-        f"natural smile. {_LOOK}"
-    )
+    return fill("portrait", identity_prompt=identity.rstrip(". "), simple_top=SIMPLE_TOP)
 
 
-def view_prompt(draft: TalentDraft, slot: TalentSlot) -> str:
-    """Une vue de la fiche personnage, avec le portrait en image de référence."""
-    if slot not in VIEWS:
-        raise ValueError(f"pas une vue de la fiche : {slot}")
-    return (
-        "The same person as in the reference image: identical face, skin tone, hairstyle and "
-        f"outfit. {draft.identity_prompt} {_FRAMING[slot]} {_LOOK}"
-    )
+def sheet_prompt(identity: str, outfit: str) -> str:
+    """La fiche complète, avec le portrait en image de référence."""
+    return fill("persona_sheet", identity_prompt=identity.rstrip(". "), outfit=outfit.rstrip(". "))

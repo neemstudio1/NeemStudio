@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
 from app.core.db import DbSession
 from app.modules.accounts.context import WorkspaceContext, require_permission
@@ -13,6 +13,8 @@ from app.modules.media.storage import StorageBackend, get_storage
 from app.modules.talents import service
 from app.modules.talents.rules import TalentTag
 from app.modules.talents.schemas import (
+    PortraitApprove,
+    PortraitRedraw,
     TalentCreate,
     TalentOut,
     TalentSummary,
@@ -42,11 +44,46 @@ async def list_talents(
 async def create_talent(
     body: TalentCreate, ctx: Writer, db: DbSession, background: BackgroundTasks
 ) -> JobOut:
-    """Crée un talent privé à l'espace (job talent.create, 6 crédits). Suivi en direct par
-    job.* ; à la fin, result_id du job est l'id du talent."""
+    """Crée un personnage privé à l'espace : son portrait (job talent.portrait) ou, avec une vraie
+    photo, sa fiche complète (talent.sheet). À la fin, result_id du job est l'id du personnage."""
     job = await service.create_talent(db, ctx, body)
     background.add_task(tasks.launch, job)
     return job
+
+
+@router.post("/{talent_id}/portrait", status_code=202)
+async def redraw_portrait(
+    talent_id: uuid.UUID,
+    body: PortraitRedraw,
+    ctx: Writer,
+    db: DbSession,
+    background: BackgroundTasks,
+) -> JobOut:
+    """« Régénérer » : un autre portrait, tant que la fiche complète n'est pas faite."""
+    job = await service.redraw_portrait(db, ctx, talent_id, body)
+    background.add_task(tasks.launch, job)
+    return job
+
+
+@router.post("/{talent_id}/portrait/approve", status_code=202)
+async def approve_portrait(
+    talent_id: uuid.UUID,
+    body: PortraitApprove,
+    ctx: Writer,
+    db: DbSession,
+    background: BackgroundTasks,
+) -> JobOut:
+    """« Garder » : la fiche complète, à partir du portrait (job talent.sheet)."""
+    job = await service.approve_portrait(db, ctx, talent_id, body)
+    background.add_task(tasks.launch, job)
+    return job
+
+
+@router.delete("/{talent_id}", status_code=204)
+async def delete_draft(talent_id: uuid.UUID, ctx: Writer, db: DbSession) -> Response:
+    """Abandonne un personnage dont le portrait n'a pas été gardé."""
+    await service.delete_draft(db, ctx, talent_id)
+    return Response(status_code=204)
 
 
 @router.get("/{talent_id}")

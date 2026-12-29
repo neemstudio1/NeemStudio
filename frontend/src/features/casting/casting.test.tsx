@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,13 +9,26 @@ import { routes } from '@/app/routes'
 import { Toaster } from '@/components/ui/Toast'
 import { AuthContext } from '@/features/auth/useAuth'
 import { catalogReply } from '@/features/catalog/fixtures'
-import type { Job } from '@/features/jobs/api'
+import { storeJob, type Job } from '@/features/jobs/api'
+import type { Media } from '@/features/media/api'
 import { FakeProjects, makeProject, PROJECT_ID } from '@/features/projects/fixtures'
-import type { TalentSummary } from '@/features/talents/api'
+import type { Talent, TalentSummary } from '@/features/talents/api'
 import { ALIMATA, VOICES, voicesReply } from '@/features/voices/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 
 import type { CastStep, RefsStep } from './api'
+
+// L'envoi du fichier est testé à part (media.test.tsx) : ici, un clic donne la photo reçue.
+vi.mock('@/features/media/MediaDropzone', () => ({
+  MediaDropzone: ({ title, onUploaded }: { title?: string; onUploaded?: (m: Media) => void }) => (
+    <button
+      type="button"
+      onClick={() => onUploaded?.({ id: 'photo-1', url: null, original_name: 'awa.jpg' } as Media)}
+    >
+      {title}
+    </button>
+  ),
+}))
 
 const WORKSPACE = '11111111-0000-4000-8000-000000000000'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -31,6 +44,7 @@ const talent = (id: string, name: string, tags: TalentSummary['tags']): TalentSu
   tags,
   portrait_url: null,
   is_public: true,
+  is_ready: true,
 })
 const AICHA = talent('t-aicha', 'Aïcha K.', ['ugc', 'beauty'])
 const KOFI = talent('t-kofi', 'Kofi A.', ['podcast', 'tech'])
@@ -38,7 +52,6 @@ const AWA = talent('t-awa', 'Awa S.', ['podcast'])
 
 function podcastCast(): CastStep {
   return {
-    create_cost: 6,
     roles: [
       {
         key: 'h1',
@@ -69,8 +82,8 @@ function job(changes: Partial<Job> = {}): Job {
     id: 'job-1',
     workspace_id: WORKSPACE,
     project_id: PROJECT_ID,
-    kind: 'talent.create',
-    title: 'Création d’un talent',
+    kind: 'talent.portrait',
+    title: 'Portrait du personnage',
     status: 'pending',
     model_id: null,
     progress: 0,
@@ -109,6 +122,7 @@ function makeRefs(): RefsStep {
         role_label: 'Créatrice UGC',
         talent: AICHA,
         seed: 120731,
+        sheet_url: null,
         views: [{ slot: 'face', label: 'Face', url: null }],
         expressions: [{ slot: 'expression_1', label: 'Neutre', url: null }],
       },
@@ -131,6 +145,8 @@ let cast: CastStep
 let refs: RefsStep
 let bank: TalentSummary[]
 let jobs: Job[]
+/** Personnage en cours de création. */
+let draft: Talent
 let calls: { method: string; path: string; body: unknown }[]
 
 function reply(path: string, init: RequestInit = {}): Response | undefined {
@@ -158,7 +174,7 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
   }
   if (path === `${base}/cast` && method === 'PUT') {
     const wanted = (body as { roles: Record<string, string | null> }).roles
-    const all = [AICHA, KOFI, AWA]
+    const all = [AICHA, KOFI, AWA, draft]
     cast = {
       ...cast,
       roles: cast.roles.map((role) =>
@@ -184,10 +200,18 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
     return json(job({ id: 'job-ref', kind: 'refs.set', credits_estimated: 3 }), 202)
   }
   if (path === `${base}/refs`) return json(refs)
-  if (path === '/api/talents' && method === 'POST') {
-    const created = job()
-    jobs = [created]
+  if (path.startsWith('/api/talents') && method === 'POST') {
+    const sheet = path.endsWith('/approve') || (body as { photo_id?: string }).photo_id
+    const created = job({
+      id: `job-${String(jobs.length + 1)}`,
+      ...(sheet ? { kind: 'talent.sheet', title: 'Fiche du personnage' } : {}),
+      result_id: path === '/api/talents' ? null : draft.id,
+    })
+    jobs = [created, ...jobs]
     return json(created, 202)
+  }
+  if (path === `/api/talents/${draft.id}`) {
+    return method === 'DELETE' ? new Response(null, { status: 204 }) : json(draft)
   }
   if (path.startsWith('/api/talents?') || path === '/api/talents') {
     const tag = new URL(path, 'http://x').searchParams.get('tag')
@@ -198,6 +222,8 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
       ...KOFI,
       style: 'Sobre',
       personality: 'Posé',
+      sheet_url: null,
+      from_photo: false,
       views: [],
       expressions: [],
       usage_count: 0,
@@ -208,12 +234,24 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
   return undefined
 }
 
+let client: QueryClient
+
+/** Fin de la dernière génération, comme l'annonce le direct. */
+function finish(changes: Partial<Job>) {
+  const [last] = jobs
+  if (!last) throw new Error('aucun job')
+  const done = { ...last, updated_at: '2026-12-25T10:01:00Z', ...changes }
+  jobs = [done, ...jobs.slice(1)]
+  act(() => {
+    storeJob(client, done)
+  })
+}
+
 function renderAt(path: string) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const session = { access_token: 'jeton', user: { id: 'u1', email: 'a@b.c' } } as Session
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <AuthContext.Provider value={{ session, signOut: () => Promise.resolve() }}>
         <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
         <Toaster />
@@ -227,6 +265,19 @@ beforeEach(() => {
   refs = makeRefs()
   bank = [AICHA, KOFI, AWA]
   jobs = []
+  draft = {
+    ...talent('t-new', 'Rachida M.', []),
+    is_public: false,
+    is_ready: false,
+    style: 'Chemisier jaune uni, jupe longue marron',
+    personality: 'Joyeuse',
+    sheet_url: null,
+    from_photo: false,
+    views: [],
+    expressions: [],
+    usage_count: 0,
+    can_edit: true,
+  }
   calls = []
   useActiveWorkspaceStore.setState({ workspaceId: WORKSPACE })
   HTMLDialogElement.prototype.showModal = function () {
@@ -392,26 +443,114 @@ describe('étape Casting', () => {
     expect(within(grid).getByRole('button', { name: 'Kofi A.' })).toBeVisible()
   })
 
-  it('« Créer mon personnage » envoie la demande avec le projet', async () => {
+  const posted = (path: string) =>
+    calls.filter((call) => call.method === 'POST' && call.path === path).map(({ body }) => body)
+  const open = async (button: string, title: string) => {
     renderAt(`/projets/${PROJECT_ID}/casting`)
-    await userEvent.click(await screen.findByRole('button', { name: 'Créer mon personnage' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Créer un personnage' })
-    const submit = within(dialog).getByRole('button', { name: 'Créer · 6 crédits' })
+    await userEvent.click(await screen.findByRole('button', { name: button }))
+    return screen.findByRole('dialog', { name: title })
+  }
+
+  it('crée un personnage : portrait, régénérer, garder, puis le choisit', async () => {
+    const dialog = await open('Créer mon personnage', 'Créer un personnage')
+    const submit = await within(dialog).findByRole('button', {
+      name: 'Créer le portrait · 3 crédits',
+    })
     expect(submit).toBeDisabled()
+    const text = 'femme 28 ans, Cotonou, coiffeuse, joyeuse'
     await userEvent.type(
       within(dialog).getByRole('textbox', { name: /Décrivez le personnage/ }),
-      'femme 28 ans, Cotonou, coiffeuse, joyeuse',
+      text,
     )
-    await userEvent.click(submit)
+    await userEvent.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Modèle d’IA' }),
+      'img-eco',
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Créer le portrait · 1 crédit' }),
+    )
+    expect(await screen.findByRole('dialog', { name: 'Création du portrait' })).toBeVisible()
+    expect(posted('/api/talents')).toEqual([
+      { description: text, project_id: PROJECT_ID, model_id: 'img-eco' },
+    ])
+
+    // Un échec : rien n'est débité et la demande est toujours là.
+    finish({ status: 'failed', error_message: 'Le modèle est saturé.' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rien n’a été débité')
+    expect(screen.getByRole('textbox', { name: /Décrivez le personnage/ })).toHaveValue(text)
+    await userEvent.click(screen.getByRole('button', { name: 'Créer le portrait · 1 crédit' }))
+    await screen.findByRole('dialog', { name: 'Création du portrait' })
+
+    finish({ status: 'succeeded', result_id: draft.id })
+    await screen.findByRole('dialog', { name: 'Gardez-vous ce portrait ?' })
+    expect(screen.queryByRole('alert')).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Régénérer · 3 crédits' }))
+    await screen.findByRole('dialog', { name: 'Création du portrait' })
+    expect(posted('/api/talents/t-new/portrait')).toEqual([
+      { model_id: 'img-fin', project_id: PROJECT_ID },
+    ])
+
+    finish({ status: 'succeeded' })
+    await screen.findByRole('dialog', { name: 'Gardez-vous ce portrait ?' })
+    await userEvent.click(screen.getByRole('button', { name: 'Garder · 4 crédits' }))
+    await screen.findByRole('dialog', { name: 'Création de la fiche complète' })
+    expect(posted('/api/talents/t-new/portrait/approve')).toEqual([{ model_id: 'edit-fin' }])
+
+    draft = { ...draft, is_ready: true, sheet_url: 'https://cdn.test/fiche.webp' }
+    finish({ status: 'succeeded' })
+    const ready = await screen.findByRole('dialog', { name: 'La fiche de Rachida M. est prête' })
+    expect(
+      within(ready).getByRole('link', { name: 'Fiche complète de Rachida M., en grand' }),
+    ).toHaveAttribute('href', 'https://cdn.test/fiche.webp')
+    await userEvent.click(within(ready).getByRole('button', { name: 'Choisir ce personnage' }))
     await waitFor(() => {
-      expect(
-        calls.find(({ path, method }) => path === '/api/talents' && method === 'POST')?.body,
-      ).toEqual({
-        description: 'femme 28 ans, Cotonou, coiffeuse, joyeuse',
-        project_id: PROJECT_ID,
-      })
+      expect(calls.find(({ method }) => method === 'PUT')?.body).toEqual({ roles: { h1: 't-new' } })
     })
-    expect(await screen.findByRole('dialog', { name: 'Création du personnage' })).toBeVisible()
+  })
+
+  it('un personnage à terminer se reprend, ou se supprime, sans être attribué', async () => {
+    bank = [draft, KOFI]
+    const dialog = await open('Rachida M. (à terminer)', 'Gardez-vous ce portrait ?')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Supprimer ce personnage' }))
+    expect(calls.some(({ method }) => method === 'DELETE')).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmer la suppression' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(calls.filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([
+      '/api/talents/t-new',
+    ])
+    expect(calls.some(({ method }) => method === 'PUT')).toBe(false)
+  })
+
+  it('avec une vraie photo, l’accord de la personne est obligatoire', async () => {
+    const dialog = await open('Créer mon personnage', 'Créer un personnage')
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'J’ai une photo' }))
+    const submit = await within(dialog).findByRole('button', {
+      name: 'Créer la fiche · 4 crédits',
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: /Importez une photo/ }))
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Genre' }), 'female')
+    await userEvent.type(within(dialog).getByRole('spinbutton', { name: 'Âge' }), '17')
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /J’ai l’accord/ }))
+    expect(submit).toBeDisabled() // mineure
+    await userEvent.type(within(dialog).getByRole('spinbutton', { name: 'Âge' }), '{backspace}8')
+    expect(submit).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /J’ai l’accord/ }))
+    expect(submit).toBeDisabled()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /J’ai l’accord/ }))
+    await userEvent.click(submit)
+    await screen.findByRole('dialog', { name: 'Création de la fiche complète' })
+    expect(posted('/api/talents')).toEqual([
+      {
+        gender: 'female',
+        age: 18,
+        project_id: PROJECT_ID,
+        model_id: 'edit-fin',
+        photo_id: 'photo-1',
+        consent: true,
+      },
+    ])
   })
 })
 

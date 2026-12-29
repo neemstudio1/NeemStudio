@@ -71,7 +71,6 @@ from app.modules.projects.models import Project, ProjectStepRow
 from app.modules.projects.rules import StepStatus
 from app.modules.talents import service as talents
 from app.modules.talents.models import Talent
-from app.modules.talents.rules import CREATE_COST
 from app.modules.talents.schemas import TalentSummary
 from app.modules.voices import service as voices
 
@@ -212,7 +211,6 @@ async def _cast_view(
             )
             for part, speaks in await _cast_parts(db, project, profile)
         ],
-        create_cost=CREATE_COST,
     )
 
 
@@ -505,6 +503,7 @@ async def get_refs(
                     sheet.model_dump(include=set(TalentSummary.model_fields))
                 ),
                 seed=seeds.get(cast.talent_id, 0),
+                sheet_url=sheet.sheet_url,
                 views=sheet.views,
                 expressions=sheet.expressions,
             )

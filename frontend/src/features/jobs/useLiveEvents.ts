@@ -80,8 +80,8 @@ export function useLiveEvents(workspaceId: string | undefined) {
               if (job.kind === 'script.generate' && !isActive(job)) {
                 void refreshScripts(queryClient, workspaceId)
               }
-              // Talent créé : il apparaît dans la bibliothèque et dans le casting.
-              if (job.kind === 'talent.create' && !isActive(job)) {
+              // Portrait ou fiche d'un personnage : bibliothèque et casting à relire.
+              if (/^talent\./.test(job.kind) && !isActive(job)) {
                 void refreshTalents(queryClient, workspaceId)
               }
               // Image de référence prête (packshot, décor…) : l'étape Références se relit.

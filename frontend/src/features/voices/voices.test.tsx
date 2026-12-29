@@ -33,7 +33,6 @@ let brokenSample: boolean
 function castReply(path: string, init: RequestInit = {}): Response | undefined {
   if (!path.startsWith(`/api/projects/${PROJECT_ID}/cast`)) return undefined
   const step: CastStep = {
-    create_cost: 6,
     roles: [
       {
         key: 'host',

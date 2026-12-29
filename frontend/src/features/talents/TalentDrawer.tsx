@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/Icon'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 
+import { SheetPicture } from './CreateTalentModal'
 import { TAG_LABEL, useTalent, type SheetImage, type Talent } from './api'
 
 /** Fiche d'un talent : portrait, identité, fiche personnage. Sa voix se choisit au Casting. */
@@ -66,6 +67,13 @@ function TalentSheet({ talent }: { talent: Talent }) {
         </dl>
       </div>
 
+      {talent.sheet_url && (
+        <section aria-label="Fiche complète" className="flex flex-col gap-3">
+          <h3 className="text-xs font-semibold tracking-wide text-t3 uppercase">Fiche complète</h3>
+          <SheetPicture url={talent.sheet_url} name={talent.name} />
+        </section>
+      )}
+
       {(talent.views.length > 0 || talent.expressions.length > 0) && (
         <section aria-label="Fiche personnage" className="flex flex-col gap-3">
           <h3 className="text-xs font-semibold tracking-wide text-t3 uppercase">
@@ -83,16 +91,25 @@ function TalentSheet({ talent }: { talent: Talent }) {
 
       <p className="flex items-start gap-2 rounded-tile bg-panel-2 px-3 py-2.5 text-xs text-t2">
         <Icon name="shield" size={14} className="mt-0.5 shrink-0 text-ok" />
-        Talent synthétique : son visage est généré, ce n’est pas une personne réelle.
+        {talent.from_photo
+          ? 'Créé à partir d’une vraie photo : vous avez confirmé avoir l’accord de cette personne.'
+          : 'Talent synthétique : son visage est généré, ce n’est pas une personne réelle.'}
       </p>
 
-      <Link
-        to={`/studios?talent=${talent.id}`}
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-acc px-4 font-semibold text-acc-ink"
-      >
-        Utiliser dans un projet
-        <Icon name="arrowR" size={15} />
-      </Link>
+      {talent.is_ready ? (
+        <Link
+          to={`/studios?talent=${talent.id}`}
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-acc px-4 font-semibold text-acc-ink"
+        >
+          Utiliser dans un projet
+          <Icon name="arrowR" size={15} />
+        </Link>
+      ) : (
+        <p className="text-sm text-t2">
+          Ce personnage est à terminer : ouvrez-le depuis la liste pour garder son portrait ou en
+          demander un autre.
+        </p>
+      )}
     </div>
   )
 }

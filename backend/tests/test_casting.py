@@ -20,6 +20,7 @@ from app.modules.ai_gateway.errors import ProviderFailed
 from app.modules.ai_gateway.fake import FakeLLM
 from app.modules.ai_gateway.interfaces import LLMMessage
 from app.modules.catalog import service as catalog_service
+from app.modules.catalog.rules import ModelKind
 from app.modules.catalog.seed import seed_catalog
 from app.modules.creative.models import Script, ScriptBeat
 from app.modules.jobs import tasks
@@ -34,7 +35,7 @@ from app.modules.talents.models import Talent
 from app.modules.talents.seed import load_talents, seed_talents
 from tests.conftest import TokenFactory
 from tests.test_media import FakeStorage
-from tests.test_products import CATALOG, User, settings_with
+from tests.test_products import CATALOG, User, settings_with, upload_image
 from tests.test_scripts import generate, project_ready
 from tests.test_voices import ALIMATA, INACTIVE, TONY, add_voices, no_download
 
@@ -149,7 +150,6 @@ async def test_podcast_casting_valide_seulement_avec_les_2_roles(
     cast = await aicha.ok("GET", f"{base}/cast")
     assert [r["key"] for r in cast["roles"]] == ["h1", "h2"]
     assert all(r["talent"] is None for r in cast["roles"])
-    assert Decimal(cast["create_cost"]) == 6
 
     refused = await aicha.call("POST", f"{base}/steps/cast/validate")
     assert refused.status_code == 422 and refused.json()["error"]["details"]["missing"] == [
@@ -189,21 +189,60 @@ async def test_podcast_casting_valide_seulement_avec_les_2_roles(
 async def test_talent_d_un_autre_espace_refuse(
     aicha: User, kofi: User, worker: Tools, storage: FakeStorage, sessions: Any
 ) -> None:
-    job = await kofi.ok("POST", "/talents", {"description": "homme 40 ans, Lomé, chauffeur"})
-    done = await run(job, worker, sessions)
+    theirs = await keep(kofi, await draw_portrait(kofi, worker, sessions), worker, sessions)
     project = await at_casting(aicha, worker, storage, "UGC Studio")
     response = await aicha.call(
         "PUT",
         f"/projects/{project['id']}/cast",
-        {"roles": {"host": (done.output or {})["result_id"]}},
+        {"roles": {"host": theirs["id"]}},
     )
     assert response.status_code == 404
 
 
-# ── Création de talent ──────────────────────────────────────────────────────
+# ── Création d'un personnage : portrait, puis fiche ─────────────────────────
+
+MODELS = {(m.kind, m.name): str(m.id) for m in CATALOG.models}
+ASKED = {
+    "description": "femme 28 ans, Cotonou, coiffeuse, joyeuse",
+    "gender": "female",
+    "age": 28,
+    "city": "Cotonou",
+}
 
 
-async def test_creer_un_talent_portrait_fiche_6_credits(
+async def draw_portrait(user: User, worker: Tools, sessions: Any, **changes: Any) -> Json:
+    """Crée un personnage et renvoie sa fiche : un portrait, pas encore gardé."""
+    done = await run(await user.ok("POST", "/talents", {**ASKED, **changes}), worker, sessions)
+    assert done.status == JobStatus.SUCCEEDED, done.error_message
+    talent: Json = await user.ok("GET", f"/talents/{(done.output or {})['result_id']}")
+    return talent
+
+
+async def keep(user: User, talent: Json, worker: Tools, sessions: Any, **body: Any) -> Json:
+    """« Garder » : la fiche complète."""
+    job = await user.ok("POST", f"/talents/{talent['id']}/portrait/approve", body)
+    assert job["result_id"] == talent["id"]  # l'écran retrouve la génération en cours
+    done = await run(job, worker, sessions)
+    assert done.status == JobStatus.SUCCEEDED, done.error_message
+    ready: Json = await user.ok("GET", f"/talents/{talent['id']}")
+    return ready
+
+
+class Drawn:
+    """Demandes envoyées au modèle d'images."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.calls: list[tuple[str, int, str]] = []
+        original = talent_handlers.draw
+
+        async def spy(provider: Any, prompt: str, refs: Any = (), **options: Any) -> Any:
+            self.calls.append((prompt, len(refs), options["ratio"]))
+            return await original(provider, prompt, refs, **options)
+
+        monkeypatch.setattr(talent_handlers, "draw", spy)
+
+
+async def test_creer_un_personnage_portrait_puis_fiche(
     aicha: User,
     worker: Tools,
     storage: FakeStorage,
@@ -220,44 +259,88 @@ async def test_creer_un_talent_portrait_fiche_6_credits(
 
     monkeypatch.setattr(fake, "complete", spy)
     monkeypatch.setattr(talent_handlers, "get_llm", lambda *_: fake)
+    drawn = Drawn(monkeypatch)
     project = await at_casting(aicha, worker, storage, "UGC Studio")
+    cast_url = f"/projects/{project['id']}/cast"
     before = await available(aicha)
 
+    # 1. Le portrait seul, au prix du modèle choisi.
+    portrait_model = MODELS[ModelKind.IMAGE, "Nano Banana 3"]
     job = await aicha.ok(
-        "POST",
-        "/talents",
-        {
-            "description": "femme 28 ans, Cotonou, coiffeuse, joyeuse",
-            "gender": "female",
-            "age": 28,
-            "city": "Cotonou",
-            "project_id": project["id"],
-        },
+        "POST", "/talents", {**ASKED, "project_id": project["id"], "model_id": portrait_model}
     )
-    assert Decimal(job["credits_estimated"]) == 6
-    assert await available(aicha) == before - 6  # réservés
+    price = job["credits_estimated"]
+    assert (job["kind"], job["model_id"]) == ("talent.portrait", portrait_model)
+    assert price >= 1 and await available(aicha) == before - price
     done = await run(job, worker, sessions)
-    assert done.status == JobStatus.SUCCEEDED and done.credits_charged == 6
-    assert await available(aicha) == before - 6
-
     talent_id = (done.output or {})["result_id"]
-    sheet = await aicha.ok("GET", f"/talents/{talent_id}")
-    assert not sheet["is_public"] and sheet["can_edit"]
-    assert (sheet["age"], sheet["city"]) == (28, "Cotonou")
-    assert sheet["portrait_url"]
-    assert [v["slot"] for v in sheet["views"]] == ["face", "three_quarter", "profile", "full_body"]
-    # Les consignes de casting du Studio UGC guident l'IA ; la demande arrive comme donnée.
+    draft = await aicha.ok("GET", f"/talents/{talent_id}")
+    assert (draft["age"], draft["city"]) == (28, "Cotonou") and draft["portrait_url"]
+    assert not draft["is_ready"] and draft["sheet_url"] is None
     assert "Consignes du Studio « UGC Studio »" in sent[0][0].content
     assert "Cotonou" in sent[0][1].content and "<demande>" in sent[0][1].content
+    assert "model_id" not in sent[0][1].content
+    # Visible dans la bibliothèque, mais pas encore attribuable à un rôle.
+    assert talent_id in {t["id"] for t in await aicha.ok("GET", "/talents")}
+    refused = await aicha.call("PUT", cast_url, {"roles": {"host": talent_id}})
+    assert refused.status_code == 404
 
-    # Le talent est privé : visible dans l'espace, et attribuable au rôle.
-    cast = await aicha.ok("PUT", f"/projects/{project['id']}/cast", {"roles": {"host": talent_id}})
+    # 2. « Garder » : la fiche complète, avec le portrait en référence.
+    sheet_model = MODELS[ModelKind.IMAGE_EDIT, "Muse Image 2"]
+    ready = await keep(aicha, draft, worker, sessions, model_id=sheet_model)
+    assert ready["is_ready"] and ready["sheet_url"] and not ready["is_public"]
+    assert ready["portrait_url"].split("?")[0] == draft["portrait_url"].split("?")[0]
+    cast = await aicha.ok("PUT", cast_url, {"roles": {"host": talent_id}})
     assert cast["roles"][0]["talent"]["id"] == talent_id
 
+    (portrait, no_ref, tall), (sheet, one_ref, wide) = drawn.calls
+    assert (no_ref, tall, one_ref, wide) == (0, "3:4", 1, "16:9")
+    assert portrait.startswith("Passport-style identity photograph of a 28-year-old")
+    assert "same face" in sheet and "Chemisier jaune uni" in sheet
+    assert not {"{", "}"} & set(portrait + sheet) and "version:" not in portrait + sheet
 
-async def test_echec_de_creation_rien_n_est_debite(
+    # Une fois la fiche faite, plus rien à garder, régénérer ou abandonner.
+    for method, path in (("POST", "/portrait"), ("POST", "/portrait/approve"), ("DELETE", "")):
+        late = await aicha.call(method, f"/talents/{talent_id}{path}", {})
+        assert late.json()["error"]["code"] == "talent_ready"
+
+
+async def test_regenerer_le_portrait(
+    aicha: User, kofi: User, worker: Tools, sessions: Any, storage: FakeStorage
+) -> None:
+    draft = await draw_portrait(aicha, worker, sessions)
+    url = f"/talents/{draft['id']}/portrait"
+    async with sessions() as db:
+        first = await db.scalar(select(Media).where(Media.talent_id == uuid.UUID(draft["id"])))
+
+    job = await aicha.ok("POST", url, {})
+    # Un second clic, ou un abandon, pendant la génération.
+    assert (await aicha.call("POST", url, {})).json()["error"]["code"] == "generation_running"
+    assert (await aicha.call("DELETE", f"/talents/{draft['id']}")).status_code == 409
+    await run(job, worker, sessions)
+    async with sessions() as db:
+        rows = list(
+            await db.scalars(select(Media).where(Media.talent_id == uuid.UUID(draft["id"])))
+        )
+    assert len(rows) == 1 and rows[0].storage_key != first.storage_key
+    assert await storage.stat(first.storage_key) is None  # l'ancien fichier est effacé
+    again = await aicha.ok("GET", f"/talents/{draft['id']}")
+    assert again["name"] == draft["name"] and not again["is_ready"]
+
+    # Avec une nouvelle description, la fiche est réécrite.
+    await run(await aicha.ok("POST", url, {"description": "homme, Lomé"}), worker, sessions)
+
+    # Un autre espace n'y touche pas ; abandonné, le personnage disparaît.
+    assert (await kofi.call("POST", url, {})).status_code == 404
+    assert (await aicha.call("DELETE", f"/talents/{draft['id']}")).status_code == 204
+    assert (await aicha.call("GET", f"/talents/{draft['id']}")).status_code == 404
+
+
+async def test_echec_rien_n_est_debite_et_le_portrait_reste(
     aicha: User, worker: Tools, sessions: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    draft = await draw_portrait(aicha, worker, sessions)
+
     async def broken(*_: Any, **__: Any) -> Any:
         raise ProviderFailed(detail="simulé", retryable=False)
 
@@ -265,17 +348,58 @@ async def test_echec_de_creation_rien_n_est_debite(
     before = await available(aicha)
     async with sessions() as db:
         talents_before = await db.scalar(select(func.count()).select_from(Talent))
-    job = await aicha.ok("POST", "/talents", {"description": "homme 35 ans, Accra, DJ"})
-    done = await run(job, worker, sessions)
-    assert done.status == JobStatus.FAILED and done.credits_charged == 0
-    assert await available(aicha) == before
+    base = f"/talents/{draft['id']}/portrait"
+    for path, body in (("/talents", ASKED), (base, {}), (f"{base}/approve", {})):
+        done = await run(await aicha.ok("POST", path, body), worker, sessions)
+        assert done.status == JobStatus.FAILED and done.credits_charged == 0
+        assert await available(aicha) == before
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Talent)) == talents_before
+    same = await aicha.ok("GET", f"/talents/{draft['id']}")
+    assert same["portrait_url"] and not same["is_ready"]
+
+
+async def test_personnage_depuis_une_vraie_photo(
+    aicha: User,
+    kofi: User,
+    worker: Tools,
+    storage: FakeStorage,
+    sessions: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drawn = Drawn(monkeypatch)
+    photo = await upload_image(aicha, storage)
+    body = {**ASKED, "name": "Awa", "photo_id": photo, "consent": True}
+    before = await available(aicha)
+    for changes, code in (
+        ({"consent": False}, "consent_required"),
+        ({"age": None}, "photo_identity"),
+        ({"age": 17}, "photo_minor"),
+    ):
+        refused = await aicha.call("POST", "/talents", {**body, **changes})
+        assert refused.status_code == 422 and refused.json()["error"]["code"] == code
+    assert (await kofi.call("POST", "/talents", body)).status_code == 404  # sa photo à elle
+    assert await available(aicha) == before
+
+    job = await aicha.ok("POST", "/talents", body)
+    assert job["kind"] == "talent.sheet"
+    done = await run(job, worker, sessions)
+    assert done.status == JobStatus.SUCCEEDED, done.error_message
+    ready = await aicha.ok("GET", f"/talents/{(done.output or {})['result_id']}")
+    assert ready["is_ready"] and ready["from_photo"] and ready["name"] == "Awa"
+    assert ready["portrait_url"] and ready["sheet_url"]
+    # Une seule image générée ; l'IA n'invente pas le physique de la personne.
+    [(prompt, refs, ratio)] = drawn.calls
+    assert (refs, ratio) == (1, "16:9")
+    assert "the woman in the reference photo, about 28 years old" in prompt
+    async with sessions() as db:
+        talent = await db.get_one(Talent, uuid.UUID(ready["id"]))
+    assert talent.consent_confirmed_at is not None
 
 
 async def test_demande_vide_refusee(aicha: User) -> None:
-    response = await aicha.call("POST", "/talents", {"description": "  "})
-    assert response.status_code == 422
+    for body in ({"description": "  "}, {"consent": True, "model_id": str(uuid.uuid4())}):
+        assert (await aicha.call("POST", "/talents", body)).status_code == 422
 
 
 # ── Références ──────────────────────────────────────────────────────────────

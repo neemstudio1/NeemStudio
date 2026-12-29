@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/toastStore'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { isActive, useJobs, type Job } from '@/features/jobs/api'
 import type { Project } from '@/features/projects/api'
+import { SheetPicture } from '@/features/talents/CreateTalentModal'
 import { Gallery } from '@/features/talents/TalentDrawer'
 
 import {
@@ -178,7 +179,9 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
                   {item.role_label} · {item.talent.name}
                 </h3>
               )}
-              {item.views.length > 0 ? (
+              {item.sheet_url ? (
+                <SheetPicture url={item.sheet_url} name={item.talent.name} />
+              ) : item.views.length > 0 ? (
                 <Gallery images={item.views} tall />
               ) : (
                 <CatalogImage

@@ -22,6 +22,8 @@ class TalentSlot(StrEnum):
     """Place d'un média du talent (colonne media.talent_slot)."""
 
     PORTRAIT = "portrait"  # la photo affichée partout
+    # Fiche complète : le personnage de face, de profil et de dos, sur une seule image.
+    SHEET = "sheet"
     FACE = "face"
     THREE_QUARTER = "three_quarter"
     PROFILE = "profile"
@@ -58,9 +60,12 @@ class Gender(StrEnum):
 
 # ── Création d'un talent (étape Casting) ─────────────────────────────────────
 
-CREATE = "talent.create"
-# Prix client : portrait + fiche (4 vues), comme le prototype.
-CREATE_COST = 6
+# Deux temps : un portrait que le client garde ou régénère, puis la fiche complète. Chacun coûte
+# le prix du modèle d'images choisi.
+PORTRAIT_JOB = "talent.portrait"
+SHEET_JOB = "talent.sheet"
+# Une vraie personne en photo doit être majeure.
+PHOTO_AGE_MIN = 18
 DESCRIPTION_MAX = 600
 # Tags proposés par l'IA pour un talent.
 TAGS_MAX = 4

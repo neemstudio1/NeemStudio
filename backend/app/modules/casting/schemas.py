@@ -33,8 +33,6 @@ class CastRole(BaseModel):
 
 class CastStepOut(BaseModel):
     roles: list[CastRole]
-    # Prix de la création d'un talent (crédits).
-    create_cost: int
 
 
 class CastIn(BaseModel):
@@ -71,6 +69,7 @@ class CharacterRef(BaseModel):
     role_label: str
     talent: TalentSummary
     seed: int
+    sheet_url: str | None
     views: list[SheetImage]
     expressions: list[SheetImage]
 

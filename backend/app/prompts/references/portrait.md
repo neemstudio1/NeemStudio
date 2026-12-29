@@ -1,0 +1,2 @@
+<!-- version: 1 — portrait d'un personnage, 3:4, sans image de référence. -->
+Passport-style identity photograph of {identity_prompt}. Shot straight on, head and shoulders, head centered, ears visible, eyes looking at the camera, neutral calm face, relaxed closed mouth. Natural skin texture. Wears {simple_top}, no pattern, no logo, no jewelry, no accessories. Plain light grey seamless background, soft even frontal lighting, no harsh shadows, true-to-life colors, sharp focus on the face. No text, no watermark.

@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/toastStore'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import type { Project } from '@/features/projects/api'
 import { ReopenModal } from '@/features/projects/ReopenModal'
-import { CREATE_COST, useTalent, useTalents, type TalentTag } from '@/features/talents/api'
+import { useTalent, useTalents, type TalentTag } from '@/features/talents/api'
 import { CreateTalentModal } from '@/features/talents/CreateTalentModal'
 import { TalentDrawer } from '@/features/talents/TalentDrawer'
 import { splitName, targetLanguage } from '@/features/voices/labels'
@@ -320,7 +320,8 @@ function TalentChoice({
   guard: Guard
 }) {
   const [filter, setFilter] = useState<TalentTag | null>(null)
-  const [creating, setCreating] = useState(false)
+  // Fenêtre de création : un nouveau personnage, ou un personnage à terminer.
+  const [creating, setCreating] = useState<{ draftId?: string } | null>(null)
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
   // Toute la banque d'un coup : filtres et recherche répondent aussitôt.
@@ -346,7 +347,7 @@ function TalentChoice({
         <CreateBanner
           portraits={all.flatMap(({ portrait_url }) => portrait_url ?? []).slice(0, 3)}
           onCreate={() => {
-            setCreating(true)
+            setCreating({})
           }}
         />
       )}
@@ -398,10 +399,11 @@ function TalentChoice({
                 <button
                   type="button"
                   aria-pressed={chosen}
-                  aria-label={`${talent.name}${taken ? ` (${other.label})` : ''}`}
+                  aria-label={`${talent.name}${taken ? ` (${other.label})` : ''}${talent.is_ready ? '' : ' (à terminer)'}`}
                   disabled={readOnly || setCast.isPending}
                   onClick={() => {
-                    assign(talent.id)
+                    if (talent.is_ready) assign(talent.id)
+                    else setCreating({ draftId: talent.id })
                   }}
                   className={`relative isolate block aspect-[3/4] w-full overflow-hidden rounded-card border text-left disabled:cursor-default ${
                     chosen ? 'border-acc ring-2 ring-acc' : 'border-(--card-line)'
@@ -417,7 +419,11 @@ function TalentChoice({
                   />
                   <span className="absolute top-2 left-2 flex flex-wrap gap-1">
                     {taken && <Badge variant="code">{other.label}</Badge>}
-                    {!talent.is_public && <Badge variant="code">Votre espace</Badge>}
+                    {!talent.is_public && (
+                      <Badge variant="code">
+                        {talent.is_ready ? 'Votre espace' : 'À terminer'}
+                      </Badge>
+                    )}
                     {role.suggested_talent_id === talent.id && !chosen && (
                       <Badge variant="code">Suggéré</Badge>
                     )}
@@ -454,12 +460,14 @@ function TalentChoice({
 
       {creating && (
         <CreateTalentModal
+          {...creating}
+          doneLabel="Choisir ce personnage"
           projectId={project.id}
           onClose={() => {
-            setCreating(false)
+            setCreating(null)
           }}
           onCreated={(talentId) => {
-            setCreating(false)
+            setCreating(null)
             assign(talentId)
           }}
         />
@@ -487,7 +495,7 @@ function CreateBanner({ portraits, onCreate }: { portraits: string[]; onCreate: 
       <span className="min-w-44 flex-1">
         <b className="block text-sm font-semibold">Vous avez quelqu’un en tête ?</b>
         <span className="block text-xs text-t2">
-          Décrivez-le en une phrase, on crée son visage. {CREATE_COST} crédits.
+          Décrivez-le en une phrase, ou partez d’une photo.
         </span>
       </span>
       <Button size="sm" icon="plus" onClick={onCreate}>

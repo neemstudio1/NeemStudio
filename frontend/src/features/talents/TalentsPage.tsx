@@ -27,7 +27,8 @@ export function TalentsPage() {
   const opened = params.get('talent')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [creating, setCreating] = useState(false)
+  // Fenêtre de création : un nouveau personnage, ou un personnage à terminer.
+  const [creating, setCreating] = useState<{ draftId?: string } | null>(null)
   const workspace = useActiveWorkspace()
   const canCreate = workspace !== undefined && canWriteProjects(workspace.role)
 
@@ -63,7 +64,7 @@ export function TalentsPage() {
           <Button
             icon="plus"
             onClick={() => {
-              setCreating(true)
+              setCreating({})
             }}
           >
             Créer un talent
@@ -128,7 +129,8 @@ export function TalentsPage() {
                 <TalentCard
                   talent={talent}
                   onOpen={() => {
-                    update({ talent: talent.id })
+                    if (canCreate && !talent.is_ready) setCreating({ draftId: talent.id })
+                    else update({ talent: talent.id })
                   }}
                 />
               </li>
@@ -139,11 +141,13 @@ export function TalentsPage() {
 
       {creating && (
         <CreateTalentModal
+          {...creating}
+          doneLabel="Voir le personnage"
           onClose={() => {
-            setCreating(false)
+            setCreating(null)
           }}
           onCreated={(id) => {
-            setCreating(false)
+            setCreating(null)
             update({ talent: id })
           }}
         />
@@ -179,7 +183,7 @@ function TalentCard({ talent, onOpen }: { talent: TalentSummary; onOpen: () => v
       />
       {!talent.is_public && (
         <span className="absolute top-2.5 left-2.5">
-          <Badge variant="code">Votre espace</Badge>
+          <Badge variant="code">{talent.is_ready ? 'Votre espace' : 'À terminer'}</Badge>
         </span>
       )}
       <span className="absolute inset-x-3 bottom-3 flex flex-col text-white">

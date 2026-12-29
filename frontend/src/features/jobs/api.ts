@@ -26,7 +26,7 @@ export interface Job {
   credits_estimated: number
   credits_charged: number
   media_ids: string[]
-  /** Ce que le job a créé quand ce n'est pas un média (ex. le talent de talent.create). */
+  /** Ce que le job a créé ou modifie, quand ce n'est pas un média (ex. un personnage). */
   result_id?: string | null
   created_at: string
   updated_at: string
