@@ -1,4 +1,4 @@
-"""Bibliothèque de talents : seed des 12 talents publics, liste, fiche, droits, media."""
+"""Bibliothèque de talents : seed des talents publics, liste, fiche, droits, media."""
 
 import uuid
 from collections.abc import AsyncIterator
@@ -65,14 +65,15 @@ async def kofi(client: AsyncClient, tokens: TokenFactory) -> User:
 # ── Seed ────────────────────────────────────────────────────────────────────
 
 
-def test_douze_talents_avec_portrait_et_identite() -> None:
+def test_talents_publics_avec_portrait_et_identite() -> None:
     entries = load_talents()
-    assert len(entries) == 12
+    assert len(entries) == 13
     assert {e.name.split()[0] for e in entries} == {
         *("Aïcha", "Awa", "Kofi", "Mariama", "Yann", "Nadia"),
-        *("Moussa", "Fatou", "Ibrahim", "Ndèye", "Ama", "Tunde"),
+        *("Moussa", "Fatou", "Ibrahim", "Ndèye", "Ama", "Tunde", "Célestin"),
     }
     assert all(TalentSlot.PORTRAIT in e.images and e.identity_prompt for e in entries)
+    assert TalentSlot.SHEET in TALENTS["Célestin"].images
     assert len(TALENTS["Aïcha"].images) == 11  # portrait + 4 vues + 6 expressions
 
 
@@ -80,12 +81,12 @@ async def test_seed_relancable_sans_doublon(db_session: AsyncSession, tmp_path: 
     storage = FakeStorage(tmp_path)
     first = await seed_talents(db_session, storage)
     again = await seed_talents(db_session, storage)
-    assert (first.created, first.images) == (12, 22)
-    assert (again.created, again.updated, again.images) == (0, 12, 0)
+    assert (first.created, first.images) == (13, 24)
+    assert (again.created, again.updated, again.images) == (0, 13, 0)
     count = await db_session.scalar(
         select(func.count()).select_from(Media).where(Media.source == MediaSource.SYSTEM)
     )
-    assert count == 22
+    assert count == 24
     portrait = await db_session.scalar(
         select(Media).where(
             Media.talent_id == TALENTS["Kofi"].id, Media.talent_slot == TalentSlot.PORTRAIT
@@ -115,7 +116,7 @@ async def test_media_sans_espace_reserve_aux_fichiers_neem(db_session: AsyncSess
 
 async def test_liste_filtres_et_recherche(aicha: User) -> None:
     talents = await aicha.ok("GET", "/talents")
-    assert len(talents) == 12
+    assert len(talents) == 13
     assert all(t["portrait_url"] and t["is_public"] for t in talents)
     podcast = {t["name"] for t in await aicha.ok("GET", "/talents?tag=podcast")}
     assert podcast == {"Awa S.", "Kofi A.", "Fatou N.", "Ibrahim S."}
@@ -165,8 +166,8 @@ async def test_talent_de_l_espace_visible_et_modifiable_par_lui_seul(
         )
         db.add(mine)
     names = [t["name"] for t in await aicha.ok("GET", "/talents")]
-    assert names[0] == "Bintou" and len(names) == 13  # ceux de l'espace d'abord
-    assert len(await kofi.ok("GET", "/talents")) == 12
+    assert names[0] == "Bintou" and len(names) == 14  # ceux de l'espace d'abord
+    assert len(await kofi.ok("GET", "/talents")) == 13
     assert (await kofi.call("GET", f"/talents/{mine.id}")).status_code == 404
     edited = await aicha.ok("PATCH", f"/talents/{mine.id}", {"name": "Bintou K."})
     assert edited["name"] == "Bintou K." and edited["can_edit"] and not edited["is_public"]

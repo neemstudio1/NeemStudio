@@ -1,4 +1,4 @@
-# Les 12 talents publics de NEEM (prototype V19 : TALENTS). Visibles par tous les espaces, non
+# Les talents publics de NEEM (les 12 premiers : prototype V19, TALENTS). Visibles par tous les espaces, non
 # modifiables. Chargés par scripts/seed_talents.py.
 #
 # id : uuid fixe, clé du seed : ne jamais le modifier (jamais de slug).
@@ -234,3 +234,23 @@ talents:
   seed: 339915
   images:
     portrait: dr_2
+
+# Personnage généré par IA (portrait puis fiche complète) pour la vidéo « genouillère » du 17/12/2026.
+- id: 96be9ca3-db24-43dd-9902-2d683c620631
+  name: Célestin A.
+  gender: male
+  age: 63
+  city: Cotonou
+  country: BJ
+  role_label: Père de famille
+  style: Chemise bleu clair unie à manches courtes, short beige uni aux genoux, sandales plates en cuir marron
+  personality: Calme et digne, sourit et rit facilement, jamais théâtral
+  tags: [family, ugc]
+  identity_prompt: >-
+    a 63-year-old African man, dignified and healthy, with dark brown skin of natural texture and
+    light natural wrinkles, short grey hair, a neatly trimmed short grey beard, dark eyes and a
+    natural build for his age
+  seed: 728147
+  images:
+    portrait: tal_celestin
+    sheet: sheet_celestin

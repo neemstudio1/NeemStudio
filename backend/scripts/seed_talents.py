@@ -1,4 +1,4 @@
-"""Charge les 12 talents publics de NEEM et leurs images (app/modules/talents/data/).
+"""Charge les talents publics de NEEM et leurs images (app/modules/talents/data/).
 
 Relançable sans doublon. Depuis backend/ :
     uv run python scripts/seed_talents.py               # base + images dans le stockage
