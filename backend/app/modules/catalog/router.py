@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from app.core.db import DbSession
 from app.core.security import AuthenticatedUser
 from app.modules.catalog import service
-from app.modules.catalog.rules import FormatChannel, ModelKind, StudioCategory
+from app.modules.catalog.rules import FormatChannel, ModelKind, StudioCategory, VideoQuality
 from app.modules.catalog.schemas import AdFormatOut, AiModelOut, StudioOut
 from app.modules.media.storage import StorageBackend, get_storage
 
@@ -37,9 +37,17 @@ async def get_studio(
 
 @router.get("/models", response_model=list[AiModelOut])
 async def list_models(
-    _: AuthenticatedUser, db: DbSession, kind: ModelKind | None = None
+    _: AuthenticatedUser,
+    db: DbSession,
+    kind: ModelKind | None = None,
+    quality: VideoQuality | None = None,
+    duration_s: Annotated[
+        list[Annotated[int, Query(ge=1, le=120)]] | None,
+        Query(max_length=100, description="Répétable : durée de chaque plan vidéo à chiffrer"),
+    ] = None,
 ) -> list[AiModelOut]:
-    return await service.list_models(db, kind)
+    """Modèles actifs, du plus cher au moins cher ; ceux d'une seule qualité pour la vidéo."""
+    return await service.list_models(db, kind, quality, duration_s or [])
 
 
 @router.get("/formats/meta", response_model=list[AdFormatOut])

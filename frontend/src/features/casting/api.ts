@@ -43,8 +43,10 @@ export interface CharacterRef {
   role_key: string
   role_label: string
   talent: TalentSummary
-  /** Tenue d'origine du talent. */
-  outfit: string
+  /** Tenue portée sur la fiche ; null : inconnue. */
+  outfit: string | null
+  /** Tenue conseillée d'après le décor et le produit ; null : pas encore demandée. */
+  suggested_outfit: string | null
   seed: number
   sheet: RefSheet | null
   /** Fiche propre à ce projet (autre tenue) ; celle du talent n'est jamais modifiée. */
@@ -86,7 +88,7 @@ export interface RefBlockState {
 }
 
 export type RefJobKind =
-  'refs.character' | 'refs.product' | 'refs.scale' | 'refs.set' | 'refs.places'
+  'refs.character' | 'refs.product' | 'refs.scale' | 'refs.set' | 'refs.places' | 'refs.outfits'
 
 /** Dernière génération d'une cible ; position : rang du rôle ou du décor. */
 export interface RefJob {
@@ -184,6 +186,8 @@ export function useApproveBlock(projectId: string) {
       }),
     onSuccess: (step) => {
       queryClient.setQueryData(refsKey(workspaceId, projectId), step)
+      // Une fiche changée peut rendre les plans à refaire.
+      void queryClient.invalidateQueries({ queryKey: workspaceKey(workspaceId, 'storyboard') })
     },
   })
 }
@@ -210,6 +214,7 @@ export type RefTarget =
   | { kind: 'refs.scale' }
   | { kind: 'refs.set'; position: number; place: number }
   | { kind: 'refs.places' }
+  | { kind: 'refs.outfits' }
 
 function request(target: RefTarget): { path: string; json: Record<string, unknown> } {
   switch (target.kind) {
@@ -226,6 +231,8 @@ function request(target: RefTarget): { path: string; json: Record<string, unknow
       return { path: `sets/${String(target.position)}/generate`, json: { place: target.place } }
     case 'refs.places':
       return { path: 'places', json: {} }
+    case 'refs.outfits':
+      return { path: 'outfits', json: {} }
   }
 }
 

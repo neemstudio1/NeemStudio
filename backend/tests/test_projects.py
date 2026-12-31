@@ -24,6 +24,7 @@ from app.modules.products import service as products_service
 from app.modules.projects import workflow
 from app.modules.projects.models import Project, ProjectVersion
 from app.modules.projects.rules import ProjectStatus
+from app.modules.storyboard import service as storyboard_service
 from tests.conftest import TokenFactory
 from tests.test_media import FakeStorage
 
@@ -45,6 +46,7 @@ def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(creative_service, "missing_for_step", nothing_missing)
     monkeypatch.setattr(casting_service, "missing_for_cast", nothing_missing)
     monkeypatch.setattr(references, "missing_for_refs", nothing_missing)
+    monkeypatch.setattr(storyboard_service, "missing_for_step", nothing_missing)
 
 
 class User:

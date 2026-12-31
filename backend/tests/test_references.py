@@ -180,10 +180,10 @@ async def test_les_quatre_fiches(
     step = await at_refs(aicha, worker, storage, sessions)
     refs = await step.read()
     assert [b["label"] for b in refs["blocks"] if b["required"]] == [
-        "Personnage",
         "Produit",
-        "Taille",
         "Décor",
+        "Personnage",
+        "Taille",
     ]
     # Célestin a sa fiche : rien à payer, seulement à approuver.
     assert refs["characters"][0]["sheet"]["url"] and not refs["characters"][0]["is_custom"]
@@ -507,10 +507,10 @@ async def test_validation_bloquee_pendant_une_generation(
     missing = response.json()["error"]["details"]["missing"]
     assert missing[-1] == "Génération en cours terminée"
     assert missing[:-1] == [
-        "Personnage approuvé",
         "Produit approuvé",
-        "Taille approuvée",
         "Décor approuvé",
+        "Personnage approuvé",
+        "Taille approuvée",
     ]
 
 

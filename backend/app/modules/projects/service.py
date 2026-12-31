@@ -19,6 +19,7 @@ from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep, VideoQuality
 from app.modules.creative import service as creative
 from app.modules.credits import service as credits
+from app.modules.jobs.schemas import JobOut
 from app.modules.media import service as media_service
 from app.modules.media.models import Media
 from app.modules.media.storage import StorageBackend
@@ -47,6 +48,7 @@ from app.modules.projects.schemas import (
     VideoEstimateOut,
     WorkspaceRef,
 )
+from app.modules.storyboard import service as storyboard
 
 COPY_SUFFIX = " (copie)"
 
@@ -122,6 +124,7 @@ async def _detail(
     storage: StorageBackend,
     project: Project,
     steps: list[ProjectStepRow],
+    notices: Sequence[str] = (),
 ) -> ProjectOut:
     studio = await db.get_one(Studio, project.studio_id)
     covers = await _covers(db, ctx, storage, [project])
@@ -148,6 +151,7 @@ async def _detail(
             )
             for row in steps
         ],
+        notices=list(notices),
     )
 
 
@@ -299,7 +303,7 @@ async def update_project(
     changes: ProjectUpdate,
 ) -> ProjectOut:
     project = await _get(db, ctx, project_id, lock=True)
-    previous_product = project.product_id
+    previous_product, previous_quality = project.product_id, project.video_quality
     sent = changes.model_dump(exclude_unset=True, mode="json")
     if sent.get("product_id"):
         await products.ensure_in_workspace(db, ctx, uuid.UUID(sent["product_id"]))
@@ -324,7 +328,10 @@ async def update_project(
     if project.product_id and project.product_id != previous_product and "name" not in sent:
         await products.name_project(db, project, previous_product)
     await db.flush()
-    return await _detail(db, ctx, storage, project, await _steps(db, project))
+    notices = []
+    if project.video_quality != previous_quality:
+        notices = await storyboard.quality_changed(db, project)
+    return await _detail(db, ctx, storage, project, await _steps(db, project), notices)
 
 
 async def estimate_video(db: AsyncSession, request: VideoEstimateIn) -> VideoEstimateOut:
@@ -382,7 +389,8 @@ async def duplicate_project(
     ]
     db.add_all(steps)
     await db.flush()
-    await creative.copy_scripts(db, source.id, copy)
+    beats = await creative.copy_scripts(db, source.id, copy)
+    await storyboard.copy_shots(db, source.id, copy, beats)
     await casting.copy_cast(db, source.id, copy)
     return await _detail(db, ctx, storage, copy, steps)
 
@@ -422,10 +430,13 @@ async def validate_step(
     storage: StorageBackend,
     project_id: uuid.UUID,
     step: ProjectStep,
-) -> ProjectOut:
+) -> tuple[ProjectOut, JobOut | None]:
+    """Valide l'étape. Valider celle qui précède le storyboard lance aussi la préparation des
+    plans : son job est renvoyé, à lancer après le commit."""
     project = await _get(db, ctx, project_id, lock=True)
     steps = await _steps(db, project)
     row = workflow.find(steps, step)
+    job = None
     if row.status != StepStatus.DONE and workflow.is_open(steps, row):
         missing = await _missing(db, project, step)
         if missing:
@@ -448,7 +459,8 @@ async def validate_step(
             )
         )
         await db.flush()
-    return await _detail(db, ctx, storage, project, steps)
+        job = await storyboard.step_validated(db, project, step)
+    return await _detail(db, ctx, storage, project, steps), job
 
 
 async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> list[str]:
@@ -461,6 +473,8 @@ async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> lis
         return await casting.missing_for_cast(db, project)
     if step == ProjectStep.REFS:
         return await references.missing_for_refs(db, project)
+    if step == ProjectStep.BOARD:
+        return await storyboard.missing_for_step(db, project)
     return []
 
 

@@ -5,6 +5,7 @@ Une ligne retirée du YAML n'est pas supprimée (des projets peuvent y
 renvoyer) : elle est désactivée (is_active = false).
 """
 
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -103,6 +104,14 @@ class ModelEntry(BaseModel):
     credit_cost_override: Decimal | None = Field(default=None, ge=0, decimal_places=4)
     durations_s: list[int] | None = Field(default=None, min_length=1)
     badge: str | None = Field(default=None, max_length=20)
+
+    @field_validator("durations_s", mode="before")
+    @classmethod
+    def _range(cls, value: Any) -> Any:
+        """« 3-15 » : toutes les durées de 3 à 15 secondes."""
+        if isinstance(value, str) and (found := re.fullmatch(r"(\d+)-(\d+)", value)):
+            return list(range(int(found[1]), int(found[2]) + 1))
+        return value
 
     @field_validator("durations_s")
     @classmethod

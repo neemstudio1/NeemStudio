@@ -8,6 +8,8 @@ interface ModelPickerProps {
   choice: ModelChoice
   disabled?: boolean
   label?: string
+  /** Affiché tant qu'aucun modèle n'est choisi. */
+  placeholder?: string
   className?: string
 }
 
@@ -16,6 +18,7 @@ export function ModelPicker({
   choice,
   disabled = false,
   label = 'Modèle d’IA',
+  placeholder = 'Chargement…',
   className = '',
 }: ModelPickerProps) {
   const { models, model, choose, error, retry } = choice
@@ -24,19 +27,18 @@ export function ModelPicker({
     <Select
       aria-label={label}
       className={className}
-      disabled={disabled || !model}
+      disabled={disabled || models.length === 0}
       value={model?.id ?? ''}
       onChange={(event) => {
-        choose(event.target.value)
+        if (event.target.value) choose(event.target.value)
       }}
-      options={
-        model
-          ? models.map(({ id, name, badge, credits }) => ({
-              value: id,
-              label: [name, badge, costLabel(credits)].filter(Boolean).join(' · '),
-            }))
-          : [{ value: '', label: 'Chargement…' }]
-      }
+      options={[
+        ...(model ? [] : [{ value: '', label: models.length > 0 ? placeholder : 'Chargement…' }]),
+        ...models.map(({ id, name, badge, credits }) => ({
+          value: id,
+          label: [name, badge, costLabel(credits)].filter(Boolean).join(' · '),
+        })),
+      ]}
     />
   )
 }

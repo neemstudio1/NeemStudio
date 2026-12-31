@@ -442,7 +442,10 @@ Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/proje
   conversation WhatsApp).
 - **Références** (`casting/references.py`) : quatre fiches 16:9 à approuver, `POST` (ou `DELETE`)
   `…/refs/{character|product|scale|set}/approve`. Une nouvelle image arrive toujours « à approuver ».
-  - *Personnage* : la fiche du talent. `…/refs/character/{rôle}/generate` `{ outfit }` en crée une
+  Ordre à l’écran : produit, décor, personnage, taille ; la tenue dépend du décor.
+  - *Personnage* : la fiche du talent. `…/refs/outfits` propose une tenue par personnage d’après le
+    décor, le produit et le script (gratuit ; relancé quand le décor change). La fiche ne change que si
+    le client le demande. `…/refs/character/{rôle}/generate` `{ outfit }` en crée une
     autre pour ce projet seulement (« Changer la tenue », ou talent NEEM sans fiche) ;
     `DELETE …/refs/character/{rôle}/sheet` reprend celle du talent.
   - *Produit* : neuf vues à partir de la photo, `…/refs/product/generate`. Gardée avec le
@@ -458,9 +461,44 @@ Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/proje
     angles, en une seule image. Un seul décor par vidéo ; changer de produit l’efface.
 - **Prix et modèles** : chaque génération accepte `model_id` ; `image` pour un décor, `image_edit`
   pour les autres. Prix réservé, débité seulement si l’image est produite. Les petits textes
-  (description, phrase de taille, lieux) sont écrits par le modèle de texte le moins cher.
+  (description, phrase de taille, lieux, tenues) sont écrits par le modèle de texte le moins cher.
 - **Prompts** : gabarits `app/prompts/references/*.md`, consignes de texte `casting/prompts/*.md` ;
   `studios.references_prompt` donne le style des images (sa 1re ligne seulement), jamais le lieu.
+
+### Storyboard (étape Storyboard)
+
+Module `backend/app/modules/storyboard/`, écran `/projets/:id/storyboard`.
+
+- **Plans** : table `shots`. `GET /api/projects/{id}/shots` renvoie tout l’écran ; chaque écriture
+  aussi, car prix, durée et approbations changent ensemble. `PATCH` / `DELETE /api/shots/{id}`,
+  `POST …/shots` `{ after_position }`, `…/shots/reorder` `{ ids }` (tous les plans, une fois chacun).
+- **Une réplique = une vidéo** : trois plans, le Hook, le Body et le CTA. Un dialogue (podcast,
+  WhatsApp…) en a un par réplique, car chaque vidéo n’a qu’une voix. Un texte plus long que ce que le
+  modèle fait en une fois reste un seul plan (`in_pieces`) : la génération enchaînera les morceaux.
+- **Préparation** : job `storyboard.breakdown`, lancé en validant l’étape juste avant le storyboard
+  (Références ; prix sur le bouton) ou en ouvrant un storyboard sans plan. Elle reçoit le script, le
+  décor, les talents (nom, genre, âge), les tenues, le geste d’utilisation et `studios.video_prompt`. L’IA décrit ce qu’on voit pour
+  chaque morceau de texte ; le code vérifie qu’aucun mot ne change et calcule les secondes. Si l’IA
+  échoue, le code écrit les plans et rien n’est débité.
+- **Prompt** (`timeline.py`, `video_prompt.py`) : seul le déroulé est enregistré (`shots.prompt`,
+  « 0 à 4 s : … », modifiable). Le prompt complet, `full_prompt`, est assemblé à chaque lecture :
+  références dans l’ordre personnage, produit, taille, décor (jamais une image de départ), style, lien
+  avec la vidéo précédente, voix ElevenLabs choisie au Casting, décor, tenue, déroulé avec les
+  paroles, taille du produit, à éviter. Le style du Studio est interne : l’API n’en donne que le nom.
+- **Références changées après coup** (`breakdown.outdated`) : les revalider refait les plans, prix sur
+  le bouton, sauf si un plan est déjà approuvé ; l’écran propose alors de les refaire.
+- **Texte** : le script reste la source. Modifier, déplacer ou supprimer un plan réécrit sa réplique ;
+  un script modifié puis validé de nouveau répartit son texte sur les plans, sans IA ni débit.
+- **Modèle vidéo** : un par plan, ou le même pour tous (`…/shots/model`).
+  `GET /api/catalog/models?kind=video_ref&quality=720p&duration_s=5` donne les modèles de cette
+  qualité, du plus cher au moins cher, avec leur prix pour chaque durée demandée. Les durées acceptées
+  par un modèle sont dans `models.yaml` (`durations_s`).
+- **Qualité** : `PATCH /api/projects/{id}` `{ video_quality }` garde le même modèle dans la nouvelle
+  qualité, sinon prend le « Recommandé », sinon le moins cher ; `notices` dit ce qui a changé.
+- **Approbation** : `…/shots/{id}/approve`, `…/shots/approve-all`. Modifier un plan retire son
+  approbation, le déplacer non. L’étape se valide quand tous les plans sont approuvés.
+- **Prix** : `GET …/estimate` (plans, voix, lèvres, montage), en crédits entiers, chaque plan arrondi
+  au crédit supérieur. Ouvrir l’étape ou approuver ne débite rien.
 
 ### Catalogue (Studios, modèles IA, formats)
 

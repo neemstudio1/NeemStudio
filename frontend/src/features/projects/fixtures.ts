@@ -1,5 +1,6 @@
 /** Fausse API des projets pour les tests : mêmes règles que le serveur, en mémoire. */
 import { STUDIOS } from '@/features/catalog/fixtures'
+import type { Storyboard } from '@/features/storyboard/api'
 
 import {
   IN_PROGRESS,
@@ -56,6 +57,28 @@ function refresh(project: Project): Project {
     progress: Math.round((100 * open) / project.steps.length),
     steps: project.steps.map((step, index) => ({ ...step, is_open: index <= open })),
   }
+}
+
+const EMPTY_BOARD: Storyboard = {
+  shots: [],
+  duration_s: 0,
+  approved: 0,
+  quality: '360p',
+  roles: [],
+  has_product: false,
+  setting: null,
+  sheets: [],
+  estimate: { video: 0, voice: 0, lipsync: 0, assembly: 0, total: 0 },
+  breakdown: {
+    needed: false,
+    on_validate: false,
+    videos: 3,
+    outdated: false,
+    credits: 1,
+    model: 'Gemini 2.5 Flash',
+    job: null,
+  },
+  notices: [],
 }
 
 export class FakeProjects {
@@ -125,6 +148,8 @@ export class FakeProjects {
         notes: [],
         job: null,
       })
+    // Étape Storyboard (testée à part, dans storyboard.test.tsx) : encore aucun plan.
+    if (url.pathname.endsWith('/shots')) return json(EMPTY_BOARD)
     if (method === 'GET') return json(project)
     if (method === 'PATCH') return store({ ...project, ...(body as Partial<Project>) })
     if (method === 'DELETE') {

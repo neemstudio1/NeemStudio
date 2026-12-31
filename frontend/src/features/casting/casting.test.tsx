@@ -116,10 +116,10 @@ function makeRefs(): RefsStep {
   })
   return {
     blocks: [
-      block('character', 'Personnage', { can_approve: true }),
       block('product', 'Produit', { approved: true, can_approve: true }),
-      block('scale', 'Taille'),
       block('set', 'Décor'),
+      block('character', 'Personnage', { can_approve: true }),
+      block('scale', 'Taille'),
     ],
     characters: [
       {
@@ -128,6 +128,7 @@ function makeRefs(): RefsStep {
         role_label: 'Créatrice UGC',
         talent: AICHA,
         outfit: 'Robe unie verte',
+        suggested_outfit: null,
         seed: 120731,
         sheet: SHEET,
         is_custom: false,
@@ -213,6 +214,11 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
     }))
     refs = { ...refs, sets: refs.sets.map((item) => ({ ...item, places })) }
     return json(job({ id: 'job-places', kind: 'refs.places', credits_estimated: 0 }), 202)
+  }
+  if (path === `${base}/refs/outfits`) {
+    const suggested_outfit = 'Maillot vert, short blanc'
+    refs = { ...refs, characters: refs.characters.map((c) => ({ ...c, suggested_outfit })) }
+    return json(job({ id: 'job-outfits', kind: 'refs.outfits', credits_estimated: 0 }), 202)
   }
   if (path.startsWith(`${base}/refs/`)) {
     return json(job({ id: 'job-ref', kind: 'refs.set', credits_estimated: 3 }), 202)
@@ -688,5 +694,29 @@ describe('étape Références', () => {
     await waitFor(() => {
       expect(posted('/refs/sets/0/generate')).toMatchObject({ place: 2 })
     })
+
+    // La tenue qui va avec ce lieu est proposée toute seule ; la fiche, payante, attend le client.
+    const character = screen.getByRole('region', { name: 'Personnage' })
+    expect(await within(character).findByText('Maillot vert, short blanc')).toBeVisible()
+    expect(posted('/refs/character/host/generate')).toBeUndefined()
+    await userEvent.click(within(character).getByRole('button', { name: 'Utiliser cette tenue' }))
+    expect(within(character).getByLabelText('Nouvelle tenue')).toHaveValue(
+      'Maillot vert, short blanc',
+    )
+    await userEvent.click(within(character).getByRole('button', { name: /Créer la fiche · / }))
+    await waitFor(() => {
+      expect(posted('/refs/character/host/generate')).toMatchObject({
+        outfit: 'Maillot vert, short blanc',
+      })
+    })
+  })
+
+  it('le décor vient avant la tenue, qui en dépend', async () => {
+    const character = await open()
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    const order = titles.filter((t) => /^(Produit|Décor|Personnage|Taille)$/.test(t))
+    expect(order).toEqual(['Produit', 'Décor', 'Personnage', 'Taille'])
+    expect(within(character).getByText(/Choisissez d’abord le décor/)).toBeVisible()
+    expect(within(character).getByRole('button', { name: /Proposer une tenue/ })).toBeDisabled()
   })
 })

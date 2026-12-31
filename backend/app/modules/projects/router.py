@@ -3,12 +3,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
 from app.core.db import DbSession
 from app.modules.accounts.context import WorkspaceContext, require_permission
 from app.modules.accounts.dependencies import Account
 from app.modules.catalog.rules import ProjectStep
+from app.modules.jobs import tasks
 from app.modules.media.storage import StorageBackend, get_storage
 from app.modules.projects import service
 from app.modules.projects.rules import ProjectStatus
@@ -101,10 +102,19 @@ async def save_step(
 
 @router.post("/{project_id}/steps/{step}/validate", response_model=ProjectOut)
 async def validate_step(
-    project_id: uuid.UUID, step: ProjectStep, ctx: Writer, db: DbSession, storage: Storage
+    project_id: uuid.UUID,
+    step: ProjectStep,
+    ctx: Writer,
+    db: DbSession,
+    storage: Storage,
+    background: BackgroundTasks,
 ) -> ProjectOut:
-    """Valide l'étape, crée un instantané et passe à la suivante."""
-    return await service.validate_step(db, ctx, storage, project_id, step)
+    """Valide l'étape, crée un instantané et passe à la suivante. Valider celle
+    qui précède le storyboard lance la préparation des plans (job storyboard.breakdown)."""
+    project, job = await service.validate_step(db, ctx, storage, project_id, step)
+    if job is not None:
+        background.add_task(tasks.launch, job)
+    return project
 
 
 @router.post("/{project_id}/steps/{step}/reopen", response_model=ProjectOut)

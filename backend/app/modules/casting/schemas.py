@@ -65,8 +65,11 @@ class CharacterRef(BaseModel):
     role_key: str
     role_label: str
     talent: TalentSummary
-    # Tenue du talent, à changer pour ce projet si besoin.
-    outfit: str
+    # Tenue portée sur la fiche ; None : fiche refaite avant que sa tenue soit notée.
+    outfit: str | None
+    # Tenue proposée par l'IA d'après le décor choisi et le produit ; None : pas encore demandée, ou
+    # le décor ou le produit a changé depuis.
+    suggested_outfit: str | None
     seed: int
     sheet: RefSheet | None
     # Fiche propre à ce projet (autre tenue), pas celle du talent.

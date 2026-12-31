@@ -65,7 +65,10 @@ class AiModelOut(BaseModel):
     # Prix d'une unité (image, appel, seconde…), en crédits entiers ; 0 : gratuit.
     credits: int
     quality: VideoQuality | None
+    # Vidéo : durées de plan acceptées ; null : toutes.
     durations_s: list[int] | None
+    # Vidéo : prix des plans demandés (paramètre duration_s) ; null sans ce paramètre.
+    duration_credits: int | None = None
     badge: str | None
     # Proposé d'office pour son usage : badge « Recommandé », sinon le moins cher.
     is_default: bool

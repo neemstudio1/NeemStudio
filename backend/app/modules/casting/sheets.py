@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.modules.ai_gateway.interfaces import LLMMessage
-from app.modules.casting.rules import PLACES
+from app.modules.casting.rules import OUTFIT_MAX, PLACES
 from app.modules.products.rules import SIZE_MAX_CM
 from app.prompts import fill
 
@@ -80,6 +80,21 @@ class ProposedPlaces(BaseModel):
     # Demandé en premier : l'IA dit où le produit s'utilise avant de proposer un lieu.
     usage: Piece = _example("le matin et le soir, devant le lavabo, pour prendre soin de sa peau")
     lieux: list[Place] = Field(min_length=PLACES, max_length=PLACES)
+
+
+class Outfit(BaseModel):
+    """La tenue d'un personnage, du début à la fin de la vidéo."""
+
+    role: str = _example("host")
+    tenue: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=OUTFIT_MAX),
+        AfterValidator(lambda text: text.rstrip(". ")),
+    ] = _example("débardeur en coton blanc, short de maison bleu, pieds nus")
+
+
+class ProposedOutfits(BaseModel):
+    tenues: list[Outfit] = Field(min_length=1)
 
 
 def _cm(example: float) -> Any:

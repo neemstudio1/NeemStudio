@@ -309,7 +309,7 @@ async def test_modeles_par_nature(client: AsyncClient) -> None:
     # Ni nos coûts en dollars, ni le nom du modèle chez le fournisseur.
     assert set(videos[0]) == {
         "id", "name", "provider", "kind", "pricing_unit", "credits", "quality", "durations_s",
-        "badge", "is_default",
+        "badge", "is_default", "duration_credits",
     }  # fmt: skip
     # Plusieurs choix à chaque étape ; le moins cher est proposé d'office.
     images = {"Nano Banana 3": 2, "Muse Image 2": 1, "FLUX 3.1 Fast": 1}
@@ -323,6 +323,26 @@ async def test_modeles_par_nature(client: AsyncClient) -> None:
         found = (await client.get(f"/api/catalog/models?kind={kind}")).json()
         assert {model["name"]: model["credits"] for model in found} == expected
         assert [model["name"] for model in found if model["is_default"]] == [default]
+
+
+async def test_modeles_video_d_une_qualite_avec_leur_prix(client: AsyncClient) -> None:
+    url = "/api/catalog/models?kind=video_ref&quality=720p"
+    models = (await client.get(url)).json()
+    assert {m["quality"] for m in models} == {"720p"} and len(models) == 8
+    assert [m["credits"] for m in models] == sorted((m["credits"] for m in models), reverse=True)
+    assert sum(m["is_default"] for m in models) == 1 and models[-1]["is_default"]
+    assert all(m["duration_credits"] is None for m in models)
+    # Chaque plan est arrondi à part : 0,0819 $ la seconde, soit 3,276 crédits.
+    priced = (await client.get(f"{url}&duration_s=5&duration_s=4")).json()
+    gemini = next(m for m in priced if m["name"] == "Gemini Omni Flash 1.2")
+    assert (gemini["durations_s"][0], gemini["durations_s"][-1]) == (3, 15)
+    assert gemini["duration_credits"] == 17 + 14
+    # MiniMax H3 ne descend pas sous 5 s : les deux plans sont chiffrés à 5 s.
+    five = (await client.get(f"{url}&duration_s=5")).json()
+    prices = {m["name"]: m["duration_credits"] for m in five}
+    both = {m["name"]: m["duration_credits"] for m in priced}
+    assert both["MiniMax H3"] == 2 * prices["MiniMax H3"]
+    assert (await client.get(f"{url}&duration_s=0")).status_code == 422
 
 
 async def test_l_environnement_et_la_marge_changent_les_modeles_et_les_prix(

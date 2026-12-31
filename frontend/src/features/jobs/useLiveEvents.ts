@@ -9,6 +9,7 @@ import { refreshCasting } from '@/features/casting/api'
 import { refreshCredits } from '@/features/credits/api'
 import { refreshProducts } from '@/features/products/api'
 import { refreshScripts } from '@/features/scripts/api'
+import { refreshStoryboard } from '@/features/storyboard/api'
 import { refreshTalents } from '@/features/talents/api'
 
 import { isActive, refreshJobs, storeJob, type Job } from './api'
@@ -79,6 +80,11 @@ export function useLiveEvents(workspaceId: string | undefined) {
               // Script écrit (ou échec) : versions et hooks à relire.
               if (job.kind === 'script.generate' && !isActive(job)) {
                 void refreshScripts(queryClient, workspaceId)
+                void refreshStoryboard(queryClient, workspaceId)
+              }
+              // Plans prêts (ou échec, avec des plans écrits automatiquement).
+              if (job.kind === 'storyboard.breakdown' && !isActive(job)) {
+                void refreshStoryboard(queryClient, workspaceId)
               }
               // Portrait ou fiche d'un personnage : bibliothèque et casting à relire.
               if (/^talent\./.test(job.kind) && !isActive(job)) {

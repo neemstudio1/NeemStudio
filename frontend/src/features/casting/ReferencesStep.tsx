@@ -54,7 +54,8 @@ interface SheetProps {
   generate: (target: RefTarget, modelId?: string, onDone?: () => void) => void
 }
 
-/** Étape « Références » : personnage, produit, taille et décor, à approuver avant les plans. */
+/** Étape « Références » : produit, décor, personnage puis taille. Dans cet ordre : la tenue dépend
+ *  du décor, et la taille se montre avec le personnage. */
 export function ReferencesStep({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const { data: step, isPending, isError } = useRefs(project.id)
   const approve = useApproveBlock(project.id)
@@ -93,14 +94,51 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
 
   return (
     <div className="flex flex-col gap-8">
+      {product && step.product && (
+        <RefSection
+          {...product}
+          title="Produit"
+          hint="Neuf vues faites à partir de votre photo, reprises dans toutes ses vidéos"
+        >
+          <ProductSheet {...shared} item={step.product} job={jobOf('refs.product')} />
+        </RefSection>
+      )}
+
+      {set && (
+        <RefSection
+          {...set}
+          title="Décor"
+          hint="Un seul lieu, celui où l’on se sert du produit, montré sous six angles"
+        >
+          <Places {...shared} sets={step.sets} job={jobOf('refs.places')} />
+          {step.sets.map((item) => (
+            <SetSheet
+              key={item.position}
+              {...shared}
+              item={item}
+              job={jobOf('refs.set', item.position)}
+              hasCharacters={step.characters.length > 0}
+            />
+          ))}
+        </RefSection>
+      )}
+
       {character && (
         <RefSection
           {...character}
           title={step.characters.length > 1 ? 'Personnages' : 'Personnage'}
-          hint="Le visage et la tenue seront identiques dans tous les plans"
+          hint="Le visage et la tenue seront identiques dans toutes les vidéos"
         >
           {step.characters.length === 0 && (
             <p className="text-sm text-t2">Attribuez d’abord un talent à chaque rôle.</p>
+          )}
+          {step.characters.length > 0 && (
+            <Outfits
+              {...shared}
+              proposed={step.characters.every((item) => item.suggested_outfit !== null)}
+              hasPlace={!set || step.sets.some(({ chosen }) => chosen !== null)}
+              job={jobOf('refs.outfits')}
+            />
           )}
           {step.characters.map((item) => (
             <CharacterSheet
@@ -111,16 +149,6 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
               job={jobOf('refs.character', item.position)}
             />
           ))}
-        </RefSection>
-      )}
-
-      {product && step.product && (
-        <RefSection
-          {...product}
-          title="Produit"
-          hint="Neuf vues faites à partir de votre photo, reprises dans toutes ses vidéos"
-        >
-          <ProductSheet {...shared} item={step.product} job={jobOf('refs.product')} />
         </RefSection>
       )}
 
@@ -139,24 +167,41 @@ export function ReferencesStep({ project, readOnly }: { project: Project; readOn
           />
         </RefSection>
       )}
+    </div>
+  )
+}
 
-      {set && (
-        <RefSection
-          {...set}
-          title="Décor"
-          hint="Un seul lieu, celui où l’on se sert du produit, montré sous six angles"
+/** « Proposer une tenue » : adaptée au décor, au produit et au script. */
+function Outfits({
+  proposed,
+  hasPlace,
+  job,
+  readOnly,
+  sending,
+  generate,
+}: SheetProps & { proposed: boolean; hasPlace: boolean; job: Job | null }) {
+  if (readOnly) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="min-w-52 flex-1 text-sm text-t2">
+          {hasPlace
+            ? 'La tenue doit aller avec le décor, le produit et ce que montre la vidéo.'
+            : 'Choisissez d’abord le décor : l’IA proposera une tenue qui va avec.'}
+        </p>
+        <Button
+          variant={proposed ? 'ghost' : 'white'}
+          size="sm"
+          icon={proposed ? 'refresh' : 'spark'}
+          disabled={!hasPlace || busy(job) || sending}
+          onClick={() => {
+            generate({ kind: 'refs.outfits' })
+          }}
         >
-          <Places {...shared} sets={step.sets} job={jobOf('refs.places')} />
-          {step.sets.map((item) => (
-            <SetSheet
-              key={item.position}
-              {...shared}
-              item={item}
-              job={jobOf('refs.set', item.position)}
-            />
-          ))}
-        </RefSection>
-      )}
+          {proposed ? 'Proposer une autre tenue' : 'Proposer une tenue'} · gratuit
+        </Button>
+      </div>
+      <Running job={job} label="Choix de la tenue…" />
     </div>
   )
 }
@@ -176,6 +221,7 @@ function CharacterSheet({
   const [outfit, setOutfit] = useState('')
   const name = item.talent.name
   const missing = item.sheet === null
+  const suggested = item.suggested_outfit === item.outfit ? null : item.suggested_outfit
 
   return (
     <div className="flex flex-col gap-3">
@@ -202,19 +248,37 @@ function CharacterSheet({
         </div>
       </SheetView>
       <p className="text-xs text-t2">
-        {item.is_custom ? (
-          <>Tenue propre à cette vidéo. La fiche d’origine de {name} n’a pas changé.</>
-        ) : (
-          <>Tenue : {item.outfit}</>
+        {item.outfit && <>Tenue : {item.outfit}. </>}
+        {item.is_custom && (
+          <>Tenue propre à cette vidéo : la fiche d’origine de {name} n’a pas changé.</>
         )}
       </p>
+      {suggested && !readOnly && (
+        <div className="flex flex-wrap items-center gap-3 rounded-tile border border-line p-3">
+          <p className="min-w-52 flex-1 text-sm">
+            <span className="text-t3">Tenue conseillée :</span> {suggested}
+          </p>
+          <Button
+            variant="white"
+            size="sm"
+            icon="check"
+            disabled={busy(job)}
+            onClick={() => {
+              setOutfit(suggested)
+              setChanging(true)
+            }}
+          >
+            Utiliser cette tenue
+          </Button>
+        </div>
+      )}
       <Running job={job} label="Création de la fiche…" />
       {!readOnly && (missing || changing) && (
         <div className="flex flex-col gap-3 rounded-tile bg-panel-2 p-3">
           <TextareaField
             label={missing ? 'Autre tenue (facultatif)' : 'Nouvelle tenue'}
             hint="Haut, bas et chaussures, en couleurs unies. Pour cette vidéo seulement."
-            placeholder={item.outfit}
+            placeholder={item.outfit ?? ''}
             rows={2}
             maxLength={OUTFIT_MAX}
             value={outfit}
@@ -411,7 +475,8 @@ function SetSheet({
   readOnly,
   sending,
   generate,
-}: SheetProps & { item: SetRef; job: Job | null }) {
+  hasCharacters,
+}: SheetProps & { item: SetRef; job: Job | null; hasCharacters: boolean }) {
   const choice = useModelChoice('image', data)
   const [picked, setPicked] = useState<number | null>(null)
   const place = picked ?? item.chosen
@@ -466,7 +531,10 @@ function SetSheet({
           disabled={busy(job) || sending || place === null}
           onGenerate={(modelId) => {
             if (place !== null) {
-              generate({ kind: 'refs.set', position: item.position, place }, modelId)
+              generate({ kind: 'refs.set', position: item.position, place }, modelId, () => {
+                // Nouveau lieu : la tenue conseillée le suit.
+                if (hasCharacters && place !== item.chosen) generate({ kind: 'refs.outfits' })
+              })
             }
           }}
         />

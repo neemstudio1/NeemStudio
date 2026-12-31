@@ -58,6 +58,10 @@ class Gender(StrEnum):
     MALE = "male"
 
 
+# Tel qu'il s'écrit dans les prompts.
+GENDER_LABEL = {Gender.FEMALE: "femme", Gender.MALE: "homme"}
+
+
 # ── Création d'un talent (étape Casting) ─────────────────────────────────────
 
 # Deux temps : un portrait que le client garde ou régénère, puis la fiche complète. Chacun coûte

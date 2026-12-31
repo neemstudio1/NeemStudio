@@ -1,6 +1,7 @@
 """Vocabulaire du catalogue et étapes effectives d'un Studio : seul endroit où on les décide."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -153,6 +154,14 @@ def effective_steps(steps: list[str]) -> list[ProjectStep]:
             continue
         result.append(ProjectStep.PREVIEW if step is StudioStep.EDIT else ProjectStep(step.value))
     return result
+
+
+def nearest(durations: Sequence[int] | None, wanted: int) -> int:
+    """La durée acceptée par un modèle vidéo la plus proche de celle voulue ; à égalité, la plus
+    longue (le texte a le temps d'être dit). Sans liste, le modèle les accepte toutes."""
+    if not durations:
+        return wanted
+    return min(durations, key=lambda d: (abs(d - wanted), -d))
 
 
 def array_check_sql(column: str, enum: type[StrEnum]) -> str:

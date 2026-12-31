@@ -7,6 +7,7 @@ l'appellera après chaque modification. Un seed lancé à part est donc visible 
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -23,7 +24,9 @@ from app.modules.catalog.rules import (
     ModelKind,
     PricingUnit,
     StudioCategory,
+    VideoQuality,
     effective_steps,
+    nearest,
 )
 from app.modules.catalog.schemas import (
     AdFormatOut,
@@ -35,7 +38,7 @@ from app.modules.catalog.schemas import (
     StudioOut,
 )
 from app.modules.catalog.seed import image_key
-from app.modules.credits.rules import unit_price
+from app.modules.credits.rules import price, unit_price
 from app.modules.media.storage import StorageBackend
 
 CACHE_TTL_SECONDS = 300.0
@@ -140,10 +143,19 @@ def _default(models: Sequence[AiModel]) -> AiModel | None:
     )
 
 
-async def list_models(db: AsyncSession, kind: ModelKind | None = None) -> list[AiModelOut]:
-    """Modèles actifs, du plus cher au moins cher."""
+async def list_models(
+    db: AsyncSession,
+    kind: ModelKind | None = None,
+    quality: VideoQuality | None = None,
+    durations: Sequence[int] = (),
+) -> list[AiModelOut]:
+    """Modèles actifs, du plus cher au moins cher.
 
-    async def load() -> list[AiModelOut]:
+    `durations` : durées de plans vidéo. Chaque modèle vidéo donne alors son prix pour ces plans
+    (duration_credits), chacun arrondi et débité à part, à la durée qu'il accepte.
+    """
+
+    async def load() -> list[tuple[AiModelOut, Decimal]]:
         rows = (
             await db.scalars(
                 select(AiModel)
@@ -151,25 +163,43 @@ async def list_models(db: AsyncSession, kind: ModelKind | None = None) -> list[A
                 .order_by(AiModel.credit_cost.desc(), AiModel.sort_order)
             )
         ).all()
-        defaults = {_default([row for row in rows if row.kind == each]) for each in ModelKind}
+        # Un modèle proposé d'office par usage, et par qualité pour la vidéo.
+        groups = {(row.kind, row.quality) for row in rows}
+        defaults = {
+            _default([row for row in rows if (row.kind, row.quality) == group]) for group in groups
+        }
         return [
-            AiModelOut(
-                id=row.id,
-                name=row.name,
-                provider=row.provider,
-                kind=row.kind,
-                pricing_unit=row.pricing_unit,
-                credits=unit_price(row.credit_cost, PricingUnit(row.pricing_unit)),
-                quality=row.quality,
-                durations_s=row.durations_s,
-                badge=row.badge,
-                is_default=row in defaults,
+            (
+                AiModelOut(
+                    id=row.id,
+                    name=row.name,
+                    provider=row.provider,
+                    kind=row.kind,
+                    pricing_unit=row.pricing_unit,
+                    credits=unit_price(row.credit_cost, PricingUnit(row.pricing_unit)),
+                    quality=row.quality,
+                    durations_s=row.durations_s,
+                    badge=row.badge,
+                    is_default=row in defaults,
+                ),
+                row.credit_cost,
             )
             for row in rows
         ]
 
-    models = await _cached("models", load)
-    return [model for model in models if kind is None or model.kind == kind]
+    def priced(model: AiModelOut, cost: Decimal) -> AiModelOut:
+        if not durations or model.pricing_unit != PricingUnit.PER_SECOND:
+            return model
+        total = sum(
+            price(cost, PricingUnit.PER_SECOND, nearest(model.durations_s, d)) for d in durations
+        )
+        return model.model_copy(update={"duration_credits": total})
+
+    return [
+        priced(model, cost)
+        for model, cost in await _cached("models", load)
+        if (kind is None or model.kind == kind) and (quality is None or model.quality == quality)
+    ]
 
 
 async def pick_model(
@@ -191,6 +221,33 @@ async def pick_model(
     if default is None:
         raise AppError("model_not_found", "Aucun modèle d’IA n’est disponible.", 503)
     return default
+
+
+async def video_models(db: AsyncSession, quality: VideoQuality) -> list[AiModel]:
+    """Modèles vidéo actifs dans cette qualité, du plus cher au moins cher."""
+    return list(
+        await db.scalars(
+            select(AiModel)
+            .where(
+                AiModel.kind == ModelKind.VIDEO_REF, AiModel.is_active, AiModel.quality == quality
+            )
+            .order_by(AiModel.credit_cost.desc(), AiModel.sort_order)
+        )
+    )
+
+
+def default_video_model(models: Sequence[AiModel]) -> AiModel:
+    """Parmi les modèles d'une qualité : « Recommandé », sinon le moins cher."""
+    model = _default(models)
+    if model is None:
+        raise AppError("quality_unavailable", "Cette qualité n’est pas disponible.", 422)
+    return model
+
+
+async def optional_model(db: AsyncSession, kind: ModelKind) -> AiModel | None:
+    """Le modèle proposé d'office pour cet usage ; None s'il n'y en a pas encore."""
+    rows = await db.scalars(select(AiModel).where(AiModel.kind == kind, AiModel.is_active))
+    return _default(rows.all())
 
 
 async def cheapest_llm(db: AsyncSession) -> AiModel:

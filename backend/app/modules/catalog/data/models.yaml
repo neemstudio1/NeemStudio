@@ -7,6 +7,8 @@
 #   source_url le cost_checked_at. Prix client : coût x CREDIT_MARGIN / CREDIT_VALUE_USD, arrondi au
 #   crédit supérieur. credit_cost_override : prix en crédits fixé à la main, au lieu du calcul.
 #   Vérifier les prix de fal.ai : uv run python -m app.scripts.check_model_prices
+# durations_s : durées de plan acceptées par un modèle vidéo, en secondes (« 3-15 » : de 3 à 15),
+#   lues sur la fiche du modèle chez fal.ai.
 # provider_ref : « <agrégateur>:<modèle chez lui> ». null : pas encore relié (mode factice
 #   seulement). Brancher un agrégateur : app/modules/ai_gateway/aggregators/_modele.yaml.
 # badge : « Recommandé » propose le modèle d'office ; sans ce badge, c'est le moins cher.
@@ -202,6 +204,7 @@ models:
   provider: Google
   kind: video_ref
   quality: 360p
+  durations_s: 3-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.0273
@@ -213,6 +216,7 @@ models:
   provider: Google
   kind: video_ref
   quality: 720p
+  durations_s: 3-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.0819
@@ -224,6 +228,7 @@ models:
   provider: Google
   kind: video_ref
   quality: 1080p
+  durations_s: 3-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.1229
@@ -235,6 +240,7 @@ models:
   provider: Google
   kind: video_ref
   quality: 4k
+  durations_s: 3-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.2457
@@ -246,6 +252,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 480p
+  durations_s: 1-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.05
@@ -257,6 +264,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 720p
+  durations_s: 1-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.08
@@ -268,6 +276,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 1080p
+  durations_s: 1-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.16
@@ -279,6 +288,7 @@ models:
   provider: Alibaba
   kind: video_ref
   quality: 480p
+  durations_s: 2-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.05
@@ -290,6 +300,7 @@ models:
   provider: Alibaba
   kind: video_ref
   quality: 720p
+  durations_s: 2-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.10
@@ -301,6 +312,7 @@ models:
   provider: Alibaba
   kind: video_ref
   quality: 1080p
+  durations_s: 2-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.20
@@ -312,6 +324,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 480p
+  durations_s: 5-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.05
@@ -324,6 +337,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 720p
+  durations_s: 5-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.06
@@ -335,6 +349,7 @@ models:
   provider: MiniMax
   kind: video_ref
   quality: 4k
+  durations_s: 5-15
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.16
@@ -346,6 +361,7 @@ models:
   provider: PixVerse
   kind: video_ref
   quality: 480p
+  durations_s: 3-60
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.03552
@@ -357,6 +373,7 @@ models:
   provider: PixVerse
   kind: video_ref
   quality: 720p
+  durations_s: 3-60
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.07104
@@ -368,6 +385,7 @@ models:
   provider: PixVerse
   kind: video_ref
   quality: 1080p
+  durations_s: 3-60
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.14208
@@ -380,6 +398,7 @@ models:
   provider: Meta
   kind: video_ref
   quality: 720p
+  durations_s: 4-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.08
@@ -391,6 +410,7 @@ models:
   provider: Kling
   kind: video_ref
   quality: 720p
+  durations_s: 3-20
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.094
@@ -403,6 +423,7 @@ models:
   provider: ByteDance
   kind: video_ref
   quality: 720p
+  durations_s: 4-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.20304
@@ -415,6 +436,7 @@ models:
   provider: ByteDance
   kind: video_ref
   quality: 1080p
+  durations_s: 4-30
   environments: [development, production]
   pricing_unit: per_second
   provider_cost_usd: 0.40824

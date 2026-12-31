@@ -144,6 +144,14 @@ async def propose_places(
     return _launch(await references.start_places(db, ctx, project_id), background)
 
 
+@router.post("/refs/outfits", status_code=202)
+async def propose_outfits(
+    project_id: uuid.UUID, ctx: Writer, db: DbSession, background: BackgroundTasks
+) -> JobOut:
+    """La tenue de chaque personnage, adaptée au décor, au produit et au script (gratuit)."""
+    return _launch(await references.start_outfits(db, ctx, project_id), background)
+
+
 @router.post("/refs/sets/{position}/generate", status_code=202)
 async def generate_set(
     project_id: uuid.UUID,

@@ -27,12 +27,13 @@ export const STEP_TEXT: Record<ProjectStep, StepText> = {
   refs: {
     path: 'references',
     instruction:
-      'Validez personnage, produit, taille et décor : ces fiches servent dans tous les plans.',
+      'Validez produit, décor, personnage et taille : ces fiches servent dans toutes les vidéos.',
     validate: 'Valider les références',
   },
   board: {
     path: 'storyboard',
-    instruction: 'Vérifiez chaque plan : image, dialogue, caméra et durée.',
+    instruction:
+      'Une vidéo par partie du script. Vérifiez les gestes, le texte, la caméra et la durée.',
     validate: 'Valider le storyboard',
   },
   gen: {

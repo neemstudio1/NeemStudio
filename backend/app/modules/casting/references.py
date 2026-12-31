@@ -34,8 +34,10 @@ from app.modules.casting import sheets
 from app.modules.casting.models import MediaReference
 from app.modules.casting.rules import (
     BLOCK_LABEL,
+    BLOCK_ORDER,
     CHARACTER_JOB,
     LABEL_MAX,
+    OUTFITS_JOB,
     PLACES_JOB,
     PRODUCT_JOB,
     SCALE_JOB,
@@ -244,7 +246,10 @@ async def _last_jobs(db: AsyncSession, state: State) -> list[Job]:
         select(Job)
         .where(
             or_(
-                and_(Job.project_id == state.project.id, Job.kind.in_([*SHEET_JOBS, PLACES_JOB])),
+                and_(
+                    Job.project_id == state.project.id,
+                    Job.kind.in_([*SHEET_JOBS, PLACES_JOB, OUTFITS_JOB]),
+                ),
                 _product_jobs(state),
             )
         )
@@ -317,7 +322,7 @@ async def get_refs(
                 approved=state.is_approved(kind),
                 can_approve=state.not_ready(kind) is None,
             )
-            for kind in RefKind
+            for kind in BLOCK_ORDER
         ],
         characters=[
             CharacterRef(
@@ -325,7 +330,8 @@ async def get_refs(
                 role_key=c.role.key,
                 role_label=c.role.label,
                 talent=cards[c.talent.id],
-                outfit=c.talent.style,
+                outfit=worn_outfit(state, c),
+                suggested_outfit=suggested_outfit(state, c),
                 seed=c.talent.seed,
                 sheet=sheet(RefKind.CHARACTER, c.position),
                 is_custom=_is_custom(state, c),
@@ -362,12 +368,45 @@ def _is_custom(state: State, character: Character) -> bool:
     )
 
 
+def worn_outfit(state: State, character: Character) -> str | None:
+    """La tenue que montre la fiche : celle du talent, ou celle notée quand la fiche a été refaite
+    pour ce projet."""
+    if not _is_custom(state, character):
+        return character.talent.style
+    worn = (state.row.data.get("worn") or {}).get(str(character.position)) or {}
+    sheet = state.sheet(RefKind.CHARACTER, character.position)
+    same = sheet is not None and worn.get("media_id") == str(sheet.id)
+    return worn["outfit"] if same else None
+
+
+def chosen_place(state: State) -> sheets.Place | None:
+    """Le lieu de la fiche de décor."""
+    places, chosen = _places(state)
+    return places[chosen] if chosen is not None and chosen < len(places) else None
+
+
+def suggested_outfit(state: State, character: Character) -> str | None:
+    """La tenue proposée, tant que le produit et le lieu n'ont pas changé."""
+    kept = state.row.data.get("outfits") or {}
+    if kept.get("for") != outfit_context(state):
+        return None
+    outfit: str | None = kept["roles"].get(character.role.key)
+    return outfit
+
+
+def outfit_context(state: State) -> list[str | None]:
+    """Ce dont dépend une tenue : le produit et le lieu."""
+    place, (_, chosen) = chosen_place(state), _places(state)
+    # Le rang aussi : deux lieux proposés peuvent porter le même titre.
+    return [_product_id(state.project), f"{chosen} {place.titre}" if place else None]
+
+
 async def missing_for_refs(db: AsyncSession, project: Project) -> list[str]:
     """Ce qui manque pour valider les Références : chaque bloc concerné, approuvé."""
     state = await read(db, project)
     missing = [
         f"{BLOCK_LABEL[kind]} approuvé" + ("e" if kind is RefKind.SCALE else "")
-        for kind in RefKind
+        for kind in BLOCK_ORDER
         if state.positions(kind) and not state.is_approved(kind)
     ]
     running = await db.scalar(
@@ -642,6 +681,22 @@ async def start_places(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid
     )
 
 
+async def start_outfits(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> JobOut:
+    """« Proposer une tenue » : adaptée au décor, au produit et au script. Gratuit."""
+    state = await _editable(db, ctx, project_id)
+    if not state.characters:
+        raise AppError("refs_not_needed", "Ce projet n’a pas de personnage à habiller.", 422)
+    return await _start(
+        db,
+        ctx,
+        state,
+        OUTFITS_JOB,
+        title="Tenue proposée",
+        model=await catalog.cheapest_llm(db),
+        free=True,
+    )
+
+
 async def start_set(
     db: AsyncSession,
     ctx: WorkspaceContext,
@@ -722,6 +777,13 @@ async def save_sheet(db: AsyncSession, kind: str, data: dict[str, Any], media: M
         if plays.get(position) != data["talent_id"]:
             return media.id
         await unapprove(db, project_id, RefKind.SCALE)
+        # La tenue de la fiche, à répéter mot pour mot dans le prompt des vidéos.
+        outfit = data.get("outfit") or next(
+            c.talent.style for c in state.characters if c.position == position
+        )
+        worn = {**(state.row.data.get("worn") or {})}
+        worn[str(position)] = {"media_id": str(media.id), "outfit": outfit}
+        state.row.data = {**state.row.data, "worn": worn}
     label = _label(state, ref_kind, position)
     if ref_kind in (RefKind.SCALE, RefKind.SET) and _product_id(project) != data["product_id"]:
         return media.id

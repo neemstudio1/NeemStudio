@@ -12,15 +12,20 @@ import { useCast, useRefs } from '@/features/casting/api'
 import { CastingPanel, CastingStep } from '@/features/casting/CastingStep'
 import { ReferencesStep } from '@/features/casting/ReferencesStep'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
+import { costLabel } from '@/features/catalog/labels'
+import { handleInsufficientCredits } from '@/features/credits/insufficient'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
 import { TargetPanel } from '@/features/products/TargetPanel'
 import { useScriptStep } from '@/features/scripts/api'
 import { ScriptAssistant } from '@/features/scripts/ScriptAssistant'
 import { ScriptStep } from '@/features/scripts/ScriptStep'
+import { useStoryboard } from '@/features/storyboard/api'
+import { StoryboardStep } from '@/features/storyboard/StoryboardStep'
 
 import { useStepAction, type Project, type ProjectStepState } from './api'
 import {
+  boardChecklist,
   castChecklist,
   checklistOf,
   productChecklist,
@@ -57,6 +62,12 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const { data: cast } = useCast(project.id, isCast && step.is_open)
   const isRefs = step.key === 'refs'
   const { data: refs } = useRefs(project.id, isRefs && step.is_open)
+  const isBoard = step.key === 'board'
+  // Juste avant le storyboard : pour afficher le prix des plans, que la validation fait préparer.
+  const beforeBoard = next?.key === 'board'
+  const { data: board } = useStoryboard(project.id, (isBoard || beforeBoard) && step.is_open)
+  const breakdownCost =
+    beforeBoard && board?.breakdown.on_validate ? ` · ${costLabel(board.breakdown.credits)}` : ''
   const checklist = isProduct
     ? productChecklist(project, product)
     : isScript
@@ -65,7 +76,12 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
         ? castChecklist(cast)
         : isRefs
           ? refsChecklist(refs)
-          : checklistOf(draft.data)
+          : isBoard
+            ? boardChecklist(board)
+            : checklistOf(draft.data)
+  const blocked = isBoard && checklist.some((item) => !item.done)
+  // Le prix de la vidéo se connaît à partir du storyboard ; il reste alors visible sur mobile.
+  const priced = isBoard && board !== undefined && board.shots.length > 0
 
   const onValidate = async () => {
     setBusy(true)
@@ -79,11 +95,29 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
       toast(`Étape « ${step.label} » validée`, 'ok')
       if (next) void navigate(projectUrl(project.id, next.key))
     } catch (error) {
+      if (handleInsufficientCredits(error)) return
       toast(error instanceof Error ? error.message : 'La validation a échoué.', 'err')
     } finally {
       setBusy(false)
     }
   }
+
+  const validated = done && canWrite && (
+    <div className="flex flex-wrap items-center gap-3 rounded-tile bg-panel-2 px-3 py-2.5 text-sm text-t2">
+      <Icon name="check" size={15} className="text-ok" />
+      <span className="flex-1">Étape validée.</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="edit"
+        onClick={() => {
+          setReopening(true)
+        }}
+      >
+        Modifier cette étape
+      </Button>
+    </div>
+  )
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -112,25 +146,16 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           {step.is_open && <Checklist items={checklist} />}
         </div>
 
-        {step.is_open ? (
+        {step.is_open && isBoard ? (
+          // Le storyboard occupe toute la largeur : il a son propre panneau de droite.
+          <div className="flex min-w-0 flex-col gap-4">
+            {validated}
+            <StoryboardStep project={project} readOnly={!canWrite || done} />
+          </div>
+        ) : step.is_open ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
             <Card className="flex flex-col gap-4">
-              {done && canWrite && (
-                <div className="flex flex-wrap items-center gap-3 rounded-tile bg-panel-2 px-3 py-2.5 text-sm text-t2">
-                  <Icon name="check" size={15} className="text-ok" />
-                  <span className="flex-1">Étape validée.</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="edit"
-                    onClick={() => {
-                      setReopening(true)
-                    }}
-                  >
-                    Modifier cette étape
-                  </Button>
-                </div>
-              )}
+              {validated}
               {isProduct ? (
                 <ProductStep project={project} readOnly={!canWrite || done} />
               ) : isScript ? (
@@ -180,12 +205,26 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           {canWrite && !done && step.is_open && (
             <SaveIndicator status={draft.status} onRetry={() => void draft.flush()} />
           )}
-          <span className="ml-auto text-[13px] text-t3 max-sm:hidden">
-            Estimation : <b className="font-mono">—</b> crédits
+          <span
+            className={`ml-auto text-[13px] text-t3 ${priced ? 'max-sm:order-first max-sm:w-full' : 'max-sm:hidden'}`}
+          >
+            Estimation :{' '}
+            {priced ? (
+              <b className="font-mono text-t1">{costLabel(board.estimate.total)}</b>
+            ) : (
+              <>
+                <b className="font-mono">—</b> crédits
+              </>
+            )}
           </span>
           {step.is_open && canWrite && !done ? (
-            <Button disabled={busy} className="max-sm:ml-auto" onClick={() => void onValidate()}>
+            <Button
+              disabled={busy || blocked}
+              className="max-sm:ml-auto"
+              onClick={() => void onValidate()}
+            >
               {text.validate}
+              {breakdownCost}
               {next && <span className="max-sm:hidden">· {next.label}</span>}
               <Icon name={next ? 'arrowR' : 'check'} size={15} />
             </Button>

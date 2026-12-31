@@ -1,6 +1,7 @@
 import type { CastStep, RefsStep } from '@/features/casting/api'
 import type { Product } from '@/features/products/api'
 import { selectedOf, type ScriptStep } from '@/features/scripts/api'
+import type { Storyboard } from '@/features/storyboard/api'
 
 import type { Project, StepData } from './api'
 
@@ -64,4 +65,16 @@ export function refsChecklist(step: RefsStep | undefined): { label: string; done
   return step.blocks
     .filter((block) => block.required)
     .map((block) => ({ label: block.label, done: block.approved }))
+}
+
+/** Étape Storyboard : « 0/6 plans approuvés ». */
+export function boardChecklist(board: Storyboard | undefined): { label: string; done: boolean }[] {
+  const count = board?.shots.length ?? 0
+  if (!board || count === 0) return [{ label: 'Préparation des plans', done: false }]
+  return [
+    {
+      label: `${String(board.approved)}/${String(count)} plans approuvés`,
+      done: board.approved === count,
+    },
+  ]
 }

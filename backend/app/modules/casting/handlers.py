@@ -1,4 +1,4 @@
-"""Jobs de l'étape Références : une fiche 16:9 par cible, et les lieux proposés pour le décor.
+"""Jobs de l'étape Références : une fiche 16:9 par cible, les lieux et les tenues proposés.
 
 Fiches (refs.character, refs.product, refs.scale, refs.set) : draw() prépare la demande, le moteur
 la dépose chez le fournisseur puis la suit sans occuper le worker (Submission), finish() range
@@ -24,6 +24,7 @@ from app.modules.casting import references, sheets
 from app.modules.casting.references import State
 from app.modules.casting.rules import (
     CHARACTER_JOB,
+    OUTFITS_JOB,
     PLACES_JOB,
     PRODUCT_JOB,
     SCALE_JOB,
@@ -237,6 +238,47 @@ async def places(run: JobRun) -> Output:
     return {"places": len(answer.lieux)}
 
 
+async def outfits(run: JobRun) -> Output:
+    """La tenue de chaque personnage, adaptée au décor choisi, au produit et au script."""
+    async with run.tools.sessions() as db:
+        state = await _state(db, run)
+        script = await creative.script_text(db, state.project.id)
+    place, product = references.chosen_place(state), state.product
+    request = {
+        "produit": _facts(product) if product else None,
+        "decor": place.model_dump(include={"titre", "lieu", "zone_action", "lumiere"})
+        if place
+        else None,
+        "script": script,
+        "format": f"{state.studio.name} : {state.studio.description}",
+        "pays": state.project.settings.get("market"),
+        "personnages": [
+            {
+                "role": c.role.key,
+                "nom": c.role.label,
+                "genre": c.talent.gender,
+                "age": c.talent.age,
+                "tenue_actuelle": references.worn_outfit(state, c),
+            }
+            for c in state.characters
+        ],
+    }
+    await run.report_progress(20, "Choix de la tenue…")
+    answer = await _ask(
+        run, sheets.messages("_outfits", "demande", request), sheets.ProposedOutfits
+    )
+    roles = {c.role.key for c in state.characters}
+    kept = {o.role: o.tenue for o in answer.tenues if o.role in roles}
+    async with run.tools.sessions() as db, db.begin():
+        await references.save_step_data(
+            db,
+            state.project.id,
+            "outfits",
+            {"for": references.outfit_context(state), "roles": kept},
+        )
+    return {"outfits": len(kept)}
+
+
 for _kind, _label in (
     (CHARACTER_JOB, "Fiche du personnage"),
     (PRODUCT_JOB, "Fiche du produit"),
@@ -245,3 +287,4 @@ for _kind, _label in (
 ):
     register(_kind, JobHandler(_label, draw, finish=finish, timeout_s=600))
 register(PLACES_JOB, JobHandler("Lieux proposés", places, timeout_s=300))
+register(OUTFITS_JOB, JobHandler("Tenue proposée", outfits, timeout_s=300))

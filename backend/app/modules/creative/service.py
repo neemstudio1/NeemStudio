@@ -430,8 +430,12 @@ async def missing_for_step(db: AsyncSession, project: Project) -> list[str]:
     return []
 
 
-async def copy_scripts(db: AsyncSession, source_id: uuid.UUID, copy: Project) -> None:
-    """Duplication d'un projet : ses versions et leurs répliques, indépendantes."""
+async def copy_scripts(
+    db: AsyncSession, source_id: uuid.UUID, copy: Project
+) -> dict[uuid.UUID, uuid.UUID]:
+    """Duplication d'un projet : ses versions et leurs répliques, indépendantes. Renvoie la copie
+    de chaque réplique, pour y rattacher les plans."""
+    copied: list[tuple[ScriptBeat, ScriptBeat]] = []
     scripts = await _scripts(db, source_id)
     beats = await _beats(db, [s.id for s in scripts])
     for script in scripts:
@@ -450,8 +454,8 @@ async def copy_scripts(db: AsyncSession, source_id: uuid.UUID, copy: Project) ->
         )
         db.add(twin)
         await db.flush()
-        db.add_all(
-            ScriptBeat(
+        for b in beats[script.id]:
+            line = ScriptBeat(
                 script_id=twin.id,
                 position=b.position,
                 beat_key=b.beat_key,
@@ -459,9 +463,10 @@ async def copy_scripts(db: AsyncSession, source_id: uuid.UUID, copy: Project) ->
                 text=b.text,
                 direction=b.direction,
             )
-            for b in beats[script.id]
-        )
+            db.add(line)
+            copied.append((b, line))
     await db.flush()
+    return {source.id: line.id for source, line in copied}
 
 
 async def speakers(db: AsyncSession, project_id: uuid.UUID) -> set[str | None] | None:

@@ -122,6 +122,8 @@ class ProjectOut(ProjectSummary):
     # Cible & format : market, language, audience, offer, goal.
     settings: dict[str, Any]
     steps: list[ProjectStepOut]
+    # Ce que la dernière modification a ajusté dans le storyboard (qualité changée).
+    notices: list[str] = []
 
 
 class VideoEstimateIn(BaseModel):

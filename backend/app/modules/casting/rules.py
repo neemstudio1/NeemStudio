@@ -20,13 +20,18 @@ BLOCK_LABEL = {
     RefKind.SET: "Décor",
 }
 
+# Ordre des blocs à l'écran : chacun sert au suivant. Le produit et le décor décident de la tenue du
+# personnage ; la taille se fait en dernier, avec le personnage et le produit approuvés.
+BLOCK_ORDER = (RefKind.PRODUCT, RefKind.SET, RefKind.CHARACTER, RefKind.SCALE)
+
 # Jobs de l'étape Références. Chaque fiche coûte le prix du modèle d'images choisi ; les
-# propositions de lieux sont un petit texte, non facturé.
+# propositions de lieux et de tenues sont de petits textes, non facturés.
 CHARACTER_JOB = "refs.character"
 PRODUCT_JOB = "refs.product"
 SCALE_JOB = "refs.scale"
 SET_JOB = "refs.set"
 PLACES_JOB = "refs.places"
+OUTFITS_JOB = "refs.outfits"
 SHEET_JOBS = {
     CHARACTER_JOB: RefKind.CHARACTER,
     PRODUCT_JOB: RefKind.PRODUCT,

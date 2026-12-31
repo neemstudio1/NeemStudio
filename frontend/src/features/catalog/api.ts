@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch } from '@/lib/api/client'
 
@@ -46,7 +46,10 @@ export interface AiModel {
   credits: number
   /** Vidéo seulement : une ligne par qualité. */
   quality: VideoQuality | null
+  /** Vidéo : durées de plan acceptées ; null : toutes. */
   durations_s: number[] | null
+  /** Vidéo : prix des plans demandés à useModels ; null ou absent sinon. */
+  duration_credits?: number | null
   badge: string | null
   /** Proposé d'office : badge « Recommandé », sinon le moins cher. */
   is_default: boolean
@@ -94,11 +97,23 @@ export function useStudio(id: string) {
   })
 }
 
-export function useModels(kind?: ModelKind) {
+/** Modèles d'IA d'un usage. Vidéo : ceux d'une qualité, avec leur prix pour ces durées de plans. */
+export function useModels(
+  kind?: ModelKind,
+  video?: { quality: VideoQuality; durations: number[] },
+) {
+  const query = new URLSearchParams(kind ? { kind } : {})
+  if (video) {
+    query.set('quality', video.quality)
+    for (const duration of video.durations) query.append('duration_s', String(duration))
+  }
+  const params = query.toString()
   return useQuery({
-    queryKey: ['catalog', 'models', kind ?? 'all'],
-    queryFn: () => apiFetch<AiModel[]>(kind ? `/catalog/models?kind=${kind}` : '/catalog/models'),
+    queryKey: ['catalog', 'models', params || 'all'],
+    queryFn: () => apiFetch<AiModel[]>(`/catalog/models${params ? `?${params}` : ''}`),
     staleTime: CATALOG_STALE_MS,
+    // Une durée change : la liste reste affichée pendant le calcul des nouveaux prix.
+    ...(video ? { placeholderData: keepPreviousData } : {}),
   })
 }
 

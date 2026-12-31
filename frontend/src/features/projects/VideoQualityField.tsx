@@ -4,13 +4,10 @@ import { costLabel } from '@/features/catalog/labels'
 import { useBalance } from '@/features/credits/api'
 
 import { useVideoEstimate, type Project } from './api'
+import { qualityLabel } from './quality'
 
 /** Durée comptée quand le projet n'en impose pas (même valeur que le script). */
 const DEFAULT_DURATION_S = 30
-
-function qualityLabel(quality: VideoQuality) {
-  return quality === '4k' ? '4K' : quality
-}
 
 interface VideoQualityFieldProps {
   project: Project

@@ -7,8 +7,10 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 
+import { toast } from '@/components/ui/toastStore'
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
 import type { ProjectStep, VideoQuality } from '@/features/catalog/api'
+import { projectScope, refreshStoryboard } from '@/features/storyboard/api'
 import { apiFetch } from '@/lib/api/client'
 
 export type ProjectStatus =
@@ -65,6 +67,8 @@ export interface Project extends ProjectSummary {
   product_id: string | null
   settings: ProjectTarget
   steps: ProjectStepState[]
+  /** Ce que la dernière modification a ajusté dans le storyboard. */
+  notices?: string[]
 }
 
 export interface ProjectPage {
@@ -168,9 +172,18 @@ export function useUpdateProject(id: string) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
+    scope: projectScope(id),
     mutationFn: (json: ProjectChanges) =>
       apiFetch<Project>(`/projects/${id}`, { method: 'PATCH', json }),
-    onSuccess: (project) => {
+    onSuccess: (project, changes) => {
+      if (changes.video_quality) {
+        // Les plans ont changé de modèle et de prix ; le storyboard a pu se rouvrir.
+        for (const notice of project.notices ?? []) toast(notice)
+        void refreshStoryboard(queryClient, workspaceId)
+        if (project.notices?.length) {
+          void queryClient.invalidateQueries({ queryKey: projectKey(workspaceId, id) })
+        }
+      }
       // Les étapes en mémoire peuvent être plus récentes (saisie en cours d'envoi) : on les garde.
       queryClient.setQueryData<Project>(projectKey(workspaceId, id), (old) =>
         old ? { ...project, steps: old.steps } : project,
@@ -206,9 +219,12 @@ export function useStepAction(id: string, action: 'validate' | 'reopen') {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
+    scope: projectScope(id),
     mutationFn: (step: ProjectStep) =>
       apiFetch<Project>(`/projects/${id}/steps/${step}/${action}`, { method: 'POST' }),
     onSuccess: (project) => {
+      // Le texte des plans suit le script, et la validation des références les fait préparer.
+      void refreshStoryboard(queryClient, workspaceId)
       queryClient.setQueryData(projectKey(workspaceId, id), project)
       void refreshLists(queryClient, workspaceId)
     },

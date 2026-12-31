@@ -20,6 +20,8 @@ from app.modules.media.router import router as media_router
 from app.modules.products.router import router as products_router
 from app.modules.projects.router import me_router as my_projects_router
 from app.modules.projects.router import router as projects_router
+from app.modules.storyboard.router import router as storyboard_router
+from app.modules.storyboard.router import shots_router
 from app.modules.talents.router import router as talents_router
 from app.modules.voices.router import router as voices_router
 
@@ -64,6 +66,8 @@ def create_app() -> FastAPI:
     api.include_router(talents_router)
     api.include_router(voices_router)
     api.include_router(casting_router)
+    api.include_router(storyboard_router)
+    api.include_router(shots_router)
     api.include_router(jobs_router)
     api.include_router(credits_router)
     if not settings.is_production:

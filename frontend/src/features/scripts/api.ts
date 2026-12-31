@@ -165,6 +165,8 @@ export function useSelectScript(projectId: string) {
       }),
     onSuccess: (step) => {
       queryClient.setQueryData(scriptKey(workspaceId, projectId), step)
+      // Une autre version n'a pas les mêmes plans.
+      void queryClient.invalidateQueries({ queryKey: workspaceKey(workspaceId, 'storyboard') })
     },
   })
 }
