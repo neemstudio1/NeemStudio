@@ -26,7 +26,8 @@ export const STEP_TEXT: Record<ProjectStep, StepText> = {
   },
   refs: {
     path: 'references',
-    instruction: 'Validez personnages, produit et décors : ils servent dans tous les plans.',
+    instruction:
+      'Validez personnage, produit, taille et décor : ces fiches servent dans tous les plans.',
     validate: 'Valider les références',
   },
   board: {

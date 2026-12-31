@@ -474,3 +474,14 @@ async def speakers(db: AsyncSession, project_id: uuid.UUID) -> set[str | None] |
         .distinct()
     )
     return set(roles) or None
+
+
+async def script_text(db: AsyncSession, project_id: uuid.UUID) -> str:
+    """Le texte de la version choisie, une réplique par ligne (vide sans script)."""
+    texts = await db.scalars(
+        select(ScriptBeat.text)
+        .join(Script, Script.id == ScriptBeat.script_id)
+        .where(Script.project_id == project_id, Script.is_selected)
+        .order_by(ScriptBeat.position)
+    )
+    return "\n".join(texts)

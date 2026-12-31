@@ -101,7 +101,7 @@ async def import_photos(
     queue: Queue,
     background: BackgroundTasks,
 ) -> ProductOut:
-    """Copie dans notre stockage les images trouvées cochées, et les ajoute aux photos."""
+    """L'image choisie sur la page est copiée chez nous et remplace la photo du produit."""
     product, created = await service.import_images(db, ctx, storage, product_id, body.urls)
     for media_id in created:
         background.add_task(queue, media_id)

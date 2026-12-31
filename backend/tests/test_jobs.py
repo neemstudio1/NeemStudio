@@ -17,7 +17,7 @@ import pytest
 import structlog
 from httpx import AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import func, select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -43,7 +43,7 @@ from app.modules.jobs.registry import JOB_HANDLERS, JobHandler, Output, Submissi
 from app.modules.jobs.rules import TRANSITIONS, EventType, JobStatus
 from app.modules.jobs.runner import JobRun, Tools, execute, save_as
 from app.modules.jobs.schemas import JobOut
-from app.modules.jobs.service import RESULT_NOT_SAVED, busy_key, change_status, create_job
+from app.modules.jobs.service import busy_key, change_status, create_job
 from app.modules.media.models import Media
 from app.modules.media.rules import MediaKind
 from tests.conftest import TokenFactory
@@ -509,23 +509,49 @@ async def test_creer_lire_relancer_annuler(
     assert listed["status"] == "cancelled"
 
 
-async def test_resultat_non_enregistre_repris_sans_repayer(
+async def test_resultat_en_retard_arrive_tout_seul(
     aicha: User, bench: Bench, studio: Studio, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Stockage en panne : la vidéo est payée, Relancer la récupère."""
+    """Fichier payé mais pas livré : le worker y retourne seul, sans clic ni second paiement."""
 
     async def broken(*_: Any, **__: Any) -> None:
-        raise httpx.ConnectError("stockage")
+        raise httpx.ReadTimeout("fichier muet")
 
+    job = await bench.create(KIND, aicha.workspace, model_id=VIDEO)
     with monkeypatch.context() as outage:
         outage.setattr(FakeStorage, "write", broken)
-        job = await bench.finish(await bench.create(KIND, aicha.workspace, model_id=VIDEO))
-    assert (job.status, job.error_code, job.attempts) == (JobStatus.FAILED, RESULT_NOT_SAVED, 4)
-    async with bench.sessions() as db:
-        assert await db.scalar(select(func.count()).select_from(Media)) == 0
+        while not (job := await bench.step(job)).progress_message or job.progress < 90:
+            await bench.change(job)
+        # Bien plus d'essais que pour une génération ratée, de plus en plus espacés.
+        for wait in (30, 60, 120, 300, 600, 600, 600):
+            await bench.change(job)
+            job = await bench.step(job)
+            assert job.status == JobStatus.RUNNING and "arrive" in (job.progress_message or "")
+            assert delay(job) == pytest.approx(wait, abs=5)
+    await bench.change(job)
+    job = await bench.step(job)
+    assert (job.status, studio.paid) == (JobStatus.SUCCEEDED, 1)
+
+
+async def test_resultat_jamais_livre(
+    aicha: User, bench: Bench, studio: Studio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Au bout d'un jour, on abandonne sans rien débiter ; Relancer refait une génération."""
+
+    async def broken(*_: Any, **__: Any) -> None:
+        raise httpx.ReadTimeout("fichier muet")
+
+    job = await bench.create(KIND, aicha.workspace, model_id=VIDEO)
+    with monkeypatch.context() as outage:
+        outage.setattr(FakeStorage, "write", broken)
+        while (job := await bench.step(job)).progress < 90:
+            await bench.change(job)
+        await bench.change(job, started_at=datetime.now(UTC) - timedelta(hours=25))
+        job = await bench.step(job)
+    assert (job.status, job.error_code) == (JobStatus.FAILED, "result_lost")
     assert (await aicha.call("POST", f"/jobs/{job.id}/retry")).status_code == 200
     job = await bench.finish(job)
-    assert (job.status, studio.paid) == (JobStatus.SUCCEEDED, 1)
+    assert (job.status, studio.paid) == (JobStatus.SUCCEEDED, 2)
 
 
 async def test_isolation_entre_espaces(aicha: User, kofi: User, bench: Bench) -> None:

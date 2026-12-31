@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
 from app.modules.accounts.models import Membership, User, Workspace
+from app.modules.casting import references
 from app.modules.casting import service as casting
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import Studio
@@ -318,6 +319,8 @@ async def update_project(
         elif value is not None or field in ("target_duration_s", "product_id"):
             setattr(project, field, getattr(changes, field))
     project.settings = {k: v for k, v in settings.items() if v not in (None, "")}
+    if project.product_id != previous_product:
+        await casting.product_changed(db, project.id)
     if project.product_id and project.product_id != previous_product and "name" not in sent:
         await products.name_project(db, project, previous_product)
     await db.flush()
@@ -402,7 +405,10 @@ async def save_step(
     if row.status == StepStatus.DONE:
         raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
     now = datetime.now(UTC)
-    row.data, row.updated_at = data, now
+    # Ce que le serveur a écrit pendant la saisie (lieux proposés…) n'est jamais écrasé.
+    ours = {key: row.data[key] for key in workflow.SERVER_DATA if key in row.data}
+    typed = {key: value for key, value in data.items() if key not in workflow.SERVER_DATA}
+    row.data, row.updated_at = {**typed, **ours}, now
     project.current_step, project.updated_at = step, now
     if project.status == ProjectStatus.DRAFT:
         project.status = workflow.status_of(steps)
@@ -454,7 +460,7 @@ async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> lis
     if step == ProjectStep.CAST:
         return await casting.missing_for_cast(db, project)
     if step == ProjectStep.REFS:
-        return await casting.missing_for_refs(db, project)
+        return await references.missing_for_refs(db, project)
     return []
 
 

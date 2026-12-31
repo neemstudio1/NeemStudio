@@ -270,6 +270,6 @@ async def save_outputs(
                 created_by=created_by,
             )
         except UnreadableMediaError as exc:
-            raise ProviderFailed(detail="fichier illisible") from exc
+            raise ProviderFailed(detail="fichier illisible", retryable=False) from exc
         medias.append(media)
     return medias

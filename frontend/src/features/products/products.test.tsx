@@ -207,6 +207,26 @@ describe('étape Produit', () => {
     expect(within(todo).getByText('Nom', { exact: false })).toBeVisible()
   })
 
+  it('une seule photo : une image trouvée la remplace, la corbeille la retire', async () => {
+    product = makeProduct({
+      photos: [{ media_id: 'm1', position: 0, url: 'https://x/1.png', thumbnail_url: null }],
+      found_images: ['https://site/1.png', 'https://site/2.png'],
+    })
+    renderAt(STEP)
+    expect(await screen.findByRole('img', { name: 'Produit' })).toBeVisible()
+    expect(screen.getByText('Remplacer la photo')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Utiliser l’image 2' }))
+    await waitFor(() => {
+      expect(calls.find(({ path }) => path.endsWith('/photos/import'))?.body).toEqual({
+        urls: ['https://site/2.png'],
+      })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer la photo' }))
+    await waitFor(() => {
+      expect(calls.find(({ method }) => method === 'PUT')?.body).toEqual({ media_ids: [] })
+    })
+  })
+
   it('le marché se choisit parmi tous les pays du monde, avec une recherche', async () => {
     renderAt(STEP)
     const market = await screen.findByRole('button', { name: 'Marché À choisir' })

@@ -29,7 +29,6 @@ export type ListName = (typeof LISTS)[number]
 
 export interface Photo {
   media_id: string
-  /** 0 : photo principale. */
   position: number
   url: string | null
   thumbnail_url: string | null
@@ -46,6 +45,7 @@ export interface Product extends Record<ListName, Item[]> {
   price_amount: number | null
   price_currency: string | null
   price_status: 'to_confirm' | 'confirmed'
+  /** Une seule photo, ou aucune. */
   photos: Photo[]
   found_images: string[]
   source_url: string | null
@@ -75,8 +75,6 @@ export interface ProductChanges {
   /** Une liste envoyée remplace la liste entière : id pour une ligne existante. */
   lists?: Partial<Record<ListName, { id?: string; text: string }[]>>
 }
-
-export const MAX_PHOTOS = 4
 
 function useWorkspaceId() {
   return useActiveWorkspace()?.id ?? ''

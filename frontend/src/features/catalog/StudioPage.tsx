@@ -112,7 +112,7 @@ function StudioDetail({ studio }: { studio: Studio }) {
 
         {profile.settings.length > 0 && (
           <Card>
-            <h2 className="mb-3 font-semibold">Décors proposés</h2>
+            <h2 className="mb-3 font-semibold">Exemples de décors</h2>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {profile.settings.map((setting) => (
                 <li key={setting.label} className="flex flex-col gap-1.5">

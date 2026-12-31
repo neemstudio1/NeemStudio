@@ -60,7 +60,7 @@ class ProductOut(BaseModel):
     objections: list[Item]
     reviews: list[Item]
     photos: list[Photo]
-    # Images trouvées sur la page : l'utilisateur coche celles à garder.
+    # Images trouvées sur la page : l'utilisateur peut en choisir une autre.
     found_images: list[str]
     source_url: str | None
     extraction_method: ExtractionMethod
@@ -135,12 +135,12 @@ class AnalyzeIn(BaseModel):
 
 
 class PhotosIn(BaseModel):
-    """Photos gardées, dans l'ordre : la première est la principale."""
+    """La photo du produit ; une liste vide la retire."""
 
     media_ids: list[uuid.UUID] = Field(max_length=MAX_PHOTOS)
 
 
 class ImportIn(BaseModel):
-    """Images trouvées sur la page que l'utilisateur a cochées."""
+    """Image trouvée sur la page que l'utilisateur a choisie."""
 
     urls: list[str] = Field(min_length=1, max_length=MAX_PHOTOS)

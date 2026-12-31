@@ -84,7 +84,7 @@ export function useLiveEvents(workspaceId: string | undefined) {
               if (/^talent\./.test(job.kind) && !isActive(job)) {
                 void refreshTalents(queryClient, workspaceId)
               }
-              // Image de référence prête (packshot, décor…) : l'étape Références se relit.
+              // Fiche de référence prête (produit, décor…) ou lieux proposés : l'étape Références se relit.
               if (/^refs\./.test(job.kind) && !isActive(job)) {
                 void refreshCasting(queryClient, workspaceId)
               }

@@ -200,6 +200,8 @@ class LipsyncProvider(JobProvider):
 class LLMMessage:
     role: Literal["system", "user", "assistant"]
     content: str
+    # Images à regarder, en WebP : envoyées avec la demande, sans adresse à ouvrir.
+    images: tuple[bytes, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

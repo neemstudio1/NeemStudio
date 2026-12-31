@@ -5,9 +5,9 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.modules.casting.rules import ROLE_KEY_MAX, RefBlock, RefKind
+from app.modules.casting.rules import OUTFIT_MAX, PLACES, ROLE_KEY_MAX, RefKind
 from app.modules.jobs.schemas import JobOut
-from app.modules.talents.schemas import SheetImage, TalentSummary
+from app.modules.talents.schemas import TalentSummary
 from app.modules.voices.schemas import VoiceOut
 
 RoleKey = Annotated[str, StringConstraints(min_length=1, max_length=ROLE_KEY_MAX)]
@@ -50,64 +50,104 @@ class VoicesIn(BaseModel):
 # ── Références ───────────────────────────────────────────────────────────────
 
 
-class RefImage(BaseModel):
-    """Une image d'un bloc. id : la ligne media_references (None pour une photo du produit pas
-    encore reprise comme référence)."""
+class RefSheet(BaseModel):
+    """Une fiche 16:9, montrée en grand."""
 
-    id: uuid.UUID | None
-    kind: RefKind
-    label: str
-    position: int
     media_id: uuid.UUID
     url: str | None
+    approved: bool
 
 
 class CharacterRef(BaseModel):
-    """La fiche d'un talent du casting, telle qu'elle servira dans les plans."""
+    """La fiche d'un personnage du casting, telle qu'elle servira dans les plans."""
 
+    position: int
     role_key: str
     role_label: str
     talent: TalentSummary
+    # Tenue du talent, à changer pour ce projet si besoin.
+    outfit: str
     seed: int
-    sheet_url: str | None
-    views: list[SheetImage]
-    expressions: list[SheetImage]
+    sheet: RefSheet | None
+    # Fiche propre à ce projet (autre tenue), pas celle du talent.
+    is_custom: bool
+
+
+class ProductRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    photos: list[str]
+    sheet: RefSheet | None
+
+
+class ScaleRef(BaseModel):
+    sheet: RefSheet | None
+    # Ce qui manque pour créer la fiche (approbations) ; None : on peut la créer.
+    blocker: str | None
+    # La taille du produit a changé depuis cette fiche : elle est à régénérer.
+    outdated: bool
+    # Phrase de taille, reprise mot pour mot dans les plans.
+    sentence: str | None
+
+
+class PlaceOut(BaseModel):
+    title: str
+    description: str
 
 
 class SetRef(BaseModel):
-    """Un décor du Studio : son image générée, ou le visuel du catalogue en attendant."""
+    """Le décor de la vidéo : les lieux proposés, puis la fiche de celui que le client a choisi."""
 
     position: int
     label: str
-    image: RefImage | None
-    placeholder_url: str | None
+    sheet: RefSheet | None
+    places: list[PlaceOut]
+    chosen: int | None
 
 
 class RefJob(BaseModel):
-    """Dernière génération d'une cible : packshot, talent avec le produit, ou un décor."""
+    """Dernière génération d'une cible."""
 
     kind: str
-    # Place du décor (refs.set) ; None pour les autres.
+    # Rang du rôle (refs.character) ou du décor (refs.set) ; None pour les autres.
     position: int | None
     job: JobOut
 
 
 class RefBlockOut(BaseModel):
-    block: RefBlock
+    block: RefKind
     label: str
     # Le bloc concerne-t-il ce projet ? (pas de personnage dans un Studio sans casting…)
     required: bool
     approved: bool
-    # L'approbation est possible (images présentes).
     can_approve: bool
 
 
 class RefsStepOut(BaseModel):
     blocks: list[RefBlockOut]
     characters: list[CharacterRef]
-    talent_product: list[RefImage]
-    product: list[RefImage]
+    product: ProductRef | None
+    scale: ScaleRef
     sets: list[SetRef]
-    # Dernière génération de chaque cible, pour les barres de progression.
     jobs: list[RefJob]
-    costs: dict[str, int]
+
+
+class GenerateIn(BaseModel):
+    """Modèle d'images choisi ; sinon celui proposé d'office par le catalogue."""
+
+    model_id: uuid.UUID | None = None
+
+
+class CharacterIn(GenerateIn):
+    # Autre tenue, pour ce projet seulement ; sinon celle du talent.
+    outfit: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OUTFIT_MAX)
+        ]
+        | None
+    ) = None
+
+
+class SetIn(GenerateIn):
+    # Rang du lieu choisi parmi ceux proposés.
+    place: int = Field(ge=0, lt=PLACES)

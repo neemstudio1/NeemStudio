@@ -306,8 +306,8 @@ Chaque espace a un compte de crédits (`credit_accounts`) et un journal de ses m
 
 ### Produits et analyse d’un lien
 
-La fiche d’un produit (`products`) et ses photos (`product_media`, 4 au plus, la première est la
-principale). Le module est `backend/app/modules/products/`. Un projet présente un produit
+La fiche d’un produit (`products`) et sa photo, une seule (`media.product_id` + `media.product_slot` : `photo_1`).
+La place `sheet` est sa fiche de neuf vues (étape Références). Le module est `backend/app/modules/products/`. Un projet présente un produit
 (`projects.product_id`) ; marché, langue, audience, offre et objectif sont rangés dans le projet.
 
 - **Analyse** : `POST /api/products/{id}/analyze` crée le job `product.analyze` (au prix du
@@ -318,9 +318,9 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
   un vrai Chromium (Playwright, `BROWSER_FALLBACK`) ; sinon Firecrawl (`FIRECRAWL_API_KEY`,
   1 crédit par page). Une page lue il y a moins de 24 h dans l’espace est reprise, sauf
   « Relancer l’analyse ». En local : `uv run playwright install chromium`.
-- **Photos** : un produit encore sans photo reçoit les premières images de la page (4 au plus,
-  la 1re est la principale), copiées dans la médiathèque. Les autres restent proposées ;
-  l’utilisateur peut en retirer, en ajouter ou envoyer les siennes.
+- **Photo** : un produit encore sans photo reçoit la première image lisible de la page, copiée dans la
+  médiathèque. Les autres restent proposées ; en choisir une, ou envoyer la sienne, remplace la
+  photo. C’est la seule image du produit envoyée à l’IA.
 - **Sécurité** : https uniquement ; adresses internes refusées, redirections comprises. Le texte
   de la page est passé à l’IA comme donnée.
 - **Informations** (promesse, ingrédients, bénéfices, allégations, objections, avis) : dans le JSON
@@ -331,7 +331,7 @@ principale). Le module est `backend/app/modules/products/`. Un projet présente 
   jusqu’au clic sur « Confirmer ».
 - **Marché et langue** : tous les pays du monde et une cinquantaine de langues, avec une recherche
   (`frontend/src/features/products/markets.ts`) ; enregistrés dans `projects.settings`.
-- **Étape Produit** : validée avec au moins 1 photo, un nom, une durée et un ratio.
+- **Étape Produit** : validée avec une photo, un nom, une durée et un ratio.
 - **Tests réels** (payants hors Shopify) : `LIVE_SHOPIFY_URL=… uv run pytest -m live`.
 
 ### Scripts (étape Script)
@@ -433,23 +433,34 @@ Module `backend/app/modules/casting/`, écrans `/projets/:id/casting` et `/proje
 
 - **Casting** : `project_talents` (classe d’association Project — Talent, avec le rôle).
   `GET` / `PUT /api/projects/{id}/cast` `{ roles: { h1: <talent>, h2: null } }`. Valider l’étape
-  exige un talent pour chaque rôle du Studio (Podcast : 2). Changer le casting annule
-  l’approbation du bloc Personnage.
+  exige un talent pour chaque rôle du Studio (Podcast : 2). Changer un
+  personnage retire sa fiche de l’étape Références.
 - **Voix des rôles** : `project_voices`, `PUT /api/projects/{id}/cast/voices` (même forme), possible
   dès la création du projet. Obligatoire pour chaque rôle qui parle dans le script. Avec un seul personnage, c’est
   aussi lui qu’on entend en voix off ; avec plusieurs, une ligne « Voix off » s’ajoute si le script en
   contient. Un Studio sans personnage garde l’étape Casting, avec la voix seule (`voiceover`, ou les deux voix de la
   conversation WhatsApp).
-- **Références** : trois blocs à approuver, `POST` (ou `DELETE`) `…/refs/{character|product|set}/approve`.
-  Personnage : la fiche des talents du casting (leurs médias) ; Produit : les photos de la fiche,
-  reprises dans `media_references` à l’approbation ; Décors : une image générée par décor du
-  Studio. Générations (job, prix réservé puis débité seulement si l’image est produite) :
-  `…/refs/product/packshot` (2 crédits), `…/refs/character/talent-product` (2),
-  `…/refs/sets/{place}/generate` (3, une variante remplace l’image du décor). Une nouvelle
-  image repasse son bloc « à approuver ». Prompts : `casting/prompts/_references.md` +
-  `studios.references_prompt`.
-- **Modèle d’images** : celui proposé d’office par le catalogue, `image` pour un décor (créé à
-  partir d’un texte), `image_edit` pour les autres (créées à partir de photos).
+- **Références** (`casting/references.py`) : quatre fiches 16:9 à approuver, `POST` (ou `DELETE`)
+  `…/refs/{character|product|scale|set}/approve`. Une nouvelle image arrive toujours « à approuver ».
+  - *Personnage* : la fiche du talent. `…/refs/character/{rôle}/generate` `{ outfit }` en crée une
+    autre pour ce projet seulement (« Changer la tenue », ou talent NEEM sans fiche) ;
+    `DELETE …/refs/character/{rôle}/sheet` reprend celle du talent.
+  - *Produit* : neuf vues à partir de la photo, `…/refs/product/generate`. Gardée avec le
+    produit, elle ressert dans ses autres vidéos ; un projet garde la version qu’il a approuvée.
+  - *Taille* : le personnage du premier rôle avec le produit, `…/refs/scale/generate`. Demande
+    seulement les deux fiches précédentes approuvées. Le client ne saisit aucune mesure : le modèle
+    de texte regarde la photo (et les mesures ou contenances écrites sur la page) et estime la
+    hauteur et la largeur, gardées dans `products.height_cm` et `width_cm` pour toutes les vidéos du
+    produit ; changer la photo les efface. La phrase de taille reste dans `project_steps.data.size`, reprise mot pour mot.
+    Régénérer le personnage ou le produit la rend à approuver de nouveau.
+  - *Décor* : `…/refs/places` propose trois lieux où l’on se sert du produit (produit, public,
+    script, pays ; gratuit), puis `…/refs/sets/0/generate` `{ place }` montre le lieu choisi sous six
+    angles, en une seule image. Un seul décor par vidéo ; changer de produit l’efface.
+- **Prix et modèles** : chaque génération accepte `model_id` ; `image` pour un décor, `image_edit`
+  pour les autres. Prix réservé, débité seulement si l’image est produite. Les petits textes
+  (description, phrase de taille, lieux) sont écrits par le modèle de texte le moins cher.
+- **Prompts** : gabarits `app/prompts/references/*.md`, consignes de texte `casting/prompts/*.md` ;
+  `studios.references_prompt` donne le style des images (sa 1re ligne seulement), jamais le lieu.
 
 ### Catalogue (Studios, modèles IA, formats)
 

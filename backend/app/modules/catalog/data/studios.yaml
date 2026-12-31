@@ -7,8 +7,8 @@
 # qui parle) ; ajouté aux règles communes (creative/prompts/_regles.md). Interne.
 # casting_prompt : consignes pour créer un talent dans ce Studio (étape Casting) ; ajoutées aux règles
 # communes (talents/prompts/_creation.md). Absent pour un Studio sans personnage. Interne.
-# references_prompt : consignes pour les images de référence (packshot, talent avec le produit,
-# décors) ; ajoutées aux règles communes (casting/prompts/_references.md). Interne.
+# references_prompt : ambiance des décors de ce Studio (étape Références) ; sert à proposer les lieux
+# et s'ajoute au gabarit prompts/references/set_sheet.md. Interne.
 # profile: null -> hérite du profil de UGC Studio. L'ordre du fichier est l'ordre d'affichage.
 # image : nom d’un visuel de data/images (fichier .webp, sans l’extension).
 

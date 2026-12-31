@@ -17,6 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamps, UUIDPrimaryKey, enum_check
 from app.modules.media.rules import MediaKind, MediaSource, MediaStatus, mime_check_sql
+from app.modules.products.rules import ProductSlot
 from app.modules.talents.rules import TalentSlot
 
 
@@ -46,6 +47,13 @@ class Media(UUIDPrimaryKey, Timestamps, Base):
         # Extrait d'une voix : un seul par voix (sert d'index à voice_id), jamais d'un talent.
         UniqueConstraint("voice_id"),
         CheckConstraint("voice_id IS NULL OR talent_id IS NULL", name="talent_or_voice"),
+        # Produit et place vont ensemble ; un seul média par place (sert d'index à product_id).
+        enum_check("product_slot", ProductSlot),
+        CheckConstraint("(product_id IS NULL) = (product_slot IS NULL)", name="product_slot_pair"),
+        UniqueConstraint("product_id", "product_slot"),
+        CheckConstraint(
+            "product_id IS NULL OR (talent_id IS NULL AND voice_id IS NULL)", name="product_alone"
+        ),
     )
 
     # NULL : fichier fourni par NEEM (source = system), visible par tous les espaces.
@@ -77,5 +85,11 @@ class Media(UUIDPrimaryKey, Timestamps, Base):
     talent_slot: Mapped[TalentSlot | None] = mapped_column(String(15))
     # Voix dont c'est l'extrait à écouter.
     voice_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("voices.id", ondelete="CASCADE"))
+    # Produit dont c'est une photo ou la fiche, et sa place. Remplacé : il quitte sa place mais
+    # reste dans la médiathèque.
+    product_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE")
+    )
+    product_slot: Mapped[ProductSlot | None] = mapped_column(String(15))
     # Suppression logique : le fichier est purgé plus tard.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

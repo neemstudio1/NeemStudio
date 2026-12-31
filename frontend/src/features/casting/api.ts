@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
-import { storeJob, type Job } from '@/features/jobs/api'
-import type { SheetImage, TalentSummary } from '@/features/talents/api'
+import { isActive, storeJob, type Job } from '@/features/jobs/api'
+import type { TalentSummary } from '@/features/talents/api'
 import type { Voice } from '@/features/voices/api'
 import { apiFetch } from '@/lib/api/client'
 
@@ -29,36 +29,52 @@ export interface CastStep {
 
 // ── Références ───────────────────────────────────────────────────────────────
 
-export type RefBlock = 'character' | 'product' | 'set'
-export type RefKind = 'product' | 'talent_product' | 'set'
+export type RefBlock = 'character' | 'product' | 'scale' | 'set'
 
-export interface RefImage {
-  /** null : photo de la fiche produit, pas encore reprise comme référence. */
-  id: string | null
-  kind: RefKind
-  label: string
-  position: number
+/** Une fiche de référence : une image 16:9, montrée en grand. */
+export interface RefSheet {
   media_id: string
   url: string | null
+  approved: boolean
 }
 
 export interface CharacterRef {
+  position: number
   role_key: string
   role_label: string
   talent: TalentSummary
+  /** Tenue d'origine du talent. */
+  outfit: string
   seed: number
-  /** Fiche complète (une image) ; les vues séparées sont celles des talents NEEM. */
-  sheet_url: string | null
-  views: SheetImage[]
-  expressions: SheetImage[]
+  sheet: RefSheet | null
+  /** Fiche propre à ce projet (autre tenue) ; celle du talent n'est jamais modifiée. */
+  is_custom: boolean
+}
+
+export interface ProductRef {
+  id: string
+  name: string
+  photos: string[]
+  sheet: RefSheet | null
+}
+
+export interface ScaleRef {
+  sheet: RefSheet | null
+  /** Ce qui manque pour créer la fiche ; null : on peut la créer. */
+  blocker: string | null
+  /** La taille du produit a changé depuis cette fiche. */
+  outdated: boolean
+  /** Phrase de taille, reprise mot pour mot dans les plans. */
+  sentence: string | null
 }
 
 export interface SetRef {
   position: number
   label: string
-  image: RefImage | null
-  /** Visuel du catalogue, montré tant qu'aucune image n'est générée. */
-  placeholder_url: string | null
+  sheet: RefSheet | null
+  /** Lieux proposés par l'IA ; chosen : celui de la dernière fiche lancée. */
+  places: { title: string; description: string }[]
+  chosen: number | null
 }
 
 export interface RefBlockState {
@@ -69,24 +85,26 @@ export interface RefBlockState {
   can_approve: boolean
 }
 
-export type RefJobKind = 'refs.packshot' | 'refs.talent_product' | 'refs.set'
+export type RefJobKind =
+  'refs.character' | 'refs.product' | 'refs.scale' | 'refs.set' | 'refs.places'
 
-/** Dernière génération d'une cible ; position : la place du décor (refs.set). */
+/** Dernière génération d'une cible ; position : rang du rôle ou du décor. */
 export interface RefJob {
   kind: RefJobKind
   position: number | null
   job: Job
 }
 
+/** Une génération de cette fiche est en cours. */
+export const busy = (job: Job | null) => job !== null && isActive(job)
+
 export interface RefsStep {
   blocks: RefBlockState[]
   characters: CharacterRef[]
-  talent_product: RefImage[]
-  product: RefImage[]
+  product: ProductRef | null
+  scale: ScaleRef
   sets: SetRef[]
   jobs: RefJob[]
-  /** Prix de chaque génération, en crédits (texte). */
-  costs: Record<RefJobKind, number>
 }
 
 function useWorkspaceId() {
@@ -170,27 +188,61 @@ export function useApproveBlock(projectId: string) {
   })
 }
 
+/** « Tenue d'origine » : le projet reprend la fiche du talent. */
+export function useResetCharacter(projectId: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceId()
+  return useMutation({
+    mutationFn: (roleKey: string) =>
+      apiFetch<RefsStep>(`/projects/${projectId}/refs/character/${roleKey}/sheet`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (step) => {
+      queryClient.setQueryData(refsKey(workspaceId, projectId), step)
+    },
+  })
+}
+
 /** Ce que l'on peut générer à l'étape Références. */
 export type RefTarget =
-  | { kind: 'refs.packshot' }
-  | { kind: 'refs.talent_product' }
-  | { kind: 'refs.set'; position: number }
+  | { kind: 'refs.character'; roleKey: string; outfit?: string }
+  | { kind: 'refs.product' }
+  | { kind: 'refs.scale' }
+  | { kind: 'refs.set'; position: number; place: number }
+  | { kind: 'refs.places' }
 
-function targetPath(target: RefTarget): string {
-  if (target.kind === 'refs.packshot') return 'refs/product/packshot'
-  if (target.kind === 'refs.talent_product') return 'refs/character/talent-product'
-  return `refs/sets/${String(target.position)}/generate`
+function request(target: RefTarget): { path: string; json: Record<string, unknown> } {
+  switch (target.kind) {
+    case 'refs.character':
+      return {
+        path: `character/${target.roleKey}/generate`,
+        json: target.outfit ? { outfit: target.outfit } : {},
+      }
+    case 'refs.product':
+      return { path: 'product/generate', json: {} }
+    case 'refs.scale':
+      return { path: 'scale/generate', json: {} }
+    case 'refs.set':
+      return { path: `sets/${String(target.position)}/generate`, json: { place: target.place } }
+    case 'refs.places':
+      return { path: 'places', json: {} }
+  }
 }
 
 export function useGenerateRef(projectId: string) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceId()
   return useMutation({
-    mutationFn: (target: RefTarget) =>
-      apiFetch<Job>(`/projects/${projectId}/${targetPath(target)}`, { method: 'POST' }),
+    mutationFn: ({ target, modelId }: { target: RefTarget; modelId?: string | undefined }) => {
+      const { path, json } = request(target)
+      return apiFetch<Job>(`/projects/${projectId}/refs/${path}`, {
+        method: 'POST',
+        json: modelId ? { ...json, model_id: modelId } : json,
+      })
+    },
     onSuccess: (job) => {
       storeJob(queryClient, job)
-      void queryClient.invalidateQueries({ queryKey: refsKey(workspaceId, projectId) })
+      return queryClient.invalidateQueries({ queryKey: refsKey(workspaceId, projectId) })
     },
   })
 }

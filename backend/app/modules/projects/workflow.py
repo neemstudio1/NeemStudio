@@ -16,6 +16,9 @@ from app.modules.projects.models import Project, ProjectStepRow
 from app.modules.projects.rules import ProjectStatus, StepStatus
 
 Steps = Sequence[ProjectStepRow]
+# Clés de project_steps.data écrites par le serveur seulement : derniers modèles choisis, lieux
+# proposés pour les décors, phrase de taille du produit.
+SERVER_DATA = ("models", "places", "size")
 
 
 def find(steps: Steps, step: ProjectStep) -> ProjectStepRow:

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.modules.accounts.models import Workspace, WorkspaceKind
-from app.modules.ai_gateway import http_llm, http_media, service
+from app.modules.ai_gateway import http_llm, http_media, interfaces, service
 from app.modules.ai_gateway.aggregators import (
     AGGREGATORS_DIR,
     Aggregator,
@@ -532,6 +532,38 @@ async def test_llm_autre_format_d_agregateur(api: respx.MockRouter) -> None:
     assert body["max"] == 50
 
 
+@respx.mock
+async def test_llm_regarde_une_image() -> None:
+    """Chaque fournisseur reçoit l'image dans sa forme, avec le texte."""
+    ask = [LLMMessage("system", "Regarde."), LLMMessage("user", PROMPT, (b"photo",))]
+    data = base64.b64encode(b"photo").decode()
+    openai = [
+        {"type": "text", "text": PROMPT},
+        {"type": "image_url", "image_url": {"url": f"data:image/webp;base64,{data}"}},
+    ]
+    source = {"type": "base64", "media_type": "image/webp", "data": data}
+    google = [{"text": PROMPT}, {"inlineData": {"mimeType": "image/webp", "data": data}}]
+    for name, field, expected in (
+        ("fal", "messages", {"role": "user", "content": openai}),
+        ("gemini", "contents", {"role": "user", "parts": google}),
+        (
+            "anthropic",
+            "messages",
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image", "source": source},
+                ],
+            },
+        ),
+    ):
+        route = respx.post(url__regex=".*").respond(json={})
+        with pytest.raises(ProviderError):
+            await HttpLLM(load_aggregators()[name], "m", "k").complete(ask, Script)
+        assert sent(route)[field][-1] == expected
+
+
 async def test_llm_reponse_invalide_redemandee(chat: respx.Route, llm: HttpLLM) -> None:
     bad, good = reply(json.dumps(VALID | {"duree_s": 900})), reply(json.dumps(VALID))
     chat.mock(side_effect=[bad, good])
@@ -925,8 +957,10 @@ def test_fal_tailles_sous_un_megapixel() -> None:
 
 
 async def test_journal_sans_donnee_personnelle(
-    api: respx.MockRouter, video: HttpVideoProvider
+    api: respx.MockRouter, video: HttpVideoProvider, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Journal neuf : voir test_jobs.py, un test précédent a pu le mettre en cache.
+    monkeypatch.setattr(interfaces, "logger", structlog.get_logger("app.ai"))
     api.post(SUBMIT).respond(json={"request_id": "req-1"})
     api.get(f"{REQUEST}/status").respond(json={"status": "COMPLETED"})
     api.get(REQUEST).respond(

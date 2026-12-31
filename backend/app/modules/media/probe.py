@@ -79,9 +79,9 @@ def av_metadata(source: str | BinaryIO, kind: MediaKind) -> Metadata:
         raise UnreadableMediaError(str(exc)) from exc
 
 
-def _to_webp(image: Image.Image) -> bytes:
+def _to_webp(image: Image.Image, size: int = THUMBNAIL_SIZE) -> bytes:
     image = ImageOps.exif_transpose(image)
-    image.thumbnail((THUMBNAIL_SIZE, THUMBNAIL_SIZE))
+    image.thumbnail((size, size))
     if image.mode not in ("RGB", "RGBA"):
         image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
     out = io.BytesIO()
@@ -89,9 +89,10 @@ def _to_webp(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def image_thumbnail(data: bytes) -> bytes:
+def image_thumbnail(data: bytes, size: int = THUMBNAIL_SIZE) -> bytes:
+    """L'image réduite, en WebP ; `size` : son plus grand côté, en pixels."""
     with Image.open(io.BytesIO(data)) as image:
-        return _to_webp(image)
+        return _to_webp(image, size)
 
 
 def video_thumbnail(source: str) -> bytes:

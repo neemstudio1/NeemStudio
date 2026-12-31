@@ -26,7 +26,6 @@ from app.modules.products.models import Product
 from app.modules.products.readers import PageContent, read_page
 from app.modules.products.rules import (
     FAILURE_MESSAGES,
-    MAX_PHOTOS,
     REUSE_READING,
     ExtractionMethod,
     FailureReason,
@@ -124,28 +123,28 @@ async def _read(run: JobRun, url: str) -> PageContent:
     return page
 
 
-async def _first_photos(run: JobRun) -> list[uuid.UUID]:
-    """Produit encore sans photo : les premières images de la page remplissent les places
-    (4 au plus, la 1re devient la principale). Jamais si l'utilisateur a déjà ses photos."""
+async def _first_photo(run: JobRun) -> bool:
+    """Produit encore sans photo : la première image lisible de la page devient la sienne. Jamais
+    si l'utilisateur a déjà mis la sienne."""
     async with run.tools.sessions() as db, db.begin():
         product = await _product(db, run)
-        if await service.photo_ids(db, product.id) or not product.found_images:
-            return []
-        created = await service.copy_images(
+        if await service.photos_of(db, product.id) or not product.found_images:
+            return False
+        media_id = await service.copy_image(
             db,
             run.tools.storage,
             product,
             list(product.found_images),
             created_by=product.created_by,
-            room=MAX_PHOTOS,
             strict=False,
         )
-    for media_id in created:  # après le commit : la tâche trouve le média
-        try:
-            await asyncio.to_thread(run.tools.thumbnails, media_id)
-        except Exception as exc:
-            logger.warning("thumbnail_not_queued", error=type(exc).__name__)
-    return created
+    if media_id is None:
+        return False
+    try:  # après le commit : la tâche trouve le média
+        await asyncio.to_thread(run.tools.thumbnails, media_id)
+    except Exception as exc:
+        logger.warning("thumbnail_not_queued", error=type(exc).__name__)
+    return True
 
 
 async def analyze_link(run: JobRun) -> Output:
@@ -155,7 +154,7 @@ async def analyze_link(run: JobRun) -> Output:
     2. fait remplir la fiche par l'IA (analysis.analyze), en réessayant plus tard si l'IA est
        momentanément indisponible ;
     3. recopie le résultat dans la fiche (analysis.apply) ;
-    4. si le produit n'a pas encore de photo, garde les premières images de la page.
+    4. si le produit n'a pas encore de photo, garde la première image de la page.
     """
     page = await _read(run, str(run.input["url"]))
     await run.report_progress(60, "Remplissage de la fiche…")
@@ -177,14 +176,14 @@ async def analyze_link(run: JobRun) -> Output:
         product.failure_reason = None
         # Projets au nom automatique : « Nouveau projet · UGC Studio » → « <produit> · UGC Studio ».
         await service.rename_projects(db, product, previous_name)
-    await run.report_progress(90, "Récupération des photos…")
-    photos = await _first_photos(run)
+    await run.report_progress(90, "Récupération de la photo…")
+    added = await _first_photo(run)
     return {
         "product_id": run.input["product_id"],
         "method": page.method.value,
         "model": result.model,
         "prompt_version": analysis.prompt()[1],
-        "photos_added": len(photos),
+        "photos_added": int(added),
     }
 
 

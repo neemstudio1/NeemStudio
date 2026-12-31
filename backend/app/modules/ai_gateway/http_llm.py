@@ -1,6 +1,7 @@
 """Textes par n'importe quel agrégateur décrit dans aggregators/*.yaml."""
 
 import asyncio
+import base64
 import json
 import re
 import time
@@ -142,16 +143,7 @@ class HttpLLM(LLMProvider):
         variables = {
             "model": self.model,
             "system": consigne if llm.system == "field" else None,
-            "messages": [
-                render(
-                    llm.message,
-                    {
-                        "role": llm.roles.get(message.role, message.role),
-                        "content": message.content,
-                    },
-                )
-                for message in turns
-            ],
+            "messages": [self._message(message) for message in turns],
             "max_tokens": max_tokens,
             "temperature": temperature,
             "schema": json_schema,
@@ -159,6 +151,16 @@ class HttpLLM(LLMProvider):
         template = merge(llm.body, llm.schema_body) if json_schema else llm.body
         body: dict[str, Any] = render(template, variables)
         return body
+
+    def _message(self, message: LLMMessage) -> Any:
+        role = self.llm.roles.get(message.role, message.role)
+        if not message.images:
+            return render(self.llm.message, {"role": role, "content": message.content})
+        shape = self.llm.with_images
+        parts = [render(shape.text, {"content": message.content})]
+        for image in message.images:
+            parts.append(render(shape.image, {"data": base64.b64encode(image).decode()}))
+        return render(shape.message, {"role": role, "parts": parts})
 
     async def _call(self, body: dict[str, Any], costs: list[Decimal | None]) -> str:
         """Envoie la demande, note son coût, et renvoie le texte de la réponse.

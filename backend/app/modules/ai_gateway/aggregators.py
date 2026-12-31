@@ -132,11 +132,24 @@ class Jobs(Section):
         return self
 
 
+class LlmImages(Section):
+    """Message qui porte des images : une liste {parts}, le texte puis chaque image (WebP, {data}
+    en base64). Par défaut : la forme d'OpenAI, comprise par la plupart des agrégateurs."""
+
+    message: dict[str, Any] = {"role": "{role}", "content": "{parts}"}
+    text: dict[str, Any] = {"type": "text", "text": "{content}"}
+    image: dict[str, Any] = {
+        "type": "image_url",
+        "image_url": {"url": "data:image/webp;base64,{data}"},
+    }
+
+
 class Llm(Section):
     url: str
     headers: dict[str, str] = {}
     body: dict[str, Any]
     message: dict[str, Any] = {"role": "{role}", "content": "{content}"}
+    with_images: LlmImages = LlmImages()
     roles: dict[str, str] = {}
     # Consigne système : un message comme les autres, ou la variable {system} du corps.
     system: Literal["message", "field"] = "message"

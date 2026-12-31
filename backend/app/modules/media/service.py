@@ -224,6 +224,7 @@ async def complete_upload(
 async def delete_media(db: AsyncSession, ctx: WorkspaceContext, media_id: uuid.UUID) -> None:
     media = await get_media(db, ctx, media_id)
     media.deleted_at = datetime.now(UTC)
+    media.product_id = media.product_slot = None  # la place se libère
     await db.flush()
 
 
@@ -280,11 +281,16 @@ async def list_media(
 MAX_DOWNLOAD = max(MAX_SIZE.values())
 
 
+DOWNLOAD_SILENCE_S = 20
+
+
 async def download_file(
     url: str, headers: dict[str, str] | None = None
 ) -> tuple[bytes, str | None]:
+    """Télécharge un fichier d'un autre site. Le délai vaut entre deux morceaux reçus, pas pour tout
+    le fichier : une grosse vidéo passe, un serveur muet est vite abandonné."""
     async with (
-        httpx.AsyncClient(timeout=120, follow_redirects=True) as client,
+        httpx.AsyncClient(timeout=DOWNLOAD_SILENCE_S, follow_redirects=True) as client,
         client.stream("GET", url, headers=headers) as response,
     ):
         response.raise_for_status()

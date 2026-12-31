@@ -28,6 +28,8 @@ llm:
     output_config:
       effort: medium
   system: field
+  with_images:
+    image: {type: image, source: {type: base64, media_type: image/webp, data: "{data}"}}
   # Réponse JSON garantie par l'API (sorties structurées).
   schema_body:
     output_config:

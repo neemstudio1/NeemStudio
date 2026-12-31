@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ import type { Talent, TalentSummary } from '@/features/talents/api'
 import { ALIMATA, VOICES, voicesReply } from '@/features/voices/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 
-import type { CastStep, RefsStep } from './api'
+import type { CastStep, RefBlock, RefBlockState, RefsStep } from './api'
 
 // L'envoi du fichier est testé à part (media.test.tsx) : ici, un clic donne la photo reçue.
 vi.mock('@/features/media/MediaDropzone', () => ({
@@ -103,40 +103,50 @@ function job(changes: Partial<Job> = {}): Job {
   }
 }
 
+const SHEET = { media_id: 'm1', url: 'https://x/fiche.png', approved: false }
+
 function makeRefs(): RefsStep {
+  const block = (name: RefBlock, label: string, changes: Partial<RefBlockState> = {}) => ({
+    block: name,
+    label,
+    required: true,
+    approved: false,
+    can_approve: false,
+    ...changes,
+  })
   return {
     blocks: [
-      {
-        block: 'character',
-        label: 'Personnage',
-        required: true,
-        approved: false,
-        can_approve: true,
-      },
-      { block: 'product', label: 'Produit', required: true, approved: true, can_approve: true },
-      { block: 'set', label: 'Décors', required: true, approved: false, can_approve: false },
+      block('character', 'Personnage', { can_approve: true }),
+      block('product', 'Produit', { approved: true, can_approve: true }),
+      block('scale', 'Taille'),
+      block('set', 'Décor'),
     ],
     characters: [
       {
+        position: 0,
         role_key: 'host',
         role_label: 'Créatrice UGC',
         talent: AICHA,
+        outfit: 'Robe unie verte',
         seed: 120731,
-        sheet_url: null,
-        views: [{ slot: 'face', label: 'Face', url: null }],
-        expressions: [{ slot: 'expression_1', label: 'Neutre', url: null }],
+        sheet: SHEET,
+        is_custom: false,
       },
     ],
-    talent_product: [],
-    product: [
-      { id: 'r1', kind: 'product', label: 'Photo 1', position: 0, media_id: 'm1', url: null },
-    ],
-    sets: [
-      { position: 0, label: 'Salle de bain — matin', image: null, placeholder_url: null },
-      { position: 1, label: 'Séjour — golden hour', image: null, placeholder_url: null },
-    ],
+    product: {
+      id: 'p1',
+      name: 'Sérum Éclat',
+      photos: ['https://x/photo.png'],
+      sheet: { ...SHEET, media_id: 'm2', approved: true },
+    },
+    scale: {
+      sheet: null,
+      blocker: 'Approuvez d’abord « Personnage ».',
+      outdated: false,
+      sentence: null,
+    },
+    sets: [{ position: 0, label: 'Décor de la vidéo', sheet: null, places: [], chosen: null }],
     jobs: [],
-    costs: { 'refs.packshot': 2, 'refs.talent_product': 2, 'refs.set': 3 },
   }
 }
 
@@ -195,6 +205,14 @@ function reply(path: string, init: RequestInit = {}): Response | undefined {
       ),
     }
     return json(refs)
+  }
+  if (path === `${base}/refs/places`) {
+    const places = [1, 2, 3].map((n) => ({
+      title: `Lieu ${String(n)}`,
+      description: `Appartement ${String(n)}, Cotonou`,
+    }))
+    refs = { ...refs, sets: refs.sets.map((item) => ({ ...item, places })) }
+    return json(job({ id: 'job-places', kind: 'refs.places', credits_estimated: 0 }), 202)
   }
   if (path.startsWith(`${base}/refs/`)) {
     return json(job({ id: 'job-ref', kind: 'refs.set', credits_estimated: 3 }), 202)
@@ -559,35 +577,116 @@ describe('étape Références', () => {
     projects = new FakeProjects([makeProject(3)])
   })
 
-  it('montre la fiche, le produit et les décors, avec leurs approbations', async () => {
+  const open = async () => {
     renderAt(`/projets/${PROJECT_ID}/references`)
-    expect(await screen.findByText('Fiche du personnage — Aïcha K.')).toBeVisible()
-    expect(screen.getByText(/Seed verrouillée · 120731/)).toBeVisible()
+    return screen.findByRole('region', { name: 'Personnage' })
+  }
+  const posted = (end: string) =>
+    calls.find(({ path, method }) => method === 'POST' && path.endsWith(end))?.body
+
+  it('montre les quatre fiches et leur état, puis approuve un bloc', async () => {
+    const character = await open()
+    expect(within(character).getByText('À approuver')).toBeVisible()
+    expect(within(character).getByRole('link', { name: /Aïcha K\., en grand/ })).toHaveAttribute(
+      'href',
+      SHEET.url,
+    )
+    expect(within(character).getByText(/Seed verrouillée · 120731/)).toBeVisible()
     const todo = screen.getByRole('list', { name: 'À faire' })
     expect(within(todo).getByText('Produit').closest('li')).toHaveTextContent(': fait')
-    expect(within(todo).getByText('Décors').closest('li')).not.toHaveTextContent(': fait')
-    // Décors : pas d'approbation sans image générée.
-    expect(screen.getByRole('button', { name: 'Approuver : Décors' })).toBeDisabled()
+    expect(within(todo).getByText('Taille').closest('li')).not.toHaveTextContent(': fait')
+    expect(screen.getByRole('button', { name: 'Approuver : Décor' })).toBeDisabled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Approuver : Personnage' }))
-    await waitFor(() => {
-      expect(
-        calls.some(
-          ({ path, method }) => path.endsWith('/refs/character/approve') && method === 'POST',
-        ),
-      ).toBe(true)
-    })
     expect(await screen.findByRole('button', { name: /Personnage : approuvé/ })).toBeVisible()
+    expect(calls.some(({ path }) => path.endsWith('/refs/character/approve'))).toBe(true)
   })
 
-  it('« Générer le décor · 3 cr » lance la génération de ce décor', async () => {
-    renderAt(`/projets/${PROJECT_ID}/references`)
-    const buttons = await screen.findAllByRole('button', { name: /Générer le décor · 3 cr/ })
-    expect(buttons).toHaveLength(2)
-    await userEvent.click(buttons[1] as HTMLElement)
+  it('régénère la fiche du produit au prix du modèle choisi', async () => {
+    await open()
+    const product = screen.getByRole('region', { name: 'Produit' })
+    const model = await within(product).findByRole<HTMLOptionElement>('option', { name: /crédit/ })
+    const price = model.textContent.split(' · ').at(-1) ?? ''
+    await userEvent.click(within(product).getByRole('button', { name: `Régénérer · ${price}` }))
     await waitFor(() => {
-      expect(calls.some(({ path }) => path.endsWith('/refs/sets/1/generate'))).toBe(true)
+      expect(posted('/refs/product/generate')).toEqual({ model_id: model.value })
     })
-    expect(screen.getByRole('button', { name: /packshot propre · 2 cr/ })).toBeVisible()
+  })
+
+  it('change la tenue pour cette vidéo seulement', async () => {
+    const character = await open()
+    await userEvent.click(within(character).getByRole('button', { name: 'Changer la tenue' }))
+    const create = await within(character).findByRole('button', { name: /Créer la fiche · / })
+    expect(create).toBeDisabled()
+    await userEvent.type(within(character).getByLabelText('Nouvelle tenue'), 'Robe wax bleue')
+    await userEvent.click(create)
+    await waitFor(() => {
+      expect(posted('/refs/character/host/generate')).toMatchObject({ outfit: 'Robe wax bleue' })
+    })
+  })
+
+  it('un talent sans fiche : on la crée dans le projet', async () => {
+    refs.characters = refs.characters.map((item) => ({ ...item, sheet: null }))
+    const character = await open()
+    expect(within(character).getByText('À générer')).toBeVisible()
+    await userEvent.click(await within(character).findByRole('button', { name: /Créer la fiche/ }))
+    await waitFor(() => {
+      expect(posted('/refs/character/host/generate')).not.toHaveProperty('outfit')
+    })
+  })
+
+  it('la taille ne demande aucune mesure : l’IA l’estime d’après la photo', async () => {
+    await open()
+    const locked = screen.getByRole('region', { name: 'Taille' })
+    expect(within(locked).getByText('Approuvez d’abord « Personnage ».')).toBeVisible()
+    expect(await within(locked).findByRole('button', { name: /Créer la fiche · / })).toBeDisabled()
+    cleanup()
+
+    refs.scale.blocker = null
+    await open()
+    const scale = screen.getByRole('region', { name: 'Taille' })
+    expect(within(scale).queryByRole('textbox')).toBeNull()
+    expect(within(scale).getByText(/estime sa taille/)).toBeVisible()
+    await userEvent.click(await within(scale).findByRole('button', { name: /Créer la fiche · / }))
+    await waitFor(() => {
+      expect(posted('/refs/scale/generate')).toHaveProperty('model_id')
+    })
+  })
+
+  it('image en retard : on attend, sans rien demander au client', async () => {
+    const late = job({
+      id: 'job-retard',
+      kind: 'refs.product',
+      status: 'running',
+      progress: 90,
+      progress_message: 'C’est prêt, le fichier arrive. Vous pouvez quitter cette page.',
+    })
+    refs.jobs = [{ kind: 'refs.product', position: null, job: late }]
+    await open()
+    const product = screen.getByRole('region', { name: 'Produit' })
+    expect(within(product).getByText(/le fichier arrive/)).toBeVisible()
+    expect(await within(product).findByRole('button', { name: /Régénérer/ })).toBeDisabled()
+    expect(within(product).queryByRole('button', { name: /Récupérer/ })).toBeNull()
+  })
+
+  it('propose des lieux, puis crée la fiche de celui que le client choisit', async () => {
+    await open()
+    const set = screen.getByRole('region', { name: 'Décor' })
+    expect(within(set).queryByRole('radio')).toBeNull()
+    await userEvent.click(within(set).getByRole('button', { name: 'Proposer des lieux · gratuit' }))
+    // Les propositions arrivent quand la tâche est finie.
+    const places = await within(set).findAllByRole('radio')
+    expect(places).toHaveLength(3)
+    // Une seule fiche par vidéo.
+    const create = within(set).getByRole('button', { name: /Créer la fiche/ })
+    expect(create).toBeDisabled()
+    await userEvent.click(places[2] as HTMLElement)
+    await waitFor(() => {
+      expect(create).toBeEnabled()
+    })
+    await userEvent.click(create)
+    await waitFor(() => {
+      expect(posted('/refs/sets/0/generate')).toMatchObject({ place: 2 })
+    })
   })
 })

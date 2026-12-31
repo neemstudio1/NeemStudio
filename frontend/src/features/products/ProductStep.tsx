@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -23,7 +23,6 @@ import {
   createProduct,
   CURRENCIES,
   formatPrice,
-  MAX_PHOTOS,
   parsePrice,
   startAnalysis,
   useAnalyze,
@@ -57,7 +56,7 @@ function failMessage(error: unknown) {
   toast(error instanceof Error ? error.message : 'L’action a échoué.', 'err')
 }
 
-/** Étape « Produit » : ① photos, ② fiche. La cible & le format sont dans le panneau de droite. */
+/** Étape « Produit » : ① photo, ② fiche. La cible & le format sont dans le panneau de droite. */
 export function ProductStep({ project, readOnly }: { project: Project; readOnly: boolean }) {
   if (project.product_id === null) return <StartProduct project={project} readOnly={readOnly} />
   return <ProductSheet project={project} productId={project.product_id} readOnly={readOnly} />
@@ -211,157 +210,94 @@ function ZoneTitle({ n, title, hint }: { n: number; title: string; hint?: string
   )
 }
 
-// ── ① Photos ────────────────────────────────────────────────────────────────
+// ── ① Photo ─────────────────────────────────────────────────────────────────
 
+/** Une seule photo : c'est elle que l'IA reçoit pour créer la fiche du produit. */
 function PhotoZone({ product, readOnly }: { product: Product; readOnly: boolean }) {
   const setPhotos = useSetPhotos(product.id)
   const importPhotos = useImportPhotos(product.id)
-  const [checked, setChecked] = useState<string[]>([])
-  // Plusieurs envois peuvent finir en même temps : on les enregistre l'un après l'autre.
-  const ids = product.photos.map((photo) => photo.media_id)
-  const latest = useRef(ids)
-  const queue = useRef(Promise.resolve())
-  const photoKey = ids.join(',')
-  useEffect(() => {
-    latest.current = photoKey ? photoKey.split(',') : []
-  }, [photoKey])
+  const [photo] = product.photos
+  const src = photo && (photo.url ?? photo.thumbnail_url)
+  const saving = setPhotos.isPending || importPhotos.isPending
 
   const save = (ids: string[]) => {
     setPhotos.mutate(ids, { onError: failMessage })
   }
-  const addUploaded = (mediaId: string) => {
-    queue.current = queue.current.then(async () => {
-      if (latest.current.length >= MAX_PHOTOS) return
-      try {
-        const updated = await setPhotos.mutateAsync([...latest.current, mediaId])
-        latest.current = updated.photos.map((photo) => photo.media_id)
-      } catch (error) {
-        failMessage(error)
-      }
-    })
-  }
-  const room = MAX_PHOTOS - ids.length
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="zone-photos">
-      <span id="zone-photos" className="sr-only">
-        Photos du produit
+    <section className="flex flex-col gap-3" aria-labelledby="zone-photo">
+      <span id="zone-photo" className="sr-only">
+        Photo du produit
       </span>
-      <ZoneTitle n={1} title="Photos du produit" hint={`${String(MAX_PHOTOS)} au maximum`} />
-      {product.photos.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {product.photos.map((photo, index) => (
-            <li
-              key={photo.media_id}
-              className={`relative overflow-hidden rounded-tile border bg-panel-2 ${index === 0 ? 'border-mark' : 'border-(--card-line)'}`}
-            >
-              {photo.thumbnail_url || photo.url ? (
-                <img
-                  src={photo.thumbnail_url ?? photo.url ?? ''}
-                  alt={`Photo ${String(index + 1)}`}
-                  className="aspect-square w-full object-cover"
+      <ZoneTitle n={1} title="Photo du produit" hint="Une seule, nette et de face" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+        {photo && (
+          <div className="relative w-full shrink-0 overflow-hidden rounded-tile border border-mark bg-panel-2 sm:w-52">
+            {src ? (
+              <img src={src} alt="Produit" className="aspect-square w-full object-cover" />
+            ) : (
+              <div className="aspect-square w-full" />
+            )}
+            {!readOnly && (
+              <div className="absolute right-1.5 bottom-1.5">
+                <IconButton
+                  icon="trash"
+                  size="sm"
+                  label="Retirer la photo"
+                  disabled={saving}
+                  onClick={() => {
+                    save([])
+                  }}
                 />
-              ) : (
-                <div className="aspect-square w-full" />
-              )}
-              {index === 0 && (
-                <Badge variant="top" className="absolute top-2 left-2">
-                  Principale
-                </Badge>
-              )}
-              {!readOnly && (
-                <div className="absolute right-1.5 bottom-1.5 flex gap-1">
-                  {index > 0 && (
-                    <IconButton
-                      icon="bookmark"
-                      size="sm"
-                      label="Choisir comme photo principale"
-                      onClick={() => {
-                        save([photo.media_id, ...ids.filter((id) => id !== photo.media_id)])
-                      }}
-                    />
-                  )}
-                  <IconButton
-                    icon="trash"
-                    size="sm"
-                    label="Retirer cette photo"
-                    onClick={() => {
-                      save(ids.filter((id) => id !== photo.media_id))
-                    }}
-                  />
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!readOnly && room > 0 && (
-        <MediaDropzone
-          kinds={['image']}
-          title={
-            ids.length === 0
-              ? 'Glissez les photos du produit ici ou cliquez pour importer'
-              : 'Ajouter une photo'
-          }
-          onUploaded={(media) => {
-            addUploaded(media.id)
-          }}
-        />
-      )}
-      {!readOnly && product.found_images.length > 0 && (
+              </div>
+            )}
+          </div>
+        )}
+        {!readOnly && (
+          <div className="min-w-0 flex-1">
+            <MediaDropzone
+              kinds={['image']}
+              multiple={false}
+              title={
+                photo
+                  ? 'Remplacer la photo'
+                  : 'Glissez la photo du produit ici ou cliquez pour importer'
+              }
+              onUploaded={(media) => {
+                save([media.id])
+              }}
+            />
+          </div>
+        )}
+      </div>
+      {!readOnly && product.found_images.length > 1 && (
         <div className="flex flex-col gap-2 rounded-tile bg-panel-2 p-3">
           <p className="text-sm text-t2">
-            Images trouvées sur la page : cochez celles à garder (copiées dans votre médiathèque).
+            Images trouvées sur la page : cliquez sur une autre pour remplacer la photo.
           </p>
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {product.found_images.map((url, index) => {
-              const on = checked.includes(url)
-              return (
-                <li key={url}>
-                  <label
-                    className={`relative block cursor-pointer overflow-hidden rounded-control border-2 ${on ? 'border-mark' : 'border-transparent'}`}
-                  >
-                    <img
-                      src={url}
-                      alt={`Image trouvée ${String(index + 1)}`}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="aspect-square w-full object-cover"
-                    />
-                    <input
-                      type="checkbox"
-                      className="absolute top-1.5 left-1.5 size-4 accent-(--mark)"
-                      checked={on}
-                      onChange={() => {
-                        setChecked(on ? checked.filter((u) => u !== url) : [...checked, url])
-                      }}
-                    />
-                  </label>
-                </li>
-              )
-            })}
+            {product.found_images.map((url, index) => (
+              <li key={url}>
+                <button
+                  type="button"
+                  aria-label={`Utiliser l’image ${String(index + 1)}`}
+                  disabled={saving}
+                  className="block w-full overflow-hidden rounded-control border-2 border-transparent hover:border-mark disabled:opacity-60"
+                  onClick={() => {
+                    importPhotos.mutate([url], { onError: failMessage })
+                  }}
+                >
+                  <img
+                    src={url}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="aspect-square w-full object-cover"
+                  />
+                </button>
+              </li>
+            ))}
           </ul>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="download"
-            className="self-start"
-            disabled={checked.length === 0 || checked.length > room || importPhotos.isPending}
-            onClick={() => {
-              importPhotos.mutate(checked, {
-                onSuccess: () => {
-                  setChecked([])
-                },
-                onError: failMessage,
-              })
-            }}
-          >
-            {importPhotos.isPending
-              ? 'Copie des images…'
-              : checked.length > room
-                ? `${String(room)} place(s) restante(s)`
-                : `Garder ${String(checked.length)} image(s)`}
-          </Button>
         </div>
       )}
     </section>

@@ -80,6 +80,11 @@ llm:
     max_tokens: "{max_tokens}"
     temperature: "{temperature}" # à supprimer si le modèle refuse ce réglage
   system: message                # message | field (alors utiliser {system} dans body)
+  # Facultatif : message avec des images (WebP, {data} en base64). Par défaut, la forme d'OpenAI :
+  with_images:
+    message: {role: "{role}", content: "{parts}"}
+    text: {type: text, text: "{content}"}
+    image: {type: image_url, image_url: {url: "data:image/webp;base64,{data}"}}
   # Facultatif : réponse JSON garantie par l'agrégateur
   schema_body:
     response_format:

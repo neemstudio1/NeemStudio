@@ -25,6 +25,15 @@ TRANSITIONS: dict[JobStatus, frozenset[JobStatus]] = {
 # Attentes avant chaque relance automatique : 1 essai + 3 relances.
 RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=5))
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
+# Résultat prêt et payé, mais pas encore livré par l'agrégateur : le worker retourne le chercher
+# seul, d'abord souvent puis toutes les 10 minutes. Le client n'a rien à faire.
+SAVE_DELAYS = (
+    *(timedelta(seconds=10), timedelta(seconds=30), timedelta(minutes=1)),
+    *(timedelta(minutes=2), timedelta(minutes=5), timedelta(minutes=10)),
+)
+SAVE_MAX = timedelta(hours=24)
+# Barre de progression quand il ne reste qu'à recevoir le résultat.
+READY_PROGRESS = 90
 
 
 class EventType(StrEnum):

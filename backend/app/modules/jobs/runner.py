@@ -34,7 +34,16 @@ from app.modules.jobs import slots
 from app.modules.jobs.events import publish
 from app.modules.jobs.models import Job
 from app.modules.jobs.registry import JOB_HANDLERS, Finish, JobHandler, Output, Submission
-from app.modules.jobs.rules import ACTIVE, MAX_ATTEMPTS, RETRY_DELAYS, EventType, JobStatus
+from app.modules.jobs.rules import (
+    ACTIVE,
+    MAX_ATTEMPTS,
+    READY_PROGRESS,
+    RETRY_DELAYS,
+    SAVE_DELAYS,
+    SAVE_MAX,
+    EventType,
+    JobStatus,
+)
 from app.modules.jobs.schemas import JobOut
 from app.modules.jobs.service import RESULT_NOT_SAVED, busy_key, change_status
 from app.modules.media.rules import MediaKind
@@ -352,18 +361,28 @@ class JobRun:
             detail = getattr(exc, "detail", None) or type(exc).__name__
             logger.warning("job_result_not_saved", job_id=str(self.job.id), detail=detail)
             followable = self.job.provider_job_id is not None
-            if followable and self.job.attempts < MAX_ATTEMPTS:
-                delay = RETRY_DELAYS[max(self.job.attempts, 1) - 1]
+            if followable and self._worth_waiting(exc):
+                step = min(max(self.job.attempts, 1), len(SAVE_DELAYS))
                 await self._postpone(
-                    delay, "Enregistrement du résultat", attempts=self.job.attempts + 1
+                    SAVE_DELAYS[step - 1],
+                    "C’est prêt, le fichier arrive. Vous pouvez quitter cette page.",
+                    attempts=self.job.attempts + 1,
+                    progress=max(self.job.progress, READY_PROGRESS),
                 )
                 return
             await self._fail(
-                RESULT_NOT_SAVED if followable else "result_lost",
-                "Le résultat n’a pas pu être enregistré. Relancez la tâche.",
+                "result_lost",  # Relancer fera une nouvelle génération
+                "Le service d’IA n’a pas livré le résultat. Relancez la tâche.",
                 detail,
-                provider_cost_usd=None if followable else self._cost(result.real_cost),
+                provider_cost_usd=self._cost(result.real_cost),
             )
+
+    def _worth_waiting(self, error: Exception) -> bool:
+        """Un fichier illisible ou trop lourd le restera : 4 essais. Une panne (agrégateur, notre
+        stockage, réseau) finit par passer : on attend jusqu'à SAVE_MAX."""
+        if isinstance(error, AppError) and not getattr(error, "retryable", False):
+            return self.job.attempts < MAX_ATTEMPTS
+        return datetime.now(UTC) - (self.job.started_at or self.job.created_at) < SAVE_MAX
 
     def _cost(self, amount: Decimal | None) -> Decimal | None:
         """Cumul des essais."""

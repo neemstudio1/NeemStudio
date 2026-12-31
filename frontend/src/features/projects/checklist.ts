@@ -13,7 +13,7 @@ export function checklistOf(data: StepData): { label: string; done: boolean }[] 
   return [{ label: 'Notes (facultatif)', done: notesOf(data).trim() !== '' }]
 }
 
-/** Étape Produit : ce que la validation exige (au moins 1 photo, nom, durée, ratio). */
+/** Étape Produit : ce que la validation exige (une photo, nom, durée, ratio). */
 export function productChecklist(
   project: Project,
   product: Product | undefined,

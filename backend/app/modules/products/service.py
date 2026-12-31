@@ -2,11 +2,12 @@
 
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import delete, func, select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -26,15 +27,16 @@ from app.modules.media.storage import StorageBackend
 from app.modules.products import analysis as sheet
 from app.modules.products.analysis import GUARDED, guarded
 from app.modules.products.fetch import ReadFailedError, fetch, new_client, normalize_url
-from app.modules.products.models import Product, ProductMedia
+from app.modules.products.models import Product
 from app.modules.products.rules import (
     FAILURE_MESSAGES,
     LISTS,
-    MAX_PHOTOS,
+    PHOTO_SLOTS,
     FailureReason,
     ItemSource,
     ItemStatus,
     PriceStatus,
+    ProductSlot,
 )
 from app.modules.products.schemas import (
     AnalyzeIn,
@@ -72,27 +74,16 @@ async def _get(
     return product
 
 
-async def _photos(
-    db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, product: Product
-) -> list[Photo]:
-    rows = (
-        await db.execute(
-            select(ProductMedia.position, ProductMedia.media_id)
-            .where(ProductMedia.product_id == product.id)
-            .order_by(ProductMedia.position)
-        )
-    ).all()
-    medias = await media_service.list_media(db, ctx, [media_id for _, media_id in rows])
-    signed = {s.media.id: s for s in await media_service.sign(storage, medias)}
+async def _photos(db: AsyncSession, storage: StorageBackend, product: Product) -> list[Photo]:
+    signed = await media_service.sign(storage, await photos_of(db, product.id))
     return [
         Photo(
-            media_id=media_id,
-            position=position,
-            url=signed[media_id].url,
-            thumbnail_url=signed[media_id].thumbnail_url,
+            media_id=s.media.id,
+            position=PHOTO_SLOTS.index(ProductSlot(s.media.product_slot or "")),
+            url=s.url,
+            thumbnail_url=s.thumbnail_url,
         )
-        for position, media_id in rows
-        if media_id in signed
+        for s in signed
     ]
 
 
@@ -113,7 +104,7 @@ async def detail(
         price_currency=product.price_currency,
         price_status=product.price_status,
         **lists,
-        photos=await _photos(db, ctx, storage, product),
+        photos=await _photos(db, storage, product),
         found_images=product.found_images,
         source_url=product.source_url,
         extraction_method=product.extraction_method,
@@ -148,10 +139,7 @@ async def list_products(
 ) -> list[ProductSummary]:
     """Produits de l'espace, du plus récent au plus ancien, avec leur photo principale."""
     statement = scoped(
-        select(Product, ProductMedia.media_id)
-        .outerjoin(
-            ProductMedia, (ProductMedia.product_id == Product.id) & (ProductMedia.position == 0)
-        )
+        select(Product)
         .where(Product.deleted_at.is_(None), Product.name != "")
         .order_by(Product.updated_at.desc(), Product.id)
         .limit(LIST_LIMIT),
@@ -160,18 +148,26 @@ async def list_products(
     if query:
         pattern = f"%{query.strip()}%"
         statement = statement.where(Product.name.ilike(pattern) | Product.brand_name.ilike(pattern))
-    rows = (await db.execute(statement)).all()
-    medias = await media_service.list_media(db, ctx, [m for _, m in rows if m])
-    signed = {s.media.id: s for s in await media_service.sign(storage, medias)}
+    found = list(await db.scalars(statement))
+    medias = await db.scalars(
+        select(Media).where(
+            Media.product_id.in_([product.id for product in found]),
+            Media.product_slot == ProductSlot.PHOTO_1,
+        )
+    )
+    photos = {
+        s.media.product_id: s.thumbnail_url or s.url
+        for s in await media_service.sign(storage, medias.all())
+    }
     return [
         ProductSummary(
             id=product.id,
             name=product.name,
             brand_name=product.brand_name,
-            photo_url=(signed[m].thumbnail_url or signed[m].url) if m in signed else None,
+            photo_url=photos.get(product.id),
             updated_at=product.updated_at,
         )
-        for product, m in rows
+        for product in found
     ]
 
 
@@ -324,58 +320,88 @@ async def set_photos(
     product_id: uuid.UUID,
     media_ids: list[uuid.UUID],
 ) -> ProductOut:
-    """Remplace les photos, dans l'ordre donné : la première est la principale."""
-    if len(set(media_ids)) != len(media_ids):
-        raise AppError("photo_duplicate", "La même photo est en double.", 422)
+    """Remplace la photo du produit ; une liste vide la retire."""
     product = await _get(db, ctx, product_id, lock=True)
-    await _images(db, ctx, media_ids)
-    taken = await db.scalar(
-        select(func.count())
-        .select_from(ProductMedia)
-        .where(ProductMedia.media_id.in_(media_ids), ProductMedia.product_id != product.id)
-    )
-    if taken:
+    images = {m.id: m for m in await _images(db, ctx, media_ids)}
+    if any(m.product_id not in (None, product.id) for m in images.values()):
         raise AppError("photo_taken", "Cette photo appartient déjà à un autre produit.", 409)
-    await db.execute(delete(ProductMedia).where(ProductMedia.product_id == product.id))
-    await db.flush()
-    db.add_all(
-        ProductMedia(product_id=product.id, position=position, media_id=media_id)
-        for position, media_id in enumerate(media_ids)
-    )
-    product.updated_at = datetime.now(UTC)
-    await db.flush()
+    if any(m.talent_id or m.product_slot == ProductSlot.SHEET for m in images.values()):
+        raise AppError("photo_invalid", "Choisissez une vraie photo du produit.", 422)
+    await _use_photo(db, product, images[media_ids[0]] if media_ids else None)
     return await detail(db, ctx, storage, product)
 
 
-async def photo_ids(db: AsyncSession, product_id: uuid.UUID) -> list[uuid.UUID]:
+async def _use_photo(db: AsyncSession, product: Product, photo: Media | None) -> None:
+    """Pose la photo du produit. L'ancienne quitte sa place mais reste dans la médiathèque ; la
+    taille, estimée d'après elle, est oubliée."""
+    await db.execute(
+        update(Media)
+        .where(Media.product_id == product.id, Media.product_slot != ProductSlot.SHEET)
+        .values(product_id=None, product_slot=None)
+    )
+    if photo is not None:
+        photo.product_id, photo.product_slot = product.id, ProductSlot.PHOTO_1
+    product.height_cm = product.width_cm = None
+    product.updated_at = datetime.now(UTC)
+    await db.flush()
+
+
+async def photos_of(db: AsyncSession, product_id: uuid.UUID) -> list[Media]:
+    """La photo du produit (liste vide s'il n'en a pas)."""
     return list(
         await db.scalars(
-            select(ProductMedia.media_id)
-            .where(ProductMedia.product_id == product_id)
-            .order_by(ProductMedia.position)
+            select(Media)
+            .where(Media.product_id == product_id, Media.product_slot.in_(PHOTO_SLOTS))
+            .order_by(Media.product_slot)
         )
     )
 
 
-async def copy_images(
+async def keep_size(
+    db: AsyncSession, product_id: uuid.UUID, height: Decimal, width: Decimal
+) -> tuple[Decimal, Decimal]:
+    """Note la taille estimée. La première reste : toutes les vidéos du produit ont la même."""
+    product = await db.get_one(Product, product_id, with_for_update=True)
+    if product.height_cm is None or product.width_cm is None:
+        product.height_cm, product.width_cm = height, width
+        await db.flush()
+    return product.height_cm, product.width_cm
+
+
+async def sheet_of(db: AsyncSession, product_id: uuid.UUID) -> Media | None:
+    """La fiche des neuf vues du produit, si elle est faite."""
+    media: Media | None = await db.scalar(
+        select(Media).where(Media.product_id == product_id, Media.product_slot == ProductSlot.SHEET)
+    )
+    return media
+
+
+async def keep_sheet(db: AsyncSession, product_id: uuid.UUID, media: Media) -> None:
+    """Range la nouvelle fiche du produit. L'ancienne quitte sa place mais reste : un autre projet
+    a pu l'approuver."""
+    await db.scalar(select(Product.id).where(Product.id == product_id).with_for_update())
+    old = await sheet_of(db, product_id)
+    if old is not None:
+        old.product_id = old.product_slot = None
+        await db.flush()
+    media.product_id, media.product_slot = product_id, ProductSlot.SHEET
+    await db.flush()
+
+
+async def copy_image(
     db: AsyncSession,
     storage: StorageBackend,
     product: Product,
     urls: list[str],
     *,
     created_by: uuid.UUID | None,
-    room: int,
     strict: bool,
-) -> list[uuid.UUID]:
-    """Télécharge des images d'un autre site, les copie dans notre stockage (médiathèque) et les
-    ajoute aux photos du produit, à la suite. S'arrête quand `room` images sont copiées.
-    strict : une image illisible est une erreur ; sinon elle est passée."""
-    start = len(await photo_ids(db, product.id))
-    created: list[uuid.UUID] = []
+) -> uuid.UUID | None:
+    """Copie dans notre stockage (médiathèque) la première image lisible de cette liste, venue d'un
+    autre site : elle devient la photo du produit. strict : une image illisible est une erreur ;
+    sinon on essaie la suivante."""
     async with new_client() as client:
         for url in dict.fromkeys(urls):
-            if len(created) >= room:
-                break
             try:
                 file = await fetch(
                     client, url, max_bytes=MAX_SIZE[MediaKind.IMAGE], accept="image/*"
@@ -405,15 +431,9 @@ async def copy_images(
                     raise
                 logger.warning("product_image_failed", error=type(exc).__name__)
                 continue
-            created.append(media.id)
-    db.add_all(
-        ProductMedia(product_id=product.id, position=start + i, media_id=media_id)
-        for i, media_id in enumerate(created)
-    )
-    if created:
-        product.updated_at = datetime.now(UTC)
-    await db.flush()
-    return created
+            await _use_photo(db, product, media)
+            return media.id
+    return None
 
 
 async def import_images(
@@ -423,18 +443,13 @@ async def import_images(
     product_id: uuid.UUID,
     urls: list[str],
 ) -> tuple[ProductOut, list[uuid.UUID]]:
-    """Copie dans notre stockage les images trouvées que l'utilisateur a cochées, et les ajoute
-    aux photos. Renvoie aussi les médias créés (miniatures à planifier après le commit)."""
+    """L'image trouvée sur la page que l'utilisateur a choisie devient la photo du produit.
+    Renvoie aussi le média créé (miniature à planifier après le commit)."""
     product = await _get(db, ctx, product_id, lock=True)
     if any(url not in product.found_images for url in urls):
         raise AppError("image_unknown", "Cette image ne vient pas de la page analysée.", 422)
-    urls = list(dict.fromkeys(urls))
-    if len(await photo_ids(db, product.id)) + len(urls) > MAX_PHOTOS:
-        raise AppError("too_many_photos", f"{MAX_PHOTOS} photos au maximum.", 422)
-    created = await copy_images(
-        db, storage, product, urls, created_by=ctx.user.id, room=len(urls), strict=True
-    )
-    return await detail(db, ctx, storage, product), created
+    created = await copy_image(db, storage, product, urls, created_by=ctx.user.id, strict=True)
+    return await detail(db, ctx, storage, product), [created] if created else []
 
 
 # ── Analyse ─────────────────────────────────────────────────────────────────
@@ -511,13 +526,7 @@ async def missing_for_step(db: AsyncSession, project: Project) -> list[str]:
     if product is None:
         missing += ["Au moins une photo du produit", "Nom du produit"]
     else:
-        photos = await db.scalar(
-            select(func.count())
-            .select_from(ProductMedia)
-            .join(Media, Media.id == ProductMedia.media_id)
-            .where(ProductMedia.product_id == product.id, Media.deleted_at.is_(None))
-        )
-        if not photos:
+        if not await photos_of(db, product.id):
             missing.append("Au moins une photo du produit")
         if not product.name.strip():
             missing.append("Nom du produit")

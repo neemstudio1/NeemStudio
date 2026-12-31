@@ -1,7 +1,11 @@
-"""Produits : la fiche (avec la dernière lecture de son lien) et ses photos."""
+"""Produits : la fiche, avec la dernière lecture de son lien.
+
+Ses photos et sa fiche des neuf vues sont dans media (media.product_id, media.product_slot).
+"""
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -10,10 +14,9 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
-    SmallInteger,
+    Numeric,
     String,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -21,7 +24,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamps, UUIDPrimaryKey, enum_check
 from app.modules.products.rules import (
-    MAX_PHOTOS,
     PAGE_TEXT_MAX,
     ExtractionMethod,
     FailureReason,
@@ -39,6 +41,7 @@ class Product(UUIDPrimaryKey, Timestamps, Base):
         CheckConstraint("price_amount >= 0", name="price_positive"),
         CheckConstraint("price_currency ~ '^[A-Z]{3}$'", name="price_currency_iso"),
         CheckConstraint(f"char_length(page_text) <= {PAGE_TEXT_MAX}", name="page_text_max"),
+        CheckConstraint("height_cm > 0 AND width_cm > 0", name="size_positive"),
         # Liste « Choisir un produit existant » ; sert aussi d'index à workspace_id.
         Index("ix_products_workspace_id_updated_at", "workspace_id", "updated_at"),
         # Même lien lu récemment dans l'espace : on reprend le texte.
@@ -58,6 +61,9 @@ class Product(UUIDPrimaryKey, Timestamps, Base):
     price_status: Mapped[PriceStatus] = mapped_column(
         String(12), server_default=PriceStatus.TO_CONFIRM.value
     )
+    # Taille estimée par l'IA d'après la photo (fiche de taille, étape Références).
+    height_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    width_cm: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
     # Listes de la fiche (promesses, ingrédients, bénéfices, allégations, objections, avis) :
     # {"claims": [{"id", "text", "status", "reason", "source"}], …}. Voir schemas.Item.
     analysis: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
@@ -85,23 +91,3 @@ class Product(UUIDPrimaryKey, Timestamps, Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
-class ProductMedia(Base):
-    """Association Product — Media : les photos gardées, la position 0 est la principale.
-
-    Pas de workspace_id : toujours lue via son produit, lui-même filtré par l'espace.
-    """
-
-    __tablename__ = "product_media"
-    __table_args__ = (
-        CheckConstraint(f"position BETWEEN 0 AND {MAX_PHOTOS - 1}", name="position_range"),
-        # Une photo appartient à un seul produit.
-        UniqueConstraint("media_id"),
-    )
-
-    product_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
-    )
-    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
-    media_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("media.id", ondelete="CASCADE"))

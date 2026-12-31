@@ -23,6 +23,10 @@ llm:
       maxOutputTokens: "{max_tokens}"
   system: field
   message: {role: "{role}", parts: [{text: "{content}"}]}
+  with_images:
+    message: {role: "{role}", parts: "{parts}"}
+    text: {text: "{content}"}
+    image: {inlineData: {mimeType: image/webp, data: "{data}"}}
   roles: {assistant: model}
   # Réponse JSON conforme au schéma, garantie par l'API.
   schema_body:

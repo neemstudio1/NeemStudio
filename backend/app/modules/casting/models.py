@@ -62,11 +62,15 @@ class ProjectVoice(Base):
 
 
 class MediaReference(UUIDPrimaryKey, Base):
-    """Une image de référence du projet : photo du produit, talent avec le produit, décor.
+    """Une fiche de référence du projet : personnage, produit, taille ou décor.
 
     Appartient à un seul projet, contient un seul média, ajoutée par un seul utilisateur.
-    approved_at : rempli pour toutes les lignes d'un bloc quand il est approuvé ; changer une
-    image du bloc l'efface. J18 joint ces images à chaque plan généré.
+    approved_at : rempli quand la fiche est approuvée ; une nouvelle image l'efface. J18 joint ces
+    fiches à chaque plan généré.
+
+    La fiche d'un talent et celle d'un produit leur appartiennent (media.talent_id,
+    media.product_id) : le projet n'en garde une ligne qu'à l'approbation, ou pour une tenue
+    propre au projet.
     """
 
     __tablename__ = "media_references"
@@ -76,8 +80,8 @@ class MediaReference(UUIDPrimaryKey, Base):
         UniqueConstraint(
             "project_id", "kind", "position", name="uq_media_references_project_kind_position"
         ),
-        # Une image n'apparaît qu'une fois dans un projet ; la même photo produit peut servir
-        # dans plusieurs projets du même produit.
+        # Une image n'apparaît qu'une fois dans un projet ; la fiche d'un produit sert dans toutes
+        # ses vidéos.
         UniqueConstraint("project_id", "media_id", name="uq_media_references_project_media"),
     )
 
@@ -87,7 +91,7 @@ class MediaReference(UUIDPrimaryKey, Base):
     media_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("media.id", ondelete="CASCADE"))
     kind: Mapped[RefKind] = mapped_column(String(15))
     label: Mapped[str] = mapped_column(String(LABEL_MAX))
-    # Ordre dans le bloc ; pour un décor, son rang dans le profil du Studio.
+    # Rang du rôle ou du décor dans le profil du Studio ; 0 pour le produit et la taille.
     position: Mapped[int] = mapped_column(SmallInteger)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(

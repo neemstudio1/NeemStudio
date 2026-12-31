@@ -36,6 +36,22 @@ class ItemSource(StrEnum):
     USER = "user"
 
 
+class ProductSlot(StrEnum):
+    """Place d'un média du produit (colonne media.product_slot)."""
+
+    PHOTO_1 = "photo_1"  # la photo du produit
+    # Anciennes places, du temps des quatre photos : plus utilisées.
+    PHOTO_2 = "photo_2"
+    PHOTO_3 = "photo_3"
+    PHOTO_4 = "photo_4"
+    # Fiche du produit : neuf vues sur une seule image, reprise dans toutes ses vidéos.
+    SHEET = "sheet"
+
+
+# Un produit a une seule photo : affichée partout, et envoyée à l'IA pour créer sa fiche.
+PHOTO_SLOTS = (ProductSlot.PHOTO_1,)
+
+
 class Goal(StrEnum):
     """Objectif du projet (panneau « Cible & format »)."""
 
@@ -47,7 +63,9 @@ class Goal(StrEnum):
 # Listes de la fiche, rangées dans products.analysis, dans l'ordre d'affichage.
 LISTS = ("promise", "ingredients", "benefits", "claims", "objections", "reviews")
 
-MAX_PHOTOS = 4
+MAX_PHOTOS = len(PHOTO_SLOTS)
+# Mesures en cm : du petit flacon au meuble.
+SIZE_MAX_CM = 1000
 MAX_FOUND_IMAGES = 12
 MAX_ITEMS = 30  # par liste
 PAGE_TEXT_MAX = 40_000
