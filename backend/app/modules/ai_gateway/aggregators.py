@@ -20,8 +20,9 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 Scalar = str | int | float | bool | None
 
 MEDIA_VARIABLES = {
-    *("prompt", "image", "images", "end_image", "n", "seed"),
-    *("ratio", "duration", "resolution", "audio", "webhook_url"),
+    *("prompt", "images", "n", "seed"),
+    # audio : l'adresse de la voix enregistrée ; audios : la même, dans une liste.
+    *("ratio", "duration", "resolution", "audio", "audios", "webhook_url"),
     # Voix : texte à dire, voix du fournisseur, langue, vitesse.
     *("text", "voice", "language", "speed"),
 }
@@ -176,8 +177,18 @@ class Llm(Section):
 class Price(Section):
     """Tarif public, utilisé quand l'agrégateur n'annonce pas ce qu'il facture."""
 
-    per: Literal["request", "image", "second"]
+    per: Literal["request", "image", "second", "character"]
     amount: Decimal | dict[str, Decimal]  # un montant, ou un par résolution
+
+
+class VoiceInput(Section):
+    """La voix enregistrée que reçoit un modèle vidéo."""
+
+    # Comment le prompt la désigne, ex. « @Audio1 ». Absent : elle devient la bande-son, sans nom.
+    name: str | None = None
+    # Durées acceptées, en secondes.
+    min_s: float = 0
+    max_s: float | None = None
 
 
 class ModelSpec(Section):
@@ -190,6 +201,12 @@ class ModelSpec(Section):
     # Valeurs libres, utilisables dans les adresses.
     vars: dict[str, str] = {}
     max_images: int | None = None
+    # Comment le prompt désigne la n-ième image de référence.
+    image_name: str = "image {n}"
+    voice: VoiceInput = VoiceInput()
+    # Forme de chaque élément des listes images et audios, si ce n'est pas l'adresse seule :
+    # {images: {nom: "image{n}", url: "{url}"}}
+    items: dict[Literal["images", "audios"], dict[str, Any]] = {}
     unit_price: Decimal | None = None
     # Coût annoncé dans la réponse de ce modèle seulement (sinon : jobs.cost, puis price).
     cost: Cost | None = None
@@ -203,6 +220,10 @@ class ModelSpec(Section):
         templates = [self.body, self.with_images.body if self.with_images else {}]
         known = MEDIA_VARIABLES | {"model", *self.vars}
         unknown = {*placeholders(templates)} - known | {*self.values} - MEDIA_VARIABLES
+        if unknown:
+            raise ValueError(f"variables inconnues : {', '.join(sorted(unknown))}")
+        unknown = {*placeholders(list(self.items.values()))} - {"n", "url"}
+        unknown |= {*placeholders(self.image_name)} - {"n"}
         if unknown:
             raise ValueError(f"variables inconnues : {', '.join(sorted(unknown))}")
         if any(":" not in str(ratio) for ratio in self.values.get("ratio", [])):

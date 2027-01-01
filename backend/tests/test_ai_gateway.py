@@ -98,9 +98,12 @@ models:
     vars: {app: studio/film, route: "studio/film/{resolution}"}
     body:
       prompt: "{prompt}"
-      image_url: "{image}"
+      image_urls: "{images}"
       duration: "{duration}"
-      audio: "{audio}"
+      voices: "{audios}"
+    items: {audios: {name: "voix{n}", url: "{url}"}}
+    voice: {name: "@voix1", min_s: 2, max_s: 10}
+    max_images: 3
     values: {duration: {5: "5", 8: "8"}, resolution: {720p: standard, 1080p: pro}}
     unit_price: 0.02
     price: {per: second, amount: {720p: 0.08, 1080p: 0.12}}
@@ -139,7 +142,7 @@ models:
   film-x:
     body:
       model: "{model}"
-      input: {text: "{prompt}", first: "{image}", last: "{end_image}", size: "{ratio}"}
+      input: {text: "{prompt}", first: "{images}", size: "{ratio}"}
     values: {ratio: {"9:16": portrait}}
 """,
 )
@@ -236,7 +239,7 @@ def sent(route: respx.Route) -> Any:
 
 
 async def submit(provider: VideoProvider) -> ProviderJob:
-    return await provider.generate(PROMPT, IMAGE, duration_s=5, ratio="9:16")
+    return await provider.generate(PROMPT, [IMAGE], duration_s=5, ratio="9:16")
 
 
 # ── Dépôt ────────────────────────────────────────────────────────────────────
@@ -250,15 +253,14 @@ async def test_depot_suit_la_description(api: respx.MockRouter, video: HttpVideo
     assert route.calls.last.request.headers["authorization"] == "Key cle-baobab"
     assert sent(route) == {
         "prompt": PROMPT,
-        "image_url": IMAGE.url,
+        "image_urls": [IMAGE.url],
         "duration": "5",
-        "audio": False,
     }
 
 
 async def test_adresse_selon_la_resolution(api: respx.MockRouter, video: HttpVideoProvider) -> None:
     api.post("https://baobab.test/studio/film/pro").respond(json={"request_id": "r"})
-    result = await video.generate(PROMPT, IMAGE, duration_s=8, ratio="9:16", resolution="1080p")
+    result = await video.generate(PROMPT, [IMAGE], duration_s=8, ratio="9:16", resolution="1080p")
     assert result.planned_cost == Decimal("0.96")
 
 
@@ -290,7 +292,7 @@ async def test_images_envoyees_dans_la_demande(
         "model": "film-x",
         "input": {
             "text": PROMPT,
-            "first": f"data:image/png;base64,{base64.b64encode(b'pixels').decode()}",
+            "first": [f"data:image/png;base64,{base64.b64encode(b'pixels').decode()}"],
             "size": "portrait",
         },
     }
@@ -355,14 +357,16 @@ async def test_depot_sans_reponse_pas_paye_deux_fois(
     [
         {"duration_s": 7},
         {"duration_s": 5, "resolution": "4k"},
-        {"duration_s": 5, "end_image": IMAGE},
+        {"duration_s": 5, "refs": [IMAGE] * 4},
+        {"duration_s": 5, "voice": MediaRef("https://stockage.test/v.mp3", 1.5)},
+        {"duration_s": 5, "voice": MediaRef("https://stockage.test/v.mp3", 12)},
     ],
 )
 async def test_demande_impossible_refusee_avant_l_appel(
     api: respx.MockRouter, video: HttpVideoProvider, options: dict[str, Any]
 ) -> None:
     with pytest.raises(ProviderInvalidInput):
-        await video.generate(PROMPT, IMAGE, ratio="9:16", **options)
+        await video.generate(PROMPT, **({"refs": [IMAGE], "ratio": "9:16"} | options))
     assert not api.calls
 
 
@@ -899,6 +903,54 @@ async def test_fal_chaque_modele_d_image(fal: Settings, model: ModelEntry) -> No
     done = await provider.refresh(job)
     assert done.status is JobStatus.SUCCEEDED
     assert done.real_cost == model.provider_cost_usd  # le même coût des deux côtés
+
+
+FAL_VIDEOS = [m for m in CATALOG.models if m.kind is ModelKind.VIDEO_REF]
+VOICE = MediaRef("https://stockage.test/voix.mp3?token=secret", 4)
+
+
+def _names(value: Any) -> set[str]:
+    """Clés d'un corps de demande qui portent ce fichier."""
+    return {key for key, sent in value.items() if VOICE.url in json.dumps(sent)}
+
+
+@respx.mock
+@pytest.mark.parametrize("model", FAL_VIDEOS, ids=lambda m: f"{m.name} {m.quality}")
+async def test_fal_chaque_modele_video(fal: Settings, model: ModelEntry) -> None:
+    """Fiches, voix et prompt dans une seule demande, à la qualité choisie et au prix annoncé."""
+    provider = build_provider(model.kind, model.provider_ref, fal)
+    assert isinstance(provider, HttpVideoProvider)
+    endpoint = (model.provider_ref or "").removeprefix("fal:")
+    assert endpoint in (model.source_url or "")
+    app = "/".join(endpoint.split("/")[:2])
+    submit_route = respx.post(f"{FAL}/{endpoint}").respond(json={"request_id": "r1"})
+    respx.get(f"{FAL}/{app}/requests/r1/status").respond(json={"status": "COMPLETED"})
+    respx.get(f"{FAL}/{app}/requests/r1").respond(
+        json={"video": {"url": "https://v3.fal.test/a.mp4"}}
+    )
+    quality = str(model.quality)
+    durations = model.durations_s or []
+    for ratio in ("9:16", "1:1", "4:5", "16:9"):
+        for seconds in (min(durations), max(durations)):
+            await provider.generate(
+                PROMPT, [IMAGE] * 5, duration_s=seconds, ratio=ratio, resolution=quality
+            )
+            sent = json.loads(submit_route.calls.last.request.content)
+            assert int(sent["duration"]) == seconds and not _names(sent)
+            # Le 4:5 n'existe chez aucun : demandé en 3:4, recadré au montage.
+            assert sent["aspect_ratio"] == ("3:4" if ratio == "4:5" else ratio)
+    job = await provider.generate(
+        PROMPT, [IMAGE] * 2, VOICE, duration_s=5, ratio="9:16", resolution=quality
+    )
+    sent = json.loads(submit_route.calls.last.request.content)
+    assert sent["prompt"] == PROMPT and len(_names(sent)) == 1
+    assert json.dumps(sent).count(IMAGE.url) == 2
+    assert sent["resolution"].lower() in (quality, {"720p": "768p"}.get(quality))
+    if model.provider == "MiniMax":  # notre voix, gardée telle quelle
+        assert sent["target_audio_url"] == VOICE.url
+    done = await provider.refresh(job)
+    assert (done.status, done.output_urls) == (JobStatus.SUCCEEDED, ("https://v3.fal.test/a.mp4",))
+    assert done.real_cost == 5 * (model.provider_cost_usd or 0)  # le même coût des deux côtés
 
 
 @respx.mock

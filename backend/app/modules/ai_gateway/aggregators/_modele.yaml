@@ -99,18 +99,24 @@ llm:
   # cost: usage.cost             # si l'agrégateur annonce le coût en dollars
 
 # ── Modèles ─────────────────────────────────────────────────────────────────
-# Variables : model, prompt, ratio ; image : images, n, seed ; vidéo : image, end_image, duration,
-# resolution, audio
+# Variables : model, prompt, ratio, images ; image : n, seed ; vidéo : duration, resolution, et la
+# voix enregistrée : audio (son adresse) ou audios (la même, dans une liste)
 models:
   exemple-video:
     body:
       prompt: "{prompt}"
-      image_url: "{image}"
-      last_image_url: "{end_image}"
+      references: "{images}"
       seconds: "{duration}"
       size: "{ratio}"
       quality: "{resolution}"
-      sound: "{audio}"
+      voice_url: "{audio}"
+    max_images: 10
+    image_name: "@Image{n}"      # comment le prompt désigne la n-ième image
+    # Comment le prompt désigne la voix (à supprimer si elle devient la bande-son), et sa durée
+    voice: {name: "@Audio1", min_s: 2, max_s: 15}
+    # Facultatif : forme de chaque élément de images et audios, si l'adresse seule ne suffit pas
+    items:
+      images: {name: "image{n}", url: "{url}"}
     # Valeurs acceptées. Liste : telles quelles. Table : « la nôtre : celle de l'agrégateur ».
     # La première résolution est celle par défaut. Garder les guillemets autour de "9:16".
     values:
@@ -118,7 +124,7 @@ models:
       ratio: {"9:16": portrait, "16:9": landscape}
       resolution: [720p, 1080p]
     # Tarif public, utilisé si l'agrégateur n'annonce pas ce qu'il facture :
-    # per = request | image | second ; amount = un montant, ou un par résolution
+    # per = request | image | second | character ; amount = un montant, ou un par résolution
     price: {per: second, amount: {720p: 0.08, 1080p: 0.12}}
 
   exemple-image:

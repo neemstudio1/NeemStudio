@@ -30,21 +30,27 @@ async def change_status(db: AsyncSession, job: Job, to: JobStatus) -> None:
     current = JobStatus(job.status)
     if to not in TRANSITIONS[current]:
         raise AppError("job_transition", "Cette action n’est plus possible pour cette tâche.", 409)
+    job.status = to
+    if to in (JobStatus.PENDING, JobStatus.RUNNING):
+        job.finished_at = None
+        job.next_run_at = job.next_run_at or datetime.now(UTC)
+    else:
+        job.finished_at = datetime.now(UTC)
+        job.next_run_at = None
+        job.progress_message = None
+        if to is JobStatus.SUCCEEDED:
+            job.progress = 100
+    handler = JOB_HANDLERS.get(job.kind)
+    if handler and handler.changed:
+        # Avant les crédits : partout, le projet se verrouille avant le compte de crédits.
+        await db.flush()
+        await handler.changed(db, job)
     if to is JobStatus.SUCCEEDED:
         await credits.capture(db, job)
     elif to in (JobStatus.FAILED, JobStatus.CANCELLED):
         await credits.release(db, job)
     elif current is JobStatus.FAILED and job.credits_estimated > 0:  # Relancer
         await credits.reserve(db, job, await _reason(db, job))
-    job.status = to
-    if to in (JobStatus.PENDING, JobStatus.RUNNING):
-        job.finished_at = None
-    else:
-        job.finished_at = datetime.now(UTC)
-        job.next_run_at = None
-        job.progress_message = None
-    if to is JobStatus.SUCCEEDED:
-        job.progress = 100
 
 
 def forget_provider(job: Job) -> None:
@@ -170,7 +176,6 @@ async def retry_job(db: AsyncSession, ctx: WorkspaceContext, job_id: uuid.UUID) 
         forget_provider(job)
     job.error_code = job.error_message = None
     job.attempts = job.progress = 0
-    job.next_run_at = datetime.now(UTC)
     await db.flush()
     return JobOut.of(job)
 

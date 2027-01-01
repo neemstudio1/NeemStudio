@@ -46,9 +46,10 @@ def can_validate(step: ProjectStep, project: Project, data: dict[str, Any]) -> b
 
 
 def validate(
-    project: Project, steps: Steps, step: ProjectStep, by: uuid.UUID, at: datetime
+    project: Project, steps: Steps, step: ProjectStep, by: uuid.UUID | None, at: datetime
 ) -> bool:
-    """Valide l'étape et avance à la suivante. Renvoie False si elle l'était déjà."""
+    """Valide l'étape et avance à la suivante. Renvoie False si elle l'était déjà. `by` None :
+    validée par l'application (Génération)."""
     row = find(steps, step)
     if row.status == StepStatus.DONE:
         return False
@@ -70,6 +71,10 @@ def reopen(project: Project, steps: Steps, step: ProjectStep) -> bool:
     row = find(steps, step)
     if row.status != StepStatus.DONE:
         return False
+    if project.status == ProjectStatus.GENERATING:
+        raise AppError(
+            "generation_running", "Des vidéos sont en cours : attendez qu’elles soient prêtes.", 409
+        )
     for other in steps:
         if other.position >= row.position and other.status == StepStatus.DONE:
             other.status, other.validated_at, other.validated_by = StepStatus.TODO, None, None

@@ -6,7 +6,7 @@ déroulé est écrit par l'IA ou le client ; le reste vient des étapes précéd
 affichage : il n'est jamais en retard sur elles.
 """
 
-from collections.abc import Sequence
+import uuid
 from dataclasses import dataclass
 
 from app.modules.casting.rules import RefKind
@@ -58,14 +58,34 @@ class Person:
 
 
 @dataclass(frozen=True, slots=True)
+class Reference:
+    """Une fiche approuvée à l'étape Références."""
+
+    kind: RefKind
+    label: str
+    media_id: uuid.UUID
+    # Fiche d'un personnage : son rôle.
+    role: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Names:
+    """Comment un modèle veut qu'on désigne, dans son prompt, les fichiers joints."""
+
+    image: str = "image {n}"
+    # None : la voix devient la bande-son, sans nom.
+    voice: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Scene:
     """Ce qui est commun aux vidéos d'un projet."""
 
     ratio: str
     # Interne au Studio : jamais renvoyé par l'API.
     style: str | None
-    # (type, nom), dans l'ordre où les images seront jointes.
-    references: list[tuple[RefKind, str]]
+    # Dans l'ordre où elles seront jointes.
+    references: list[Reference]
     people: list[Person]
     place: str | None
     light: str | None
@@ -91,18 +111,47 @@ class Video:
     speaker: str | None
     voice: str | None
 
+    @property
+    def speaks(self) -> bool:
+        """Celui qui parle est à l'image : le modèle reçoit la voix et suit ses lèvres. Sinon c'est
+        une voix off, posée au montage : la vidéo se fait sans parole."""
+        return bool(self.text) and self.speaker in self.characters
 
-def full(scene: Scene, video: Video, *, number: int, count: int, previous: Video | None) -> str:
+
+def joined(scene: Scene, video: Video) -> list[Reference]:
+    """Les fiches utiles à cette vidéo : ses personnages, le décor, et le produit avec sa taille
+    seulement s'il est visible. Une fiche jointe pour rien finit souvent à l'image."""
+    return [
+        ref
+        for ref in scene.references
+        if (
+            ref.role in video.characters
+            if ref.kind is RefKind.CHARACTER
+            else video.shows_product or ref.kind is RefKind.SET
+        )
+    ]
+
+
+def full(
+    scene: Scene,
+    video: Video,
+    *,
+    number: int,
+    count: int,
+    previous: Video | None,
+    names: Names | None = None,
+) -> str:
     """Le prompt complet, une rubrique par paragraphe."""
+    names = names or Names()
     seen = [p for p in scene.people if p.role in video.characters]
     parts = [
         f"Vidéo {number} sur {count} ({video.name}) · Format : {scene.ratio} · "
         f"Durée : {video.duration_s} s"
     ]
-    if scene.references:
+    if references := joined(scene, video):
         listed = " ; ".join(
-            f"image {n} = {_REFERENCE[kind].format(label=label)}"
-            for n, (kind, label) in enumerate(scene.references, start=1)
+            f"{names.image.format(n=n)} = {_REFERENCE[ref.kind].format(label=ref.label)}"
+            for n, ref in enumerate(references, start=1)
         )
         parts.append(f"Références (à respecter, jamais une image de départ) : {listed}.")
     style = f"{scene.style.rstrip('. ')}. " if scene.style else ""
@@ -112,7 +161,7 @@ def full(scene: Scene, video: Video, *, number: int, count: int, previous: Video
     )
     if previous is not None:
         parts.append(_link(previous))
-    parts.append(_sound(video, seen))
+    parts.append(_sound(video, names))
     if scene.place:
         light = f" Éclairage : {scene.light}." if scene.light else ""
         zone = f" Zone de l’action : {scene.zone}." if scene.zone else ""
@@ -151,33 +200,30 @@ def _link(previous: Video) -> str:
     )
 
 
-def _sound(video: Video, seen: Sequence[Person]) -> str:
-    if not video.text:
-        return "Son : bruits naturels du lieu, aucune parole, aucune musique."
-    voice = f"la voix enregistrée jointe{f' ({video.voice})' if video.voice else ''}"
-    speaking = any(p.role == video.speaker for p in seen)
-    lips = (
-        "synchronisation labiale exacte avec elle"
-        if speaking
-        else "voix off : personne ne remue les lèvres"
-        if seen
-        else "voix off"
-    )
+def _sound(video: Video, names: Names) -> str:
+    if not video.speaks:
+        silent = " Personne ne parle ni ne remue les lèvres." if video.characters else ""
+        return f"Son : bruits naturels du lieu, aucune parole, aucune musique.{silent}"
+    details = ", ".join(d for d in (names.voice, video.voice) if d)
+    voice = f"la voix enregistrée jointe{f' ({details})' if details else ''}"
     return (
-        f"Son : {voice}, sans la modifier ; {lips} ; bruits naturels du lieu, aucune musique.\n"
+        f"Son : {voice}, sans la modifier ; synchronisation labiale exacte avec elle ; "
+        "bruits naturels du lieu, aucune musique.\n"
         "Rythme : parole vive et naturelle, les phrases s’enchaînent sans temps mort."
     )
 
 
 def _script(video: Video) -> str:
-    """Le déroulé, avec les paroles à leur place."""
+    """Le déroulé, avec les paroles à leur place. Une voix off n'y est pas : lues dans le prompt,
+    ses phrases seraient dites à l'image."""
     moments = timeline.read(video.script)
+    text = video.text if video.speaks else ""
     if not moments:
-        said = f"\nTexte dit : « {video.text} »" if video.text else ""
+        said = f"\nTexte dit : « {text} »" if text else ""
         return f"Déroulé :\n{video.script}{said}"
     lines = [
         f"{m.start} à {m.end} s : {m.action.rstrip('. ')}."
         + (f" Texte dit : « {said} »" if said else "")
-        for m, said in zip(moments, timeline.speech(moments, video.text), strict=True)
+        for m, said in zip(moments, timeline.speech(moments, text), strict=True)
     ]
     return "\n".join(["Déroulé :", *lines])

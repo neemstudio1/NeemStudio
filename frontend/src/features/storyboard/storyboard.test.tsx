@@ -64,7 +64,7 @@ function shot(id: string, changes: Partial<Shot> = {}): Shot {
     is_custom_prompt: false,
     full_prompt: `Vidéo complète ${id}`,
     voice: 'Tony',
-    in_pieces: false,
+    too_long: false,
     model: { id: 'Gemini-720p', name: 'Gemini', is_available: true },
     credits: 12,
     approved: false,
@@ -383,6 +383,18 @@ describe('étape Storyboard', () => {
     })
   })
 
+  it('une qualité que plus aucun modèle ne fait reste affichée, à changer', async () => {
+    board = { ...board, quality: '480p' }
+    renderAt()
+    const quality = await pick('Qualité de la vidéo')
+    await within(quality).findByRole('option', { name: '720p' })
+    expect(quality).toHaveValue('480p')
+    await userEvent.selectOptions(quality, '720p')
+    await waitFor(() => {
+      expect(calls.at(-1)?.body).toEqual({ video_quality: '720p' })
+    })
+  })
+
   it('insérer, supprimer et déplacer un plan', async () => {
     renderAt()
     await userEvent.click(
@@ -434,9 +446,9 @@ describe('étape Storyboard', () => {
   })
 
   it('une partie plus longue que son modèle garde sa durée, et on le dit', async () => {
-    settle({ shots: [shot('a', { needed_s: 20, duration_s: 20, in_pieces: true })] })
+    settle({ shots: [shot('a', { needed_s: 20, duration_s: 20, too_long: true })] })
     renderAt()
-    expect(await screen.findByText(/plusieurs morceaux enchaînés/)).toBeInTheDocument()
+    expect(await screen.findByText(/choisissez un modèle plus/)).toBeInTheDocument()
     const duration = await pick('Durée du plan')
     await within(duration).findByRole('option', { name: '6 s' })
     expect(duration).toHaveValue('20')

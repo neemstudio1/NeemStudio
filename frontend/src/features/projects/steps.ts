@@ -38,8 +38,8 @@ export const STEP_TEXT: Record<ProjectStep, StepText> = {
   },
   gen: {
     path: 'generation',
-    instruction: 'Générez les plans, puis approuvez-les ou relancez-les un par un.',
-    validate: 'Valider les plans',
+    instruction: 'Lancez les vidéos, puis gardez-les ou refaites-les une par une.',
+    validate: 'Valider les vidéos',
   },
   preview: {
     path: 'apercu',

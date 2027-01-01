@@ -19,6 +19,7 @@ from app.modules.catalog.models import Studio
 from app.modules.catalog.rules import PROJECT_STEPS, ProjectStep, VideoQuality
 from app.modules.creative import service as creative
 from app.modules.credits import service as credits
+from app.modules.generation import service as generation
 from app.modules.jobs.schemas import JobOut
 from app.modules.media import service as media_service
 from app.modules.media.models import Media
@@ -174,8 +175,8 @@ async def create_project(
         studio_id=studio.id,
         name=name or default_name(studio.name),
         current_step=studio.steps[0].key,
-        # Hors production, la qualité la moins chère est proposée d'office.
-        video_quality=(VideoQuality.Q720 if get_settings().is_production else VideoQuality.Q360),
+        # Hors production, la qualité la moins chère du catalogue est proposée d'office.
+        video_quality=(VideoQuality.Q720 if get_settings().is_production else VideoQuality.Q480),
         created_by=ctx.user.id,
     )
     db.add(project)
@@ -356,14 +357,16 @@ async def delete_project(db: AsyncSession, ctx: WorkspaceContext, project_id: uu
 async def duplicate_project(
     db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, project_id: uuid.UUID
 ) -> ProjectOut:
-    """Copie indépendante : réglages, saisies et validations ; pas l'historique des versions."""
+    """Copie indépendante : réglages, saisies et validations ; pas l'historique des versions ni les
+    vidéos générées : la copie repart de l'étape Génération."""
     source = await _get(db, ctx, project_id)
     source_steps = await _steps(db, source)
+    videos = next((s.position for s in source_steps if s.step == ProjectStep.GEN), None)
     copy = Project(
         workspace_id=source.workspace_id,
         studio_id=source.studio_id,
         name=source.name[: NAME_MAX - len(COPY_SUFFIX)] + COPY_SUFFIX,
-        status=workflow.status_of(source_steps),
+        status=ProjectStatus.DRAFT,
         current_step=source.current_step,
         ratio=source.ratio,
         target_duration_s=source.target_duration_s,
@@ -380,13 +383,17 @@ async def duplicate_project(
             project_id=copy.id,
             step=row.step,
             position=row.position,
-            status=row.status,
+            status=row.status if kept else StepStatus.TODO,
             data=row.data,
-            validated_at=row.validated_at,
-            validated_by=row.validated_by,
+            validated_at=row.validated_at if kept else None,
+            validated_by=row.validated_by if kept else None,
         )
         for row in source_steps
+        for kept in [videos is None or row.position < videos]
     ]
+    if copy.current_step not in [s.step for s in steps if workflow.is_open(steps, s)]:
+        copy.current_step = ProjectStep.GEN
+    copy.status = workflow.status_of(steps)
     db.add_all(steps)
     await db.flush()
     beats = await creative.copy_scripts(db, source.id, copy)
@@ -460,6 +467,9 @@ async def validate_step(
         )
         await db.flush()
         job = await storyboard.step_validated(db, project, step)
+        if step == ProjectStep.BOARD:
+            # Storyboard rouvert puis revalidé sans rien changer : les vidéos sont toujours bonnes.
+            await generation.settle(db, project)
     return await _detail(db, ctx, storage, project, steps), job
 
 
@@ -475,6 +485,8 @@ async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> lis
         return await references.missing_for_refs(db, project)
     if step == ProjectStep.BOARD:
         return await storyboard.missing_for_step(db, project)
+    if step == ProjectStep.GEN:
+        return await generation.missing_for_step(db, project)
     return []
 
 

@@ -33,8 +33,8 @@ export interface Shot {
   full_prompt: string
   /** Voix choisie au Casting ; null : aucune. */
   voice: string | null
-  /** Plus long que ce que son modèle fait en une fois : tourné en morceaux enchaînés. */
-  in_pieces: boolean
+  /** Plus long que ce que son modèle fait en une fois : à changer avant d'approuver. */
+  too_long: boolean
   model: { id: string; name: string; is_available: boolean }
   credits: number
   approved: boolean
@@ -109,6 +109,8 @@ const boardsKey = (workspaceId: string) => workspaceKey(workspaceId, 'storyboard
 
 /** Plans prêts, script ou qualité changés : relit le storyboard des projets affichés. */
 export function refreshStoryboard(queryClient: QueryClient, workspaceId: string) {
+  // Les vidéos d'un plan modifié ne sont plus à jour.
+  void queryClient.invalidateQueries({ queryKey: workspaceKey(workspaceId, 'generation') })
   return queryClient.invalidateQueries({ queryKey: boardsKey(workspaceId) })
 }
 

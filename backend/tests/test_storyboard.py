@@ -45,8 +45,10 @@ from tests.test_media import FakeStorage
 from tests.test_products import CATALOG, User
 from tests.test_references import at_refs
 
-MODELS = {(m.name, m.quality): str(m.id) for m in CATALOG.models if m.quality}
-GEMINI, WAN, H3 = "Gemini Omni Flash 1.2", "Wan 3.0", "MiniMax H3"
+MODELS: dict[tuple[str, str], str] = {
+    (m.name, m.quality): str(m.id) for m in CATALOG.models if m.quality
+}
+H3_MAX, WAN, H3, PIXVERSE = "MiniMax H3 Max", "Wan 3.0", "MiniMax H3", "PixVerse V7"
 BODY = (
     "Je ne savais plus quoi faire. Mes tibias étaient couverts de bleus après chaque match. "
     "Puis un ami m’a prêté les siens, légers et solides. Depuis, je joue sans penser à la douleur."
@@ -232,7 +234,8 @@ class Answers:
     """L'IA répond ces découpages, l'un après l'autre."""
 
     def __init__(self, *answers: Json) -> None:
-        self.answers, self.asked = list(answers), []
+        self.answers = list(answers)
+        self.asked: list[Any] = []
 
     async def complete(self, messages: Any, schema: Any = None, **_: Any) -> Any:
         self.asked.append(messages)
@@ -327,9 +330,12 @@ async def test_du_decor_aux_trois_videos(
     step, script = await board.read(), await board.script()
     assert [s["part"] for s in step["shots"]] == ["Hook", "Body", "CTA"]
     assert {s["part"]: s["text"] for s in step["shots"]} == script
-    assert {s["model"]["name"] for s in step["shots"]} == {GEMINI}  # le moins cher en 360p
+    # « Recommandé », sauf pour une vidéo de plus de 15 s, qu'il ne fait pas en une fois.
+    for s in step["shots"]:
+        assert s["model"]["name"] == (H3_MAX if s["duration_s"] <= 15 else PIXVERSE)
+        assert not s["too_long"]
     assert all(s["duration_s"] >= 3 and s["needed_s"] <= s["duration_s"] for s in step["shots"])
-    assert step["approved"] == 0 and step["quality"] == "360p"
+    assert step["approved"] == 0 and step["quality"] == "480p"
     assert not step["breakdown"]["needed"] and not step["breakdown"]["outdated"]
 
     # Chaque prompt porte tout ce qui a été décidé avant : fiches, décor, tenue, taille, voix.
@@ -337,20 +343,26 @@ async def test_du_decor_aux_trois_videos(
     for number, shot in enumerate(step["shots"], start=1):
         prompt = shot["full_prompt"]
         assert prompt.startswith(f"Vidéo {number} sur 3 ({shot['part']}) · Format : ")
-        assert "image 1 = fiche du personnage" in prompt and "image 4 = fiche du décor" in prompt
+        # Produit et taille ne sont joints que si on voit le produit.
+        last = 4 if shot["shows_product"] else 2
+        named = prompt.lower().replace("image ", "image")  # « Image 1 », « @image1 »
+        assert "image1 = fiche du personnage" in named
+        assert f"image{last} = fiche du décor" in named
         assert "celui de UGC Studio" in prompt and "bout de bras" not in prompt  # style interne
         assert "jamais une image de départ" in prompt and f"Décor : {place}" in prompt
         assert "Personnage : Célestin A., homme de 63 ans, même visage" in prompt
         assert "Zone de l’action : " in prompt and "Éclairage : " in prompt
         assert f"Tenue, identique du début à la fin : {outfit}." in prompt
-        assert shot["voice"] and f"voix enregistrée jointe ({shot['voice']})" in prompt
+        assert shot["voice"] and "voix enregistrée jointe (" in prompt
+        assert f"{shot['voice']})" in prompt
         assert ("Continuité : " in prompt) == (number > 1)
         assert timeline.read(shot["prompt"])[-1].end == shot["duration_s"]
         spoken = [
             x.split("Texte dit : « ")[1][:-2] for x in prompt.splitlines() if "Texte dit" in x
         ]
         assert " ".join(spoken) == shot["text"]
-    assert done["scale"]["sentence"] in step["shots"][1]["full_prompt"]
+    shown = next(s for s in step["shots"] if s["shows_product"])
+    assert done["scale"]["sentence"] in shown["full_prompt"]
 
     # Revalider sans rien changer ne relance rien. Une fiche refaite après coup est signalée.
     await aicha.ok("POST", f"{refs.base}/steps/refs/reopen")
@@ -479,9 +491,14 @@ async def test_modifier_le_script_change_les_plans(board: Board) -> None:
     longer = (await board.read())["shots"]
     assert [s["part"] for s in longer] == ["Hook", "Body", "CTA"]
     assert longer[1]["text"] == f"{BODY} {BODY} {BODY}"
-    assert longer[1]["duration_s"] == longer[1]["needed_s"] > 15 and longer[1]["in_pieces"]
+    assert longer[1]["duration_s"] == longer[1]["needed_s"] > 15 and longer[1]["too_long"]
     assert timeline.read(longer[1]["prompt"])[-1].end == longer[1]["duration_s"]
-    assert not longer[0]["in_pieces"]
+    assert not longer[0]["too_long"]
+    # À changer avant d'approuver : un modèle plus long, ou un texte plus court.
+    assert await board.refused("POST", f"/shots/{longer[1]['id']}/approve") == "shot_too_long"
+    await board.patch(longer[1], model_id=MODELS[PIXVERSE, "480p"])
+    assert not (await board.read())["shots"][1]["too_long"]
+    assert (await board.post("/approve-all"))["approved"] == 3
 
 
 async def test_un_seul_plan_porte_le_hook(board: Board) -> None:
@@ -604,7 +621,7 @@ async def test_modeles_refuses(board: Board) -> None:
     shot = (await board.read())["shots"][0]
     text_model = next(str(m.id) for m in CATALOG.models if m.kind == "llm")
     for model, code in (
-        (MODELS[GEMINI, "720p"], "model_quality"),
+        (MODELS[H3_MAX, "720p"], "model_quality"),
         (text_model, "model_unavailable"),
         (str(uuid.uuid4()), "model_unavailable"),
     ):
@@ -614,7 +631,7 @@ async def test_modeles_refuses(board: Board) -> None:
     async with board.sessions() as db, db.begin():
         await db.execute(
             update(AiModel)
-            .where(AiModel.id == uuid.UUID(MODELS[GEMINI, "360p"]))
+            .where(AiModel.id == uuid.UUID(MODELS[H3_MAX, "480p"]))
             .values(is_active=False)
         )
     # Retiré du catalogue : signalé, et à remplacer avant d'approuver.
@@ -629,34 +646,24 @@ async def test_changer_la_qualite(board: Board) -> None:
     project = await board.user.ok("PATCH", base, {"video_quality": "720p"})
     assert project["notices"] == []
     step = await board.read()
-    assert {(s["model"]["name"], s["approved"]) for s in step["shots"]} == {(GEMINI, True)}
+    assert {(s["model"]["name"], s["approved"]) for s in step["shots"]} == {(H3_MAX, True)}
     assert step["quality"] == "720p"
     assert step["estimate"]["video"] > first["estimate"]["video"]
 
-    # Gemini n'existe pas en 480p : le moins cher de cette qualité, signalé, à approuver. Le
-    # storyboard validé se rouvre.
+    # MiniMax H3 Max n'existe pas en 4K : un autre le remplace, signalé, à approuver. Le storyboard
+    # validé se rouvre.
     await board.user.ok("POST", f"{base}/steps/board/validate")
-    project = await board.user.ok("PATCH", base, {"video_quality": "480p"})
-    [notice] = project["notices"]
-    assert GEMINI in notice and "480p" in notice
+    project = await board.user.ok("PATCH", base, {"video_quality": "4k"})
+    replaced = f"{H3_MAX} n’existe pas en 4k : remplacé par {H3} "
+    assert any(notice.startswith(replaced) for notice in project["notices"])
     step = await board.read()
-    assert GEMINI not in {s["model"]["name"] for s in step["shots"]} and step["approved"] == 0
+    assert {s["model"]["name"] for s in step["shots"]} == {H3} and step["approved"] == 0
     assert all(s["model"]["is_available"] for s in step["shots"])
     assert (await board.step("board"))["status"] == "todo"
 
-    # Le badge « Recommandé » passe avant le moins cher.
-    async with board.sessions() as db, db.begin():
-        await db.execute(
-            update(AiModel)
-            .where(AiModel.id == uuid.UUID(MODELS["Seedance 2.6 Flash", "1080p"]))
-            .values(badge="Recommandé")
-        )
-        await db.execute(
-            update(AiModel).where(AiModel.name == step["shots"][0]["model"]["name"])
-            .where(AiModel.quality == "1080p").values(is_active=False)
-        )  # fmt: skip
+    # Le badge « Recommandé » passe avant le moins cher (PixVerse V7).
     await board.user.ok("PATCH", base, {"video_quality": "1080p"})
-    assert {s["model"]["name"] for s in (await board.read())["shots"]} == {"Seedance 2.6 Flash"}
+    assert {s["model"]["name"] for s in (await board.read())["shots"]} == {H3_MAX}
 
     async with board.sessions() as db, db.begin():
         await db.execute(update(Project).values(status="generating"))

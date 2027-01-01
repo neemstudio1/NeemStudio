@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai_gateway.interfaces import JobProvider, ProviderJob
+from app.modules.jobs.models import Job
 
 if TYPE_CHECKING:
     from app.modules.jobs.runner import JobRun
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 Output = dict[str, Any]
 
 
+type Changed = Callable[[AsyncSession, Job], Awaitable[None]]
 type Finish = Callable[[JobRun, AsyncSession, JobProvider, ProviderJob], Awaitable[Output]]
 
 
@@ -50,6 +52,11 @@ class JobHandler:
     timeout_s: float = 900
     # Utilise FFmpeg : FFMPEG_CONCURRENCY à la fois, tous workers confondus.
     ffmpeg: bool = False
+    # Nombre de jobs de ce type en cours à la fois dans un même projet ; les autres attendent.
+    per_project: int | None = None
+    # Appelé à chaque changement d'état du job, dans la même transaction : ce qui dépend de lui
+    # (statut du projet…) suit toujours.
+    changed: "Changed | None" = None
 
 
 JOB_HANDLERS: dict[str, JobHandler] = {}

@@ -1,7 +1,7 @@
 """Point d'entrée de la passerelle : ce que les autres modules appellent.
 
 provider = await get_video_provider(db, model_id)
-job = await provider.generate(prompt, image, duration_s=5, ratio="9:16")
+job = await provider.generate(prompt, images, voice, duration_s=5, ratio="9:16")
 job = await provider.refresh(job)  # jusqu'à job.is_done
 medias = await save_outputs(db, storage, provider, job, workspace_id=..., kind=...)
 """
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.modules.ai_gateway.aggregators import Aggregator, load_aggregators
+from app.modules.ai_gateway.aggregators import Aggregator, ModelSpec, load_aggregators
 from app.modules.ai_gateway.errors import ProviderError, ProviderFailed, ProviderTimeout
 from app.modules.ai_gateway.fake import (
     FakeImageProvider,
@@ -108,7 +108,7 @@ def needs_key(aggregator: Aggregator) -> bool:
 
 
 def build_provider(kind: ModelKind, provider_ref: str | None, settings: Settings) -> JobProvider:
-    """Adaptateur d'un modèle d'images ou de vidéos (voix : J19, lèvres : J20)."""
+    """Adaptateur d'un modèle d'images ou de vidéos (voix : get_tts)."""
     if kind not in (*IMAGE_KINDS, ModelKind.VIDEO_REF):
         raise _unavailable()
     if _is_fake(settings):  # marche aussi pour un modèle qui n'est relié à aucun agrégateur
@@ -122,6 +122,14 @@ def build_provider(kind: ModelKind, provider_ref: str | None, settings: Settings
         raise _unavailable()
     provider: JobProvider = _connect(kind, provider_ref, settings)
     return provider
+
+
+def spec_of(provider_ref: str | None) -> ModelSpec:
+    """Ce qu'accepte un modèle (images, voix) et comment son prompt les désigne. Modèle relié à
+    aucun agrégateur, ou qui a son propre adaptateur : les réglages par défaut."""
+    name, _, model = (provider_ref or "").partition(":")
+    aggregator = load_aggregators().get(name)
+    return (aggregator.models.get(model) if aggregator else None) or ModelSpec()
 
 
 async def get_provider(
@@ -151,6 +159,14 @@ async def get_video_provider(
     db: AsyncSession, model_id: uuid.UUID, settings: Settings | None = None
 ) -> VideoProvider:
     provider = await get_provider(db, model_id, settings)
+    if not isinstance(provider, VideoProvider):
+        raise _mismatch()
+    return provider
+
+
+def video_provider_of(model: AiModel, settings: Settings | None = None) -> VideoProvider:
+    """Adaptateur d'un modèle vidéo déjà chargé."""
+    provider = build_provider(ModelKind(model.kind), model.provider_ref, settings or get_settings())
     if not isinstance(provider, VideoProvider):
         raise _mismatch()
     return provider
@@ -200,7 +216,7 @@ def get_llm(provider_ref: str | None, settings: Settings | None = None) -> LLMPr
 
 
 def get_tts(settings: Settings | None = None) -> TTSProvider:
-    """La voix (extraits des talents), choisie dans .env.
+    """La voix (extraits des talents, plans des vidéos), choisie dans .env.
 
     - AI_PROVIDER_MODE=fake : un son d'exemple, sans appel ni coût ;
     - sinon AI_TTS=<fournisseur>:<modèle>, par exemple elevenlabs:eleven_multilingual_v2. Le

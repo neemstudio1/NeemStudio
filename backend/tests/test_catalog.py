@@ -136,13 +136,13 @@ async def _count(db: AsyncSession, table: type[Studio] | type[AiModel] | type[Ad
 
 async def test_seed_relance_sans_doublon(db_session: AsyncSession) -> None:
     first = await seed_catalog(db_session, CATALOG)
-    assert (first.studios.created, first.models.created, first.formats.created) == (14, 39, 61)
+    assert (first.studios.created, first.models.created, first.formats.created) == (14, 34, 61)
 
     second = await seed_catalog(db_session, CATALOG)
     assert (second.studios.created, second.studios.updated, second.studios.unchanged) == (0, 0, 14)
     assert second.formats.unchanged == 61
     assert await _count(db_session, Studio) == 14
-    assert await _count(db_session, AiModel) == 39
+    assert await _count(db_session, AiModel) == 34
     assert await _count(db_session, AdFormat) == 61
 
 
@@ -299,13 +299,18 @@ async def test_fiche_d_un_studio_par_son_id(client: AsyncClient) -> None:
 
 async def test_modeles_par_nature(client: AsyncClient) -> None:
     videos = (await client.get("/api/catalog/models?kind=video_ref")).json()
-    assert len(videos) == 20
+    assert len(videos) == 15
     assert (videos[0]["name"], videos[0]["quality"], videos[0]["credits"]) == (
         "Seedance 2.6 Flash",
         "1080p",
         17,  # 0,40824 $ la seconde : 16,33 crédits
     )
-    assert (videos[-1]["quality"], videos[-1]["is_default"]) == ("360p", True)
+    # Le moins cher en dernier ; celui proposé d'office porte le badge « Recommandé ».
+    assert (videos[-1]["name"], videos[-1]["quality"]) == ("PixVerse V7", "480p")
+    defaults = {m["quality"]: m["name"] for m in videos if m["is_default"]}
+    assert defaults == dict.fromkeys(("480p", "720p", "1080p"), "MiniMax H3 Max") | {
+        "4k": "MiniMax H3"
+    }
     # Ni nos coûts en dollars, ni le nom du modèle chez le fournisseur.
     assert set(videos[0]) == {
         "id", "name", "provider", "kind", "pricing_unit", "credits", "quality", "durations_s",
@@ -328,15 +333,15 @@ async def test_modeles_par_nature(client: AsyncClient) -> None:
 async def test_modeles_video_d_une_qualite_avec_leur_prix(client: AsyncClient) -> None:
     url = "/api/catalog/models?kind=video_ref&quality=720p"
     models = (await client.get(url)).json()
-    assert {m["quality"] for m in models} == {"720p"} and len(models) == 8
+    assert {m["quality"] for m in models} == {"720p"} and len(models) == 6
     assert [m["credits"] for m in models] == sorted((m["credits"] for m in models), reverse=True)
-    assert sum(m["is_default"] for m in models) == 1 and models[-1]["is_default"]
+    assert [m["name"] for m in models if m["is_default"]] == ["MiniMax H3 Max"]
     assert all(m["duration_credits"] is None for m in models)
-    # Chaque plan est arrondi à part : 0,0819 $ la seconde, soit 3,276 crédits.
+    # Chaque plan est arrondi à part : 0,07104 $ la seconde, soit 2,8416 crédits.
     priced = (await client.get(f"{url}&duration_s=5&duration_s=4")).json()
-    gemini = next(m for m in priced if m["name"] == "Gemini Omni Flash 1.2")
-    assert (gemini["durations_s"][0], gemini["durations_s"][-1]) == (3, 15)
-    assert gemini["duration_credits"] == 17 + 14
+    pixverse = next(m for m in priced if m["name"] == "PixVerse V7")
+    assert (pixverse["durations_s"][0], pixverse["durations_s"][-1]) == (3, 60)
+    assert pixverse["duration_credits"] == 15 + 12
     # MiniMax H3 ne descend pas sous 5 s : les deux plans sont chiffrés à 5 s.
     five = (await client.get(f"{url}&duration_s=5")).json()
     prices = {m["name"]: m["duration_credits"] for m in five}
@@ -393,14 +398,14 @@ async def test_choisir_un_modele(db_session: AsyncSession) -> None:
 
 def test_controle_des_prix_signale_les_ecarts() -> None:
     flux = "fal-ai/flux/schnell"
-    omni = "google/gemini-omni-flash/v1.2/reference-to-video"
-    prices = {flux: Decimal("0.004"), omni: Decimal("0.0273")}
+    h3_max = "minimax/h3-max/reference-to-video"
+    prices = {flux: Decimal("0.004"), h3_max: Decimal("0.05")}
     lines = check_model_prices.compare(CATALOG.models, prices, get_settings())
     gaps = {(line.model.name, str(line.model.quality)): line for line in lines}
     assert gaps["FLUX schnell", "None"].gap == Decimal("0.001")
-    assert gaps["Gemini Omni Flash 1.2", "360p"].gap == 0
+    assert gaps["MiniMax H3 Max", "480p"].gap == 0
     # Un seul prix annoncé pour toutes les qualités : les autres ne se comparent pas.
-    assert gaps["Gemini Omni Flash 1.2", "4k"].gap is None
+    assert gaps["MiniMax H3 Max", "1080p"].gap is None
     assert gaps["Wan 3.0", "480p"].gap is None  # prix non reçu
     text = check_model_prices.report(lines)
     assert "1 prix à corriger" in text and "+0.001" in text

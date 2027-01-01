@@ -366,7 +366,7 @@ class Studio(FakeVideoProvider):
         self.paid += 1
         if self.error:
             raise self.error
-        return await self.generate("x", IMAGE, duration_s=1, ratio="9:16")
+        return await self.generate("x", [IMAGE], duration_s=1, ratio="9:16")
 
     async def _refresh(self, job: ProviderJob) -> ProviderJob:
         if self.poll_errors:

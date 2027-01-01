@@ -252,8 +252,8 @@ async def test_bienvenue_une_seule_fois(bench: Bench) -> None:
     ("cost", "unit", "quantity", "expected"),
     [
         # Toujours un nombre entier, arrondi au crédit supérieur, minimum 1.
-        ("0.819", PricingUnit.PER_SECOND, 30, 25),  # 360p, 30 s : 24,57
-        ("2.457", PricingUnit.PER_SECOND, 30, 74),  # 720p, 30 s : 73,71
+        ("0.819", PricingUnit.PER_SECOND, 30, 25),  # 24,57
+        ("2.457", PricingUnit.PER_SECOND, 30, 74),  # 73,71
         ("0.09", PricingUnit.PER_IMAGE, 1, 1),
         ("1.194", PricingUnit.PER_IMAGE, 1, 2),
         ("2", PricingUnit.PER_IMAGE, 1, 2),
@@ -271,29 +271,28 @@ def test_montants_affiches() -> None:
     assert (fmt(53), fmt(1250)) == ("53", "1\u202f250")
 
 
-# Gemini Omni Flash 1.2 en 360p : 0,0273 $ la seconde, soit 1,092 crédit.
-VIDEO_360P = uuid.UUID("da213bfd-79cf-4e14-9e52-408e6af2ca99")
+# PixVerse V7 en 480p : 0,03552 $ la seconde, soit 1,4208 crédit.
+VIDEO_480P = uuid.UUID("9ad52b53-8556-4f6f-a64e-583286be47e9")
 
 
 async def test_estimation(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
-        video = await db.get_one(AiModel, VIDEO_360P)
-        # 16,38 crédits ; puis 3 plans de 5,46 crédits, chacun arrondi à 6.
-        whole = EstimateItem(model_id=VIDEO_360P, duration_s=15)
-        assert credits.estimate(video, whole) == 17
-        shots = EstimateItem(model_id=VIDEO_360P, duration_s=5, count=3)
-        assert credits.estimate(video, shots) == 18
+        video = await db.get_one(AiModel, VIDEO_480P)
+        # 21,31 crédits ; puis 3 plans de 7,1 crédits, chacun arrondi à 8.
+        whole = EstimateItem(model_id=VIDEO_480P, duration_s=15)
+        assert credits.estimate(video, whole) == 22
+        shots = EstimateItem(model_id=VIDEO_480P, duration_s=5, count=3)
+        assert credits.estimate(video, shots) == 24
 
 
 async def test_prix_d_une_video_par_qualite(bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
         assert await credits.video_costs(db, 30) == {
-            "360p": 33,
             "480p": 43,
             "720p": 72,
-            "1080p": 148,
+            "1080p": 171,
             "4k": 192,
         }
         # Plus aucun modèle actif dans une qualité : elle disparaît.
@@ -400,11 +399,11 @@ async def test_estimation_api(aicha: User, bench: Bench) -> None:
     async with bench.sessions() as db, db.begin():
         await seed_catalog(db, CATALOG)
     items = [
-        {"model_id": str(VIDEO_360P), "duration_s": 7},
-        {"model_id": str(VIDEO_360P), "duration_s": 5, "count": 2},
+        {"model_id": str(VIDEO_480P), "duration_s": 7},
+        {"model_id": str(VIDEO_480P), "duration_s": 5, "count": 2},
     ]
     response = (await aicha.call("POST", "/credits/estimate", {"items": items})).json()
-    assert response["total"] == 8 + 2 * 6
+    assert response["total"] == 10 + 2 * 8
     unknown = [{"model_id": str(uuid.uuid4())}]
     assert (await aicha.call("POST", "/credits/estimate", {"items": unknown})).status_code == 404
 

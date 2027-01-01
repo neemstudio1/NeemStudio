@@ -5,8 +5,10 @@ import { toast } from '@/components/ui/toastStore'
 import { apiRequest } from '@/lib/api/client'
 import { readEvents } from '@/lib/api/events'
 
+import { workspaceKey } from '@/features/accounts/api'
 import { refreshCasting } from '@/features/casting/api'
 import { refreshCredits } from '@/features/credits/api'
+import { refreshGeneration } from '@/features/generation/api'
 import { refreshProducts } from '@/features/products/api'
 import { refreshScripts } from '@/features/scripts/api'
 import { refreshStoryboard } from '@/features/storyboard/api'
@@ -85,6 +87,13 @@ export function useLiveEvents(workspaceId: string | undefined) {
               // Plans prêts (ou échec, avec des plans écrits automatiquement).
               if (job.kind === 'storyboard.breakdown' && !isActive(job)) {
                 void refreshStoryboard(queryClient, workspaceId)
+              }
+              // Vidéo d'un plan prête (ou échec) : l'étape et l'avancement du projet à relire.
+              if (job.kind === 'shot.video' && !isActive(job)) {
+                void refreshGeneration(queryClient, workspaceId)
+                void queryClient.invalidateQueries({
+                  queryKey: workspaceKey(workspaceId, 'project', job.project_id ?? ''),
+                })
               }
               // Portrait ou fiche d'un personnage : bibliothèque et casting à relire.
               if (/^talent\./.test(job.kind) && !isActive(job)) {

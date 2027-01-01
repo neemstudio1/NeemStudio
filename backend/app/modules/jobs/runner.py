@@ -19,7 +19,7 @@ from typing import Any
 import structlog
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
@@ -54,6 +54,7 @@ logger = structlog.get_logger("app.jobs")
 LEASE = timedelta(seconds=60)
 HEARTBEAT_S = 5.0  # aussi le délai pour s'apercevoir d'une annulation
 SLOT_WAIT = timedelta(seconds=3)
+PROJECT_WAIT = timedelta(seconds=10)
 PROGRESS_EVERY_S = 0.5
 
 _INTERNAL = "Une erreur interne est survenue. Réessayez."
@@ -105,6 +106,9 @@ async def _claim(job_id: uuid.UUID, tools: Tools) -> "JobRun | None":
         if job is None:
             return None
         handler = JOB_HANDLERS.get(job.kind)
+        if job.status == JobStatus.PENDING and await _project_busy(db, job, handler):
+            job.next_run_at = now + PROJECT_WAIT
+            return None
         if handler and handler.ffmpeg and tools.redis:
             slot = await slots.acquire(tools.redis, "ffmpeg", tools.settings.FFMPEG_CONCURRENCY)
             if slot is None:
@@ -121,6 +125,23 @@ async def _claim(job_id: uuid.UUID, tools: Tools) -> "JobRun | None":
     await run.mark_busy()
     await publish(EventType.PROGRESS, JobOut.of(job), tools.redis)
     return run
+
+
+async def _project_busy(db: AsyncSession, job: Job, handler: JobHandler | None) -> bool:
+    """Le projet a déjà autant de jobs de ce type en cours que permis (JobHandler.per_project)."""
+    if handler is None or handler.per_project is None or job.project_id is None:
+        return False
+    # Un seul job du projet passe ici à la fois : deux départs ensemble se compteraient mal.
+    key = func.hashtextextended(f"{job.kind}:{job.project_id}", 0)
+    await db.execute(select(func.pg_advisory_xact_lock(key)))
+    running = await db.scalar(
+        select(func.count()).where(
+            Job.project_id == job.project_id,
+            Job.kind == job.kind,
+            Job.status == JobStatus.RUNNING,
+        )
+    )
+    return (running or 0) >= handler.per_project
 
 
 class JobRun:

@@ -14,6 +14,8 @@ import { ReferencesStep } from '@/features/casting/ReferencesStep'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { costLabel } from '@/features/catalog/labels'
 import { handleInsufficientCredits } from '@/features/credits/insufficient'
+import { useGeneration } from '@/features/generation/api'
+import { GenerationStep } from '@/features/generation/GenerationStep'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
 import { TargetPanel } from '@/features/products/TargetPanel'
@@ -28,6 +30,7 @@ import {
   boardChecklist,
   castChecklist,
   checklistOf,
+  generationChecklist,
   productChecklist,
   refsChecklist,
   scriptChecklist,
@@ -66,6 +69,8 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   // Juste avant le storyboard : pour afficher le prix des plans, que la validation fait préparer.
   const beforeBoard = next?.key === 'board'
   const { data: board } = useStoryboard(project.id, (isBoard || beforeBoard) && step.is_open)
+  const isGen = step.key === 'gen'
+  const { data: generation } = useGeneration(project.id, isGen && step.is_open)
   const breakdownCost =
     beforeBoard && board?.breakdown.on_validate ? ` · ${costLabel(board.breakdown.credits)}` : ''
   const checklist = isProduct
@@ -78,10 +83,17 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           ? refsChecklist(refs)
           : isBoard
             ? boardChecklist(board)
-            : checklistOf(draft.data)
-  const blocked = isBoard && checklist.some((item) => !item.done)
+            : isGen
+              ? generationChecklist(generation)
+              : checklistOf(draft.data)
+  const blocked = (isBoard || isGen) && checklist.some((item) => !item.done)
   // Le prix de la vidéo se connaît à partir du storyboard ; il reste alors visible sur mobile.
-  const priced = isBoard && board !== undefined && board.shots.length > 0
+  const estimate = isGen
+    ? generation?.budget
+    : isBoard && board && board.shots.length > 0
+      ? board.estimate.total
+      : undefined
+  const priced = estimate !== undefined
 
   const onValidate = async () => {
     setBusy(true)
@@ -152,6 +164,9 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
             {validated}
             <StoryboardStep project={project} readOnly={!canWrite || done} />
           </div>
+        ) : step.is_open && isGen ? (
+          // Refaire une vidéo reste possible une fois l'étape validée.
+          <GenerationStep project={project} readOnly={!canWrite} />
         ) : step.is_open ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
             <Card className="flex flex-col gap-4">
@@ -202,21 +217,26 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           >
             Retour
           </Button>
-          {canWrite && !done && step.is_open && (
+          {canWrite && !done && step.is_open && !isGen && (
             <SaveIndicator status={draft.status} onRetry={() => void draft.flush()} />
           )}
-          <span
-            className={`ml-auto text-[13px] text-t3 ${priced ? 'max-sm:order-first max-sm:w-full' : 'max-sm:hidden'}`}
-          >
-            Estimation :{' '}
-            {priced ? (
-              <b className="font-mono text-t1">{costLabel(board.estimate.total)}</b>
-            ) : (
-              <>
-                <b className="font-mono">—</b> crédits
-              </>
-            )}
-          </span>
+          {/* Génération : plus rien à lancer, plus de prix à annoncer. */}
+          {isGen && !estimate ? (
+            <span className="ml-auto" />
+          ) : (
+            <span
+              className={`ml-auto text-[13px] text-t3 ${priced ? 'max-sm:order-first max-sm:w-full' : 'max-sm:hidden'}`}
+            >
+              Estimation :{' '}
+              {priced ? (
+                <b className="font-mono text-t1">{costLabel(estimate)}</b>
+              ) : (
+                <>
+                  <b className="font-mono">—</b> crédits
+                </>
+              )}
+            </span>
+          )}
           {step.is_open && canWrite && !done ? (
             <Button
               disabled={busy || blocked}

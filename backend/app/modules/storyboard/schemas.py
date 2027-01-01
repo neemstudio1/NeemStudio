@@ -59,8 +59,8 @@ class ShotOut(BaseModel):
     full_prompt: str
     # Voix choisie au Casting pour ce plan ; null : aucune.
     voice: str | None
-    # Vrai : plus long que ce que son modèle fait en une fois ; tourné en morceaux enchaînés.
-    in_pieces: bool
+    # Vrai : plus long que ce que son modèle fait en une fois ; à changer avant d'approuver.
+    too_long: bool
     model: ShotModel
     credits: int
     approved: bool

@@ -1,4 +1,4 @@
-# fal.ai : textes, images (et vidéos à partir de la J18), par sa file d'attente.
+# fal.ai : textes, images et vidéos, par sa file d'attente.
 # Clé dans backend/.env : AI_KEYS__FAL=…   Dans models.yaml : provider_ref: fal:<modèle ci-dessous>
 # Documentation : https://fal.ai/docs/documentation/model-apis/inference/queue
 # Page d'un modèle, avec ses paramètres et son prix : https://fal.ai/models/<modèle>/llms.txt
@@ -33,7 +33,7 @@ jobs:
     succeeded: [COMPLETED]
     result_url: "https://queue.fal.run/{app}/requests/{id}"
   outputs:
-    paths: [images.*.url]
+    paths: [images.*.url, video.url]
 
 # Textes : toutes les IA de texte passent par un seul service de fal.ai, nommé « openrouter/router ».
 # fal.ai n'affiche pas de prix par IA : il annonce le coût de chaque appel (usage.cost).
@@ -185,3 +185,124 @@ models:
     values: {n: [1, 2, 3, 4], ratio: ["1:1", "3:4", "4:5", "9:16", "16:9"]}
     cost: {path: usage.cost}
     price: {per: image, amount: 0.0413}
+
+  # ── Vidéos ──
+  # Seulement des modèles qui prennent en une fois les fiches, la voix et le prompt. Le prompt part
+  # tel quel : leur réécriture automatique est coupée. Aucun ne fait le 4:5 : il est demandé en 3:4,
+  # le format le plus proche, et recadré au montage.
+
+  # La voix devient la bande-son, gardée telle quelle ; plus courte que la vidéo, elle est
+  # complétée par du silence. Références au-delà de 4 096 jetons (4 images carrées) : 0,02 $ les
+  # 1 000, non comptés ici.
+  minimax/h3-max/reference-to-video:
+    vars: {app: minimax/h3-max}
+    body:
+      prompt: "{prompt}"
+      reference_image_urls: "{images}"
+      target_audio_url: "{audio}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+      prompt_expansion_mode: disabled
+      generate_audio: true
+    max_images: 11
+    image_name: "Image {n}"
+    voice: {min_s: 2, max_s: 15}
+    values:
+      resolution: {480p: 480P, 720p: 768P, 1080p: 1080P}
+      ratio: &cadres {"9:16": "9:16", "1:1": "1:1", "4:5": "3:4", "16:9": "16:9"}
+    price: {per: second, amount: {480p: 0.05, 720p: 0.08, 1080p: 0.16}}
+
+  # 5 images comprises ; au-delà, 0,08 $ chacune.
+  minimax/h3/reference-to-video:
+    vars: {app: minimax/h3}
+    body:
+      prompt: "{prompt}"
+      reference_image_urls: "{images}"
+      target_audio_url: "{audio}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+      prompt_expansion_mode: disabled
+    max_images: 11
+    image_name: "Image {n}"
+    voice: {min_s: 2, max_s: 15}
+    values:
+      resolution: {480p: 480P, 720p: 768P, 4k: 4K}
+      ratio: *cadres
+    price: {per: second, amount: {480p: 0.05, 720p: 0.06, 4k: 0.16}}
+
+  # Les suivants imitent la voix reçue, sans garantir qu'elle soit identique.
+  alibaba/wan-3.0/reference-to-video:
+    vars: {app: alibaba/wan-3.0}
+    body:
+      prompt: "{prompt}"
+      reference_image_urls: "{images}"
+      reference_audio_urls: "{audios}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+      audio: true
+      enable_prompt_expansion: false
+    max_images: 10
+    image_name: "Image {n}"
+    voice: {name: Audio 1, max_s: 15}
+    values: {resolution: [480p, 720p, 1080p], ratio: *cadres}
+    price: {per: second, amount: {480p: 0.05, 720p: 0.10, 1080p: 0.20}}
+
+  pixverse/v7/reference-to-video:
+    vars: {app: pixverse/v7}
+    body:
+      prompt: "{prompt}"
+      image_references: "{images}"
+      audio_references: "{audios}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+      generate_audio_switch: true
+    items:
+      images: {ref_name: "image{n}", image_url: "{url}"}
+      audios: {ref_name: voix, audio_url: "{url}"}
+    image_name: "@image{n}"
+    voice: {name: "@voix", min_s: 3}
+    values: {resolution: [480p, 720p, 1080p], ratio: *cadres}
+    price: {per: second, amount: {480p: 0.03552, 720p: 0.07104, 1080p: 0.14208}}
+
+  meta/muse-video-2/reference-to-video:
+    vars: {app: meta/muse-video-2}
+    body:
+      prompt: "{prompt}"
+      reference_image_urls: "{images}"
+      reference_audio_urls: "{audios}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+    max_images: 20
+    image_name: "@Image{n}"
+    voice: {name: "@Audio1", max_s: 30}
+    values: {resolution: [720p], ratio: *cadres}
+    price: {per: second, amount: 0.08}
+
+  bytedance/seedance-2.6/flash/reference-to-video:
+    vars: {app: bytedance/seedance-2.6}
+    body:
+      task: reference
+      prompt: "{prompt}"
+      image_urls: "{images}"
+      audio_urls: "{audios}"
+      duration: "{duration}"
+      resolution: "{resolution}"
+      aspect_ratio: "{ratio}"
+      generate_audio: true
+    max_images: 10
+    image_name: "@Image{n}"
+    voice: {name: "@Audio1", min_s: 2, max_s: 30}
+    values:
+      # Durées attendues en texte.
+      duration: {4: "4", 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "10", 11: "11", 12:
+        "12", 13: "13", 14: "14", 15: "15", 16: "16", 17: "17", 18: "18", 19: "19", 20:
+        "20", 21: "21", 22: "22", 23: "23", 24: "24", 25: "25", 26: "26", 27: "27", 28:
+        "28", 29: "29", 30: "30"}
+      resolution: [720p, 1080p]
+      ratio: *cadres
+    price: {per: second, amount: {720p: 0.20304, 1080p: 0.40824}}

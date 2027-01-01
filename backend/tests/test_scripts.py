@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 
 from app.core.config import get_settings
@@ -186,7 +187,7 @@ def brief(kind: ScriptKind, **changes: Any) -> Brief:
 async def test_chaque_type_de_script_respecte_le_schema(kind: ScriptKind) -> None:
     written = await generation.write(FakeLLM(delay_s=0), brief(kind))
     draft = written.draft
-    assert written.prompt_version.startswith("r4-") and written.prompt_version != "r4-aucun"
+    assert written.prompt_version.startswith("r5-") and written.prompt_version != "r5-aucun"
     system = generation.instructions(brief(kind))[0]
     assert "<brief>" in system and f"Consignes du Studio pour un {kind.value}." in system
     assert len(draft.versions) == 3 and len(draft.hooks) == 4
@@ -202,6 +203,11 @@ async def test_chaque_type_de_script_respecte_le_schema(kind: ScriptKind) -> Non
     assert roles <= {*KINDS[kind], None}
     if kind is ScriptKind.VOICEOVER:
         assert roles == {None}
+    if kind is ScriptKind.MONOLOGUE:  # la personne face caméra dit tout, CTA compris
+        silent = draft.model_dump()
+        silent["versions"][0]["beats"][-1]["speaker_role"] = None
+        with pytest.raises(ValidationError):
+            schema.model_validate(silent)
     assert all(not rules.hook_too_long(h) for h in draft.hooks)
     assert any(OFFER in b.text.lower() for b in draft.versions[0].beats)
 
@@ -212,7 +218,7 @@ def test_chaque_studio_a_ses_consignes() -> None:
     assert "Ton UGC." in ugc[0] and "Ton VSL." in vsl[0]
     assert ugc[1] != vsl[1]  # même type de script, consignes et version différentes
     bare = generation.instructions(brief(ScriptKind.MONOLOGUE, studio_prompt=None))
-    assert bare[1] == "r4-aucun" and "Consignes du Studio" not in bare[0]
+    assert bare[1] == "r5-aucun" and "Consignes du Studio" not in bare[0]
 
 
 def test_le_schema_refuse_un_role_inconnu() -> None:
@@ -338,7 +344,7 @@ async def test_ugc_serum_quatre_hooks_et_versions_de_30_s(
     assert len(step["versions"]) == 3
     for version in step["versions"]:
         assert version["kind"] == "monologue" and version["source"] == "generated"
-        assert version["prompt_version"].startswith("r4-")
+        assert version["prompt_version"].startswith("r5-")
         assert 20 <= version["duration_s"] <= 36 and not version["too_long"]
         assert all(b["speaker_role"] == "host" for b in version["beats"])
         assert [b["position"] for b in version["beats"]] == list(range(len(version["beats"])))

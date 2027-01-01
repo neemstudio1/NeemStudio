@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
+from app.modules.ai_gateway.service import spec_of
 from app.modules.casting import references
 from app.modules.casting.rules import VOICEOVER, RefKind
 from app.modules.casting.service import (
@@ -37,7 +38,14 @@ from app.modules.casting.service import (
 from app.modules.catalog import service as catalog
 from app.modules.catalog.models import AiModel, Studio
 from app.modules.catalog.profile import Profile, Role
-from app.modules.catalog.rules import ModelKind, PricingUnit, ProjectStep, VideoQuality, nearest
+from app.modules.catalog.rules import (
+    ModelKind,
+    PricingUnit,
+    ProjectStep,
+    ScriptKind,
+    VideoQuality,
+    nearest,
+)
 from app.modules.creative.models import Script, ScriptBeat
 from app.modules.creative.rules import TEXT_MAX, VOICE_PARTIES, ScriptPart, part_of
 from app.modules.credits import service as credits
@@ -80,6 +88,7 @@ from app.modules.storyboard.schemas import (
 )
 from app.modules.talents.rules import GENDER_LABEL, Gender
 from app.modules.voices import service as voices_service
+from app.modules.voices.schemas import VoiceOut
 
 # ── Lecture ─────────────────────────────────────────────────────────────────
 
@@ -104,6 +113,14 @@ class Board:
     def beat(self, shot: Shot) -> ScriptBeat:
         return next(b for b in self.beats if b.id == shot.beat_id)
 
+    def speaker(self, shot: Shot) -> str | None:
+        """Rôle qui dit ce plan ; None : voix off. Dans un monologue, le personnage visible parle
+        toujours lui-même : muet pendant que sa propre voix dit le texte, il paraîtrait en panne."""
+        role = self.beat(shot).speaker_role
+        if role is None and self.profile.script_kind is ScriptKind.MONOLOGUE:
+            return next((r.key for r in self.profile.roles if r.key in shot.characters), None)
+        return role
+
     def part(self, beat: ScriptBeat) -> ScriptPart:
         return part_of(beat.beat_key, self.beats.index(beat), len(self.beats))
 
@@ -120,7 +137,7 @@ class Board:
         return [Line(b.id, self.part(b), b.speaker_role, b.text, b.direction) for b in self.beats]
 
 
-async def _read(db: AsyncSession, project: Project) -> Board:
+async def read(db: AsyncSession, project: Project) -> Board:
     studio, profile = await profile_of(db, project)
     script = await db.scalar(
         select(Script).where(Script.project_id == project.id, Script.is_selected)
@@ -169,7 +186,7 @@ async def _last_job(db: AsyncSession, project_id: uuid.UUID) -> Job | None:
 async def _editable(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> Board:
     """Les plans d'un projet, modifiables : étape ouverte, non validée, rien en préparation."""
     project = await project_of(db, ctx, project_id, lock=True)
-    board = await _read(db, project)
+    board = await read(db, project)
     ensure_editable(board.steps, ProjectStep.BOARD)
     job = await _last_job(db, project.id)
     if job is not None and job.status in ACTIVE:
@@ -214,8 +231,20 @@ def _auto_prompt(shot: Shot, labels: dict[str, str]) -> str:
     return timeline.write([timeline.Moment(0, shot.duration_s, action)])
 
 
-def _credits(board: Board, shot: Shot) -> int:
+def credits_of(board: Board, shot: Shot) -> int:
+    """Prix de la vidéo seule."""
     return price(board.models[shot.model_id].credit_cost, PricingUnit.PER_SECOND, shot.duration_s)
+
+
+def too_long(model: AiModel, shot: Shot) -> bool:
+    """Ce plan dure plus que ce que le modèle fait en une seule vidéo."""
+    return not fits(model.durations_s, shot.duration_s)
+
+
+def names_of(model: AiModel) -> video_prompt.Names:
+    """Comment ce modèle veut qu'on désigne les fiches et la voix dans son prompt."""
+    spec = spec_of(model.provider_ref)
+    return video_prompt.Names(spec.image_name, spec.voice.name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,8 +252,8 @@ class Context:
     """Ce que les étapes précédentes donnent aux vidéos."""
 
     scene: video_prompt.Scene
-    # {rôle: nom de la voix choisie au Casting}
-    voices: dict[str, str]
+    # {rôle: voix choisie au Casting}
+    voices: dict[str, VoiceOut]
     # {rôle: nom, genre et âge du talent}, tels que l'IA qui prépare les plans les reçoit.
     people: dict[str, dict[str, Any]]
     sheets: list[SheetOut]
@@ -235,13 +264,19 @@ class Context:
     approved_at: datetime | None
 
 
-def _video(board: Board, context: Context, shot: Shot) -> video_prompt.Video:
-    beat = board.beat(shot)
-    # Une voix off sans voix à elle est dite par le personnage, s'il est seul.
-    keys = [beat.speaker_role] if beat.speaker_role else [VOICEOVER]
-    if beat.speaker_role is None and len(board.profile.roles) == 1:
+def voice_of(board: Board, context: Context, shot: Shot) -> VoiceOut | None:
+    """La voix qui dit ce plan. Une voix off sans voix à elle est dite par le personnage, s'il est
+    seul."""
+    speaker = board.speaker(shot)
+    keys = [speaker] if speaker else [VOICEOVER]
+    if speaker is None and len(board.profile.roles) == 1:
         keys.append(board.profile.roles[0].key)
-    voice = next((context.voices[k] for k in keys if k in context.voices), None)
+    return next((context.voices[k] for k in keys if k in context.voices), None)
+
+
+def video_of(board: Board, context: Context, shot: Shot) -> video_prompt.Video:
+    beat = board.beat(shot)
+    voice = voice_of(board, context, shot)
     angle = ANGLE_LABEL[CameraAngle(shot.angle)].lower()
     return video_prompt.Video(
         name=board.part(beat),
@@ -251,17 +286,17 @@ def _video(board: Board, context: Context, shot: Shot) -> video_prompt.Video:
         camera=f"{shot.camera}, {angle}",
         characters=shot.characters,
         shows_product=shot.shows_product,
-        speaker=beat.speaker_role,
-        voice=voice if shot.text else None,
+        speaker=board.speaker(shot),
+        voice=voice.name if voice and shot.text else None,
     )
 
 
 def _shot_out(board: Board, context: Context, shot: Shot) -> ShotOut:
     at = board.shots.index(shot)
-    video = _video(board, context, shot)
-    previous = _video(board, context, board.shots[at - 1]) if at else None
+    video = video_of(board, context, shot)
+    previous = video_of(board, context, board.shots[at - 1]) if at else None
     beat = board.beat(shot)
-    role = beat.speaker_role
+    role = board.speaker(shot)
     model = board.models[shot.model_id]
     return ShotOut(
         id=shot.id,
@@ -285,16 +320,17 @@ def _shot_out(board: Board, context: Context, shot: Shot) -> ShotOut:
             number=at + 1,
             count=len(board.shots),
             previous=previous,
+            names=names_of(model),
         ),
         voice=video.voice,
-        in_pieces=not fits(model.durations_s, shot.duration_s),
+        too_long=too_long(model, shot),
         model=ShotModel(id=model.id, name=model.name, is_available=board.available(shot)),
-        credits=_credits(board, shot),
+        credits=credits_of(board, shot),
         approved=shot.approved_at is not None,
     )
 
 
-def _unit_cost(model: AiModel | None, *, chars: int = 0, seconds: int = 0) -> int:
+def unit_cost(model: AiModel | None, *, chars: int = 0, seconds: int = 0) -> int:
     """Prix d'une demande, selon l'unité du modèle ; 0 sans modèle."""
     if model is None:
         return 0
@@ -304,20 +340,19 @@ def _unit_cost(model: AiModel | None, *, chars: int = 0, seconds: int = 0) -> in
 
 
 async def _estimate(db: AsyncSession, board: Board) -> EstimateOut:
-    """Vidéo : chaque plan est arrondi puis débité à part. Lèvres : les plans où celui qui parle
-    est à l'image. Voix : tout le texte. Montage : forfait."""
+    """Vidéo et voix : chaque plan est arrondi puis débité à part. Lèvres : les plans où celui qui
+    parle est à l'image. Montage : forfait."""
     if not board.shots:
         return EstimateOut(video=0, voice=0, lipsync=0, assembly=0, total=0)
     lips = await catalog.optional_model(db, ModelKind.LIPSYNC)
-    chars = sum(len(s.text) for s in board.shots)
-    voice = await catalog.optional_model(db, ModelKind.TTS) if chars else None
-    video = sum(_credits(board, s) for s in board.shots)
+    voice = await catalog.optional_model(db, ModelKind.TTS)
+    video = sum(credits_of(board, s) for s in board.shots)
     lipsync = sum(
-        _unit_cost(lips, chars=len(s.text), seconds=s.duration_s)
+        unit_cost(lips, chars=len(s.text), seconds=s.duration_s)
         for s in board.shots
-        if s.text and board.beat(s).speaker_role in s.characters
+        if s.text and board.speaker(s) in s.characters
     )
-    spoken = _unit_cost(voice, chars=chars)
+    spoken = sum(unit_cost(voice, chars=len(s.text)) for s in board.shots if s.text)
     return EstimateOut(
         video=video,
         voice=spoken,
@@ -327,13 +362,12 @@ async def _estimate(db: AsyncSession, board: Board) -> EstimateOut:
     )
 
 
-async def _context(db: AsyncSession, storage: StorageBackend | None, board: Board) -> Context:
+async def context_of(db: AsyncSession, storage: StorageBackend | None, board: Board) -> Context:
     """Lit les Références et les voix. Les fiches gardées sont dans l'ordre où elles seront jointes
     aux vidéos : personnage, produit, taille, décor. Certains Studios n'ont pas l'étape Références.
     Sans `storage`, les images ne sont pas signées (job)."""
     voices = {row.role_key: row.voice_id for row in await voice_rows(db, board.project.id)}
     heard = await voices_service.by_ids(db, list(voices.values()))
-    names = {role: heard[voice].name for role, voice in voices.items() if voice in heard}
     state, kept = None, []
     if any(s.step == ProjectStep.REFS for s in board.steps):
         state = await references.read(db, board.project)
@@ -377,7 +411,17 @@ async def _context(db: AsyncSession, storage: StorageBackend | None, board: Boar
         scene=video_prompt.Scene(
             ratio=board.project.ratio,
             style=video_prompt.studio_look(board.studio.video_prompt),
-            references=[(kind, ref.label) for kind, _, ref, _ in kept],
+            references=[
+                video_prompt.Reference(
+                    kind,
+                    ref.label,
+                    media.id,
+                    roles[position].key
+                    if kind is RefKind.CHARACTER and position < len(roles)
+                    else None,
+                )
+                for kind, position, ref, media in kept
+            ],
             people=[
                 _person(r, people.get(r.key), worn.get(r.key), alone=len(roles) == 1) for r in roles
             ],
@@ -388,7 +432,7 @@ async def _context(db: AsyncSession, storage: StorageBackend | None, board: Boar
             size=size["sentence"] if size else None,
             gesture=size["gesture"] if size else None,
         ),
-        voices=names,
+        voices={role: heard[voice] for role, voice in voices.items() if voice in heard},
         people=people,
         sheets=sheets,
         setting=setting,
@@ -452,7 +496,7 @@ def _to_prepare(board: Board, context: Context, job: Job | None) -> bool:
 async def _view(
     db: AsyncSession, storage: StorageBackend, board: Board, notices: Sequence[str] = ()
 ) -> StoryboardOut:
-    context = await _context(db, storage, board)
+    context = await context_of(db, storage, board)
     writer = await _writer(db, board)
     job = await _last_job(db, board.project.id)
     return StoryboardOut(
@@ -482,12 +526,12 @@ async def get_board(
     db: AsyncSession, ctx: WorkspaceContext, storage: StorageBackend, project_id: uuid.UUID
 ) -> StoryboardOut:
     """GET /api/projects/{id}/shots."""
-    return await _view(db, storage, await _read(db, await project_of(db, ctx, project_id)))
+    return await _view(db, storage, await read(db, await project_of(db, ctx, project_id)))
 
 
 async def estimate(db: AsyncSession, ctx: WorkspaceContext, project_id: uuid.UUID) -> EstimateOut:
     """GET /api/projects/{id}/estimate."""
-    return await _estimate(db, await _read(db, await project_of(db, ctx, project_id)))
+    return await _estimate(db, await read(db, await project_of(db, ctx, project_id)))
 
 
 # ── Écriture ────────────────────────────────────────────────────────────────
@@ -532,11 +576,11 @@ def _write_lines(board: Board, beats: Iterable[ScriptBeat]) -> None:
 
 def _set_duration(board: Board, shot: Shot, wanted: int) -> str | None:
     """Durée la plus proche que le modèle accepte ; renvoie ce qu'il faut signaler. Un texte trop
-    long pour être dit en une fois garde sa durée : la vidéo se fera en plusieurs morceaux. Le
-    déroulé s'étire ou se resserre avec elle."""
+    long pour être dit en une fois garde sa durée, et le plan ne peut pas être approuvé avec ce
+    modèle (too_long). Le déroulé s'étire ou se resserre avec elle."""
     model = board.models[shot.model_id]
-    in_pieces = not fits(model.durations_s, min(wanted, needed_s(shot.text)))
-    shot.duration_s = wanted if in_pieces else nearest(model.durations_s, wanted)
+    cut = not fits(model.durations_s, min(wanted, needed_s(shot.text)))
+    shot.duration_s = wanted if cut else nearest(model.durations_s, wanted)
     if shot.prompt:
         shot.prompt = timeline.rescale(shot.prompt, shot.duration_s)
     if shot.duration_s == wanted:
@@ -544,7 +588,7 @@ def _set_duration(board: Board, shot: Shot, wanted: int) -> str | None:
     return f"{model.name} ne fait pas de plan de {wanted} s : durée réglée sur {shot.duration_s} s."
 
 
-async def _check_model(db: AsyncSession, board: Board, model_id: uuid.UUID) -> AiModel:
+async def check_model(db: AsyncSession, board: Board, model_id: uuid.UUID) -> AiModel:
     """Un modèle vidéo actif, dans la qualité du projet (422 sinon)."""
     model = await catalog.pick_model(db, ModelKind.VIDEO_REF, model_id)
     if model.quality != board.quality:
@@ -586,7 +630,7 @@ async def update_shot(
         shot.text = " ".join(changes.text.split())
         _write_lines(board, [board.beat(shot)])
     if changes.model_id is not None:
-        shot.model_id = (await _check_model(db, board, changes.model_id)).id
+        shot.model_id = (await check_model(db, board, changes.model_id)).id
     if changes.model_id is not None or changes.duration_s is not None:
         notice = _set_duration(board, shot, changes.duration_s or shot.duration_s)
         notices += [notice] if notice else []
@@ -594,6 +638,15 @@ async def update_shot(
         shot.approved_at = None
         await _save(db, board)
     return await _view(db, storage, board, notices)
+
+
+async def lengthen(db: AsyncSession, shot: Shot, seconds: int) -> None:
+    """Étape Génération : le client accepte un plan plus long, le temps que sa voix soit dite. Le
+    plan reste approuvé, son déroulé s'étire."""
+    shot.duration_s = seconds
+    if shot.prompt:
+        shot.prompt = timeline.rescale(shot.prompt, seconds)
+    await db.flush()
 
 
 def _values(shot: Shot) -> tuple[object, ...]:
@@ -689,7 +742,7 @@ async def set_model(
 ) -> StoryboardOut:
     """Le même modèle pour tous les plans ; l'étape le retient pour les plans à venir."""
     board = await _editable(db, ctx, project_id)
-    model = await _check_model(db, board, model_id)
+    model = await check_model(db, board, model_id)
     adjusted = 0
     for shot in board.shots:
         before = _values(shot)
@@ -733,25 +786,45 @@ def _approve(board: Board, shots: Sequence[Shot]) -> None:
             "Le modèle vidéo d’un plan n’est plus proposé : choisissez-en un autre.",
             422,
         )
+    for shot in shots:
+        model = board.models[shot.model_id]
+        if too_long(model, shot):
+            raise AppError("shot_too_long", long_message(model, shot), 422)
     now = datetime.now(UTC)
     for shot in shots:
         shot.approved_at = shot.approved_at or now
 
 
+def long_message(model: AiModel, shot: Shot) -> str:
+    return (
+        f"« {shot.title} » dure {shot.duration_s} s, et {model.name} s’arrête à "
+        f"{max(model.durations_s or [0])} s. Choisissez un modèle plus long pour ce plan, ou "
+        "coupez son texte en deux plans."
+    )
+
+
 async def missing_for_step(db: AsyncSession, project: Project) -> list[str]:
     """Ce qui manque pour valider l'étape : des plans, tous approuvés, avec un modèle proposé."""
-    board = await _read(db, project)
+    board = await read(db, project)
     if not board.shots:
         return ["La préparation des plans"]
     missing = []
     if any(not board.available(s) for s in board.shots):
         missing.append("Un modèle vidéo disponible pour chaque plan")
+    if any(too_long(board.models[s.model_id], s) for s in board.shots):
+        missing.append("Des plans que leur modèle peut faire en une fois")
     if any(s.approved_at is None for s in board.shots):
         missing.append("Tous les plans approuvés")
     return missing
 
 
 # ── Qualité de la vidéo ─────────────────────────────────────────────────────
+
+
+def _model_for(offered: Sequence[AiModel], seconds: int) -> AiModel:
+    """Le modèle proposé d'office, parmi ceux qui font cette durée en une seule vidéo."""
+    able = [m for m in offered if fits(m.durations_s, seconds)]
+    return catalog.default_video_model(able or offered)
 
 
 async def quality_changed(db: AsyncSession, project: Project) -> list[str]:
@@ -761,17 +834,16 @@ async def quality_changed(db: AsyncSession, project: Project) -> list[str]:
     Un plan qui garde son modèle et sa durée garde son approbation. Si un autre la perd alors que
     le storyboard était validé, l'étape se rouvre.
     """
-    board = await _read(db, project)
+    board = await read(db, project)
     if not board.shots:
         return []
     offered = await catalog.video_models(db, board.quality)
-    fallback = catalog.default_video_model(offered)
     replaced: dict[tuple[str, str], int] = {}
     adjusted: dict[str, int] = {}
     for shot in board.shots:
         old = board.models[shot.model_id]
         same = next((m for m in offered if (m.name, m.provider) == (old.name, old.provider)), None)
-        new = same or fallback
+        new = same or _model_for(offered, shot.duration_s)
         board.models[new.id] = new
         shot.model_id = new.id
         moved = _set_duration(board, shot, shot.duration_s) is not None
@@ -831,7 +903,7 @@ async def step_validated(db: AsyncSession, project: Project, step: ProjectStep) 
     last = order[order.index(ProjectStep.BOARD) - 1] == step
     if step != ProjectStep.SCRIPT and not last:
         return None
-    board = await _read(db, project)
+    board = await read(db, project)
     if board.shots and step == ProjectStep.SCRIPT:
         await _follow_script(db, board)
     if not last:
@@ -839,7 +911,7 @@ async def step_validated(db: AsyncSession, project: Project, step: ProjectStep) 
     job = await _last_job(db, project.id)
     if job is not None and job.status in ACTIVE:
         return None
-    if not _to_prepare(board, await _context(db, None, board), job):
+    if not _to_prepare(board, await context_of(db, None, board), job):
         return None
     return await _launch(db, board)
 
@@ -922,10 +994,10 @@ def _new_shot(project_id: uuid.UUID, plan: Plan, model: AiModel) -> Shot:
 
 async def request_of(db: AsyncSession, project: Project, script_id: uuid.UUID) -> breakdown.Request:
     """Ce que reçoit l'IA (appelé par le job)."""
-    board = await _read(db, project)
+    board = await read(db, project)
     if board.script is None or board.script.id != script_id:
         raise _script_changed()
-    context = await _context(db, None, board)
+    context = await context_of(db, None, board)
     scene = context.scene
     product = await db.get(Product, project.product_id) if project.product_id else None
     facts = {}
@@ -972,7 +1044,7 @@ async def save_plans(
     )
     if project is None:
         raise AppError("project_not_found", "Ce projet a été supprimé.", 404)
-    board = await _read(db, project)
+    board = await read(db, project)
     row = workflow.find(board.steps, ProjectStep.BOARD)
     if row.status == StepStatus.DONE:
         raise AppError("step_done", "Le storyboard est déjà validé.", 409)
@@ -983,10 +1055,7 @@ async def save_plans(
     chosen = next((m for m in offered if str(m.id) == remembered), None)
 
     def model_for(plan: Plan) -> AiModel:
-        """Celui choisi par le client, sinon celui par défaut parmi ceux qui font la vidéo en une
-        seule fois."""
-        able = [m for m in offered if fits(m.durations_s, lasting_s(plan.text))]
-        return chosen or catalog.default_video_model(able or offered)
+        return chosen or _model_for(offered, lasting_s(plan.text))
 
     await db.execute(delete(Shot).where(Shot.project_id == project.id))
     await _place(db, [_new_shot(project.id, plan, model_for(plan)) for plan in plans])

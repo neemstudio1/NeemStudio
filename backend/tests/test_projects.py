@@ -19,6 +19,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import AiModel, Studio
 from app.modules.catalog.seed import load_catalog, seed_catalog
 from app.modules.creative import service as creative_service
+from app.modules.generation import service as generation_service
 from app.modules.media.storage import get_storage
 from app.modules.products import service as products_service
 from app.modules.projects import workflow
@@ -47,6 +48,7 @@ def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(casting_service, "missing_for_cast", nothing_missing)
     monkeypatch.setattr(references, "missing_for_refs", nothing_missing)
     monkeypatch.setattr(storyboard_service, "missing_for_step", nothing_missing)
+    monkeypatch.setattr(generation_service, "missing_for_step", nothing_missing)
 
 
 class User:
@@ -455,7 +457,7 @@ async def test_le_projet_prend_le_nom_de_son_produit(aicha: User, client: AsyncC
 async def test_qualite_de_la_video(aicha: User, sessions: Sessions) -> None:
     project = await aicha.create()
     # Hors production, la moins chère est proposée d'office.
-    assert (project["video_quality"], project["can_change_quality"]) == ("360p", True)
+    assert (project["video_quality"], project["can_change_quality"]) == ("480p", True)
     changed = await aicha.call("PATCH", f"/{project['id']}", {"video_quality": "1080p"})
     assert changed.status_code == 200
     assert (await aicha.get(project))["video_quality"] == "1080p"
@@ -484,10 +486,9 @@ async def test_estimer_la_video(aicha: User, sessions: Sessions) -> None:
     assert estimate == {
         "duration_s": 30,
         "qualities": [
-            {"quality": "360p", "credits": 33},
             {"quality": "480p", "credits": 43},
             {"quality": "720p", "credits": 72},
-            {"quality": "1080p", "credits": 148},
+            {"quality": "1080p", "credits": 171},
             {"quality": "4k", "credits": 192},
         ],
     }

@@ -80,11 +80,13 @@ def draft_model(brief: Brief) -> type[Draft]:
     """Le schéma Draft, adapté au Studio du projet.
 
     speaker_role n'y accepte que les clés des rôles du Studio (« host », ou « h1 » et « h2 »…)
-    ou null (voix off) : l'IA ne peut pas inventer un personnage. Le schéma porte aussi un
-    exemple de réponse, utilisé seulement par le faux modèle des tests ; il n'est jamais
-    envoyé à une vraie IA (http_llm.strict_schema le retire).
+    ou null (voix off, sauf monologue) : l'IA ne peut pas inventer un personnage. Le schéma
+    porte aussi un exemple de réponse, utilisé seulement par le faux modèle des tests ; il
+    n'est jamais envoyé à une vraie IA (http_llm.strict_schema le retire).
     """
     role: Any = Literal[brief.allowed] | None if brief.allowed else None
+    if brief.kind is ScriptKind.MONOLOGUE and brief.allowed:
+        role = Literal[brief.allowed]  # une personne face caméra : elle dit tout, CTA compris
     beat: Any = create_model("Beat", __base__=Beat, speaker_role=(role, ...))
     version: Any = create_model(
         "Version",

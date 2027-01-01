@@ -31,11 +31,9 @@ from app.modules.media.service import download_file
 
 # Demandes que l'on refuse si le modèle ne les gère pas, au lieu de les ignorer en silence.
 _UNSUPPORTED = {
-    "image": "Ce modèle n’accepte pas d’image de départ.",
-    "end_image": "Ce modèle n’accepte pas d’image de fin.",
     "images": "Ce modèle n’accepte pas d’image de référence.",
     "resolution": "Ce modèle ne permet pas de choisir la résolution.",
-    "audio": "Ce modèle ne produit pas de son.",
+    "audio": "Ce modèle n’accepte pas de voix enregistrée.",
     "n": "Ce modèle produit une seule image à la fois.",
 }
 
@@ -86,10 +84,12 @@ class HttpMediaProvider(JobProvider):
             if spec.max_images and len(variables["images"] or []) > spec.max_images:
                 raise ProviderInvalidInput(f"{spec.max_images} images de référence au plus.")
             values = choose(spec, variables)
-            for name in ("image", "end_image"):
-                values[name] = await self._image(values[name])
-            if values["images"]:
-                values["images"] = [await self._image(url) for url in values["images"]]
+            for name in ("images", "audios"):
+                if values[name]:
+                    files = [await self._file(url) for url in values[name]]
+                    values[name] = self._items(name, files)
+            if values["audio"]:
+                values["audio"] = await self._file(values["audio"])
             values |= {"model": self.model, "webhook_url": self.webhook_url}
             values |= render(extra, values)
             response = await self.client.send(
@@ -119,18 +119,26 @@ class HttpMediaProvider(JobProvider):
         return await self._submit(self.model, submit)
 
     def _check_supported(self, variables: dict[str, Any], used: set[str]) -> None:
+        # La voix part sous l'un ou l'autre nom.
+        used = used | {"audio"} if "audios" in used else used
         for name, message in _UNSUPPORTED.items():
             value = variables[name]
             if name not in used and value and not (name == "n" and value == 1):
                 raise ProviderInvalidInput(message)
 
-    async def _image(self, url: str | None) -> str | None:
-        if url is None or self.jobs.images_as == "url":
+    def _items(self, name: str, files: list[str]) -> list[Any]:
+        template = next((item for key, item in self.spec.items.items() if key == name), None)
+        if template is None:
+            return list(files)
+        return [render(template, {"n": n, "url": url}) for n, url in enumerate(files, start=1)]
+
+    async def _file(self, url: str) -> str:
+        if self.jobs.images_as == "url":
             return url
         try:
             content, mime = await download_file(url)
         except (httpx.HTTPError, AppError) as exc:
-            raise ProviderFailed(detail=f"lecture de l'image : {type(exc).__name__}") from exc
+            raise ProviderFailed(detail=f"lecture du fichier : {type(exc).__name__}") from exc
         data = base64.b64encode(content).decode()
         return data if self.jobs.images_as == "base64" else f"data:{mime};base64,{data}"
 
@@ -219,7 +227,12 @@ class HttpMediaProvider(JobProvider):
             if found is None:
                 return None
             amount = found
-        quantity = {"request": 1, "image": variables["n"], "second": variables["duration"]}
+        quantity = {
+            "request": 1,
+            "image": variables["n"],
+            "second": variables["duration"],
+            "character": len(variables["text"] or ""),
+        }
         return amount * int(quantity[price.per] or 1)
 
     # ── Fichiers ──
@@ -238,8 +251,8 @@ class HttpMediaProvider(JobProvider):
 
 
 def _variables(**values: Any) -> dict[str, Any]:
-    names: tuple[str, ...] = ("image", "images", "end_image", "n", "seed", "duration")
-    names += ("resolution", "audio", "prompt", "text", "voice", "language", "speed")
+    names: tuple[str, ...] = ("images", "n", "seed", "duration", "ratio", "resolution")
+    names += ("audio", "audios", "prompt", "text", "voice", "language", "speed")
     return dict.fromkeys(names) | values
 
 
@@ -263,25 +276,39 @@ class HttpVideoProvider(HttpMediaProvider, VideoProvider):
     async def generate(
         self,
         prompt: str,
-        start_image: MediaRef,
-        end_image: MediaRef | None = None,
+        refs: Sequence[MediaRef] = (),
+        voice: MediaRef | None = None,
         *,
         duration_s: int,
         ratio: str,
         resolution: str | None = None,
-        audio: bool = False,
     ) -> ProviderJob:
+        if voice is not None:
+            self._check_voice(voice, duration_s)
         return await self._generate(
             _variables(
                 prompt=prompt,
-                image=start_image.url,
-                end_image=end_image.url if end_image else None,
+                images=[ref.url for ref in refs] or None,
+                audio=voice.url if voice else None,
+                audios=[voice.url] if voice else None,
                 duration=duration_s,
                 ratio=ratio,
                 resolution=resolution,
-                audio=audio,
             )
         )
+
+    def _check_voice(self, voice: MediaRef, duration_s: int) -> None:
+        limits, seconds = self.spec.voice, voice.seconds
+        if duration_s < limits.min_s:
+            raise ProviderInvalidInput(
+                f"Avec une voix, ce modèle fait des vidéos de {limits.min_s:g} s au moins."
+            )
+        if seconds is not None and seconds < limits.min_s:
+            raise ProviderInvalidInput(
+                f"Ce modèle demande une voix de {limits.min_s:g} s au moins."
+            )
+        if seconds is not None and limits.max_s is not None and seconds > limits.max_s:
+            raise ProviderInvalidInput(f"Ce modèle accepte une voix de {limits.max_s:g} s au plus.")
 
 
 class HttpTTSProvider(HttpMediaProvider, TTSProvider):

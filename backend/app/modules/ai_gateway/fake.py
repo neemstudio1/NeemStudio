@@ -88,7 +88,8 @@ def sample_voice(index: int, seconds: float) -> bytes:
     return buffer.getvalue()
 
 
-def sample_video(index: int, ratio: str, duration_s: int) -> bytes:
+def sample_video(index: int, ratio: str, duration_s: int, voice_s: float = 0) -> bytes:
+    """Vidéo d'exemple. `voice_s` : durée du son ; 0 : vidéo muette."""
     width, height = _size(ratio)
     # Image 20 % plus grande que le cadre : la fenêtre s'y resserre peu à peu.
     picture = _picture(index, (width * 6 // 5, height * 6 // 5))
@@ -99,6 +100,7 @@ def sample_video(index: int, ratio: str, duration_s: int) -> bytes:
         stream.width, stream.height = width, height
         stream.codec_context.pix_fmt = "yuv420p"
         stream.time_base = Fraction(1, FPS)
+        sound = out.add_stream("aac", rate=16_000, layout="mono") if voice_s else None
         for position in range(total):
             margin = position / total / 12
             box = (
@@ -110,6 +112,11 @@ def sample_video(index: int, ratio: str, duration_s: int) -> bytes:
             frame = av.VideoFrame.from_image(picture.resize((width, height), box=box))
             out.mux(stream.encode(frame))
         out.mux(stream.encode())
+        if sound is not None:
+            with av.open(io.BytesIO(sample_voice(index, voice_s)), mode="r") as voice:
+                for heard in voice.decode(audio=0):
+                    out.mux(sound.encode(heard))
+            out.mux(sound.encode())
     return buffer.getvalue()
 
 
@@ -145,7 +152,9 @@ class FakeProvider(JobProvider):
         if params["fail"] == "1":
             return failed(job, ProviderFailed(detail="échec simulé"))
         shape: dict[str, object] = {
-            key: params[key] for key in ("ratio", "duration_s", "seconds") if key in params
+            key: params[key]
+            for key in ("ratio", "duration_s", "seconds", "voice_s")
+            if key in params
         }
         urls = tuple(
             SCHEME + urlencode(shape | {"index": int(params["index"]) + offset})
@@ -158,7 +167,8 @@ class FakeProvider(JobProvider):
         index, ratio = int(params["index"]), params["ratio"]
         if kind is MediaKind.VIDEO:
             duration_s = int(params["duration_s"])
-            video = await asyncio.to_thread(sample_video, index, ratio, duration_s)
+            voice_s = float(params.get("voice_s", 0))
+            video = await asyncio.to_thread(sample_video, index, ratio, duration_s, voice_s)
             return Download(video, "video/mp4")
         return Download(await asyncio.to_thread(sample_image, index, ratio), "image/webp")
 
@@ -182,16 +192,18 @@ class FakeVideoProvider(FakeProvider, VideoProvider):
     async def generate(
         self,
         prompt: str,
-        start_image: MediaRef,
-        end_image: MediaRef | None = None,
+        refs: Sequence[MediaRef] = (),
+        voice: MediaRef | None = None,
         *,
         duration_s: int,
         ratio: str,
         resolution: str | None = None,
-        audio: bool = False,
     ) -> ProviderJob:
         _size(ratio)
-        return await self._start(index=random.randrange(1000), ratio=ratio, duration_s=duration_s)
+        voice_s = min(voice.seconds or duration_s, duration_s) if voice else 0
+        return await self._start(
+            index=random.randrange(1000), ratio=ratio, duration_s=duration_s, voice_s=voice_s
+        )
 
 
 class FakeTTSProvider(FakeProvider, TTSProvider):

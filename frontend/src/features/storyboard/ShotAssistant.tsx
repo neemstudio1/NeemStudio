@@ -53,10 +53,10 @@ export function ShotAssistant({ board, shot, ratio, readOnly, update }: ShotAssi
         <Pill icon="video" label="Modèle" value={shot.model.name} />
         <DurationSelect board={board} shot={shot} readOnly={readOnly} update={update} />
       </div>
-      {shot.in_pieces && (
+      {shot.too_long && (
         <p className="text-xs text-warn">
-          {shot.model.name} ne fait pas {shot.duration_s} s en une fois : cette vidéo sera tournée
-          en plusieurs morceaux enchaînés.
+          {shot.model.name} ne fait pas {shot.duration_s} s en une fois : choisissez un modèle plus
+          long, ou raccourcissez le texte.
         </p>
       )}
 

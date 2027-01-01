@@ -58,6 +58,5 @@ def fits(durations: Sequence[int] | None, wanted: int) -> bool:
 
 def fitting(durations: Sequence[int] | None, wanted: int) -> int:
     """La plus courte durée acceptée où un texte de `wanted` secondes tient. Texte plus long que ce
-    que le modèle fait en une fois : la durée reste celle du texte, et la génération enchaînera
-    plusieurs morceaux de la même vidéo."""
+    que le modèle fait en une fois : la durée reste celle du texte, et il faudra un autre modèle."""
     return min((d for d in durations or () if d >= wanted), default=wanted)

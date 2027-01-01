@@ -10,7 +10,8 @@ timeout_s: 60
 errors:
   paths: [detail.status]
   invalid: [invalid_request, voice_not_found, text_too_long]
-  temporary: [system_busy, too_many_concurrent_requests]
+  # already_running (409) : la même voix lit déjà un autre texte. Refusé sans frais, à redemander.
+  temporary: [system_busy, too_many_concurrent_requests, already_running]
   refused: [content_against_policy]
 
 # La réponse contient directement le son (en base64) : pas de suivi.
@@ -29,3 +30,5 @@ models:
       model_id: "{model}"
       language_code: "{language}"
       voice_settings: {speed: "{speed}"}
+    # Tarif public, hors abonnement : 0,10 $ les 1 000 caractères (relevé le 01/01/2027).
+    price: {per: character, amount: 0.0001}

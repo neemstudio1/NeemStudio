@@ -473,8 +473,8 @@ Module `backend/app/modules/storyboard/`, écran `/projets/:id/storyboard`.
   aussi, car prix, durée et approbations changent ensemble. `PATCH` / `DELETE /api/shots/{id}`,
   `POST …/shots` `{ after_position }`, `…/shots/reorder` `{ ids }` (tous les plans, une fois chacun).
 - **Une réplique = une vidéo** : trois plans, le Hook, le Body et le CTA. Un dialogue (podcast,
-  WhatsApp…) en a un par réplique, car chaque vidéo n’a qu’une voix. Un texte plus long que ce que le
-  modèle fait en une fois reste un seul plan (`in_pieces`) : la génération enchaînera les morceaux.
+  WhatsApp…) en a un par réplique, car chaque vidéo n’a qu’une voix. Un plan plus long que ce que son
+  modèle fait en une fois (`too_long`) ne peut pas être approuvé : changer de modèle ou raccourcir.
 - **Préparation** : job `storyboard.breakdown`, lancé en validant l’étape juste avant le storyboard
   (Références ; prix sur le bouton) ou en ouvrant un storyboard sans plan. Elle reçoit le script, le
   décor, les talents (nom, genre, âge), les tenues, le geste d’utilisation et `studios.video_prompt`. L’IA décrit ce qu’on voit pour
@@ -499,6 +499,36 @@ Module `backend/app/modules/storyboard/`, écran `/projets/:id/storyboard`.
   approbation, le déplacer non. L’étape se valide quand tous les plans sont approuvés.
 - **Prix** : `GET …/estimate` (plans, voix, lèvres, montage), en crédits entiers, chaque plan arrondi
   au crédit supérieur. Ouvrir l’étape ou approuver ne débite rien.
+
+### Génération (étape Génération)
+
+Module `backend/app/modules/generation/`, écran `/projets/:id/generation`.
+
+- **Une demande par plan** : fiches, voix et prompt partent ensemble au modèle vidéo, qui fait parler
+  le personnage avec la voix du Casting. Pas d’étape de synchronisation des lèvres. Seuls les modèles
+  qui acceptent une voix enregistrée sont au catalogue.
+- **Lancer** : `GET /api/projects/{id}/generation` donne tout l’écran ; `POST …/generate` lance les
+  plans sans vidéo à jour. Le budget est réservé d’un coup : s’il manque des crédits (402), rien ne
+  part. 6 vidéos à la fois par projet, les autres attendent.
+- **Job `shot.video`** : la voix d’abord (ElevenLabs), enregistrée aussitôt pour ne jamais être
+  repayée, puis la vidéo. Un seul prix, voix comprise, débité seulement si la vidéo arrive.
+- **Voix trop longue** : les silences du début et de la fin sont retirés, puis la voix est accélérée
+  jusqu’à 15 % chez nous (`media/sound.py`), sans couper un mot ni changer sa hauteur. Au-delà, elle
+  est gardée, le job échoue avant la vidéo (`voice_too_long`) et `needed_s` donne la durée qu’il
+  faudrait au plan : l’écran propose « Passer à N s ».
+- **Essais** : table `shot_generations`. `POST /api/shots/{id}/regenerate`
+  `{ model_id?, duration_s? }` ajoute un essai (`duration_s` : seulement `needed_s`) ; `…/generations/{id}/select` choisit celui du montage.
+- **Plan modifié** : ce qui est envoyé est figé au lancement, avec une empreinte (texte, voix, fiches,
+  caméra, durée…). Si elle change, la vidéo est « À refaire ». Tant qu’une vidéo est en cours, les
+  étapes ne se rouvrent pas (`409 generation_running`).
+- **Validation** : l’étape se valide seule quand chaque plan a une vidéo à jour.
+- **Voix off** : vidéo sans parole ; la voix est enregistrée et sera posée au montage. Dans un
+  monologue, le personnage visible dit toujours son texte lui-même (`Board.speaker`) : une voix off
+  n’y couvre que les plans où on ne le voit pas.
+- **Format 4:5** : aucun modèle ne le fait ; demandé en 3:4, à recadrer au montage.
+- **Essayer un modèle** : `python -m app.scripts.test_reference_video --project <id> --model "wan 3.0"`
+  montre ce qui partirait ; `--lancer` fait la vidéo (payant). Un modèle vidéo n’est ouvert à la
+  production (`environments`) qu’après un essai réussi.
 
 ### Catalogue (Studios, modèles IA, formats)
 

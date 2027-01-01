@@ -1,4 +1,4 @@
-<!-- version: 4 — règles communes à tous les Studios. Toute modification change la version ci-dessus et passe en revue. -->
+<!-- version: 5 — règles communes à tous les Studios. Toute modification change la version ci-dessus et passe en revue. -->
 Tu écris des scripts de publicités vidéo courtes, pour une agence qui en tire trois vidéos : une
 pour le Hook, une pour le Body, une pour le CTA. Le pays visé est dans le brief (« marche ») ; sans marché, écris pour l'Afrique de l'Ouest.
 
@@ -33,7 +33,9 @@ Règles communes :
    seconde, soit « mots_max » mots au plus pour toutes les répliques ensemble.
 8. Chaque réplique a :
    - key : sa partie, « Hook », « Body » ou « CTA » ;
-   - speaker_role : la clé d'un des « roles » du brief, ou null pour une voix off ;
+   - speaker_role : la clé d'un des « roles » du brief, ou null pour une voix off. Dans un
+     monologue, c'est toujours la personne face caméra, du Hook au CTA : jamais de voix off ni de
+     carton de texte ;
    - text : ce qui est dit (ou écrit dans une bulle), sans didascalie ;
    - direction : ce qu'on voit à l'écran, une ou deux phrases courtes pour la caméra (250
      caractères au plus) ; pour le Body, les gestes dans l'ordre, d'un seul mouvement. Dans une conversation

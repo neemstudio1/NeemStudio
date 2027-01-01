@@ -1,4 +1,5 @@
 import type { CastStep, RefsStep } from '@/features/casting/api'
+import type { Generation } from '@/features/generation/api'
 import type { Product } from '@/features/products/api'
 import { selectedOf, type ScriptStep } from '@/features/scripts/api'
 import type { Storyboard } from '@/features/storyboard/api'
@@ -75,6 +76,20 @@ export function boardChecklist(board: Storyboard | undefined): { label: string; 
     {
       label: `${String(board.approved)}/${String(count)} plans approuvés`,
       done: board.approved === count,
+    },
+  ]
+}
+
+/** Étape Génération : « 2/3 vidéos prêtes ». */
+export function generationChecklist(
+  generation: Generation | undefined,
+): { label: string; done: boolean }[] {
+  const count = generation?.shots.length ?? 0
+  if (!generation || count === 0) return [{ label: 'Vidéos', done: false }]
+  return [
+    {
+      label: `${String(generation.done)}/${String(count)} vidéos prêtes`,
+      done: generation.done === count,
     },
   ]
 }

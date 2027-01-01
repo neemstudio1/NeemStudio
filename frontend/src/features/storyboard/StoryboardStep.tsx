@@ -247,7 +247,9 @@ function BoardBar({
       run({ type: 'model', modelId })
     },
   )
-  const qualities = offered?.qualities.map(({ quality }) => quality) ?? [board.quality]
+  // Celle du projet reste affichée même si plus aucun modèle ne la fait : elle est à changer.
+  const offers = offered?.qualities.map(({ quality }) => quality) ?? []
+  const qualities = offers.includes(board.quality) ? offers : [board.quality, ...offers]
 
   return (
     <div className="flex flex-wrap items-end gap-3">

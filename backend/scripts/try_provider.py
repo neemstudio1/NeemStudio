@@ -69,15 +69,12 @@ async def generate(
     provider: JobProvider, model: ModelEntry, args: argparse.Namespace, refs: list[MediaRef]
 ) -> ProviderJob:
     if isinstance(provider, VideoProvider):
-        if not refs:
-            raise SystemExit("--image est obligatoire pour un modèle vidéo")
         job = await provider.generate(
             args.prompt,
-            refs[0],
+            refs,
             duration_s=args.duration or (model.durations_s or [5])[0],
             ratio=args.ratio,
-            resolution=args.resolution,
-            audio=args.audio,
+            resolution=args.resolution or model.quality,
         )
     else:
         assert isinstance(provider, ImageProvider)
@@ -165,7 +162,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ratio", default="9:16")
     parser.add_argument("--duration", type=int, help="secondes (défaut : la plus courte)")
     parser.add_argument("--resolution")
-    parser.add_argument("--audio", action="store_true")
     parser.add_argument("--seed", type=int)
     return parser.parse_args()
 

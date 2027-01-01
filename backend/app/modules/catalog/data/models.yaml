@@ -198,139 +198,100 @@ models:
   cost_checked_at: 2026-12-27
   provider_ref: fal:google/nano-banana-3/edit
 
-# ── Plans vidéo, à la seconde. Reliés à fal.ai en J18 : ici, leur prix par qualité ──
-- id: da213bfd-79cf-4e14-9e52-408e6af2ca99
-  name: Gemini Omni Flash 1.2
-  provider: Google
-  kind: video_ref
-  quality: 360p
-  durations_s: 3-15
-  environments: [development, production]
-  pricing_unit: per_second
-  provider_cost_usd: 0.0273
-  source_url: https://fal.ai/models/google/gemini-omni-flash/v1.2/reference-to-video
-  cost_checked_at: 2026-12-26
-  provider_ref: null
-- id: 345165f3-a44c-40e1-bf27-1f15dbcdd145
-  name: Gemini Omni Flash 1.2
-  provider: Google
-  kind: video_ref
-  quality: 720p
-  durations_s: 3-15
-  environments: [development, production]
-  pricing_unit: per_second
-  provider_cost_usd: 0.0819
-  source_url: https://fal.ai/models/google/gemini-omni-flash/v1.2/reference-to-video
-  cost_checked_at: 2026-12-26
-  provider_ref: null
-- id: 29fceda9-77f4-48ed-b698-b09f78f35db1
-  name: Gemini Omni Flash 1.2
-  provider: Google
-  kind: video_ref
-  quality: 1080p
-  durations_s: 3-15
-  environments: [development, production]
-  pricing_unit: per_second
-  provider_cost_usd: 0.1229
-  source_url: https://fal.ai/models/google/gemini-omni-flash/v1.2/reference-to-video
-  cost_checked_at: 2026-12-26
-  provider_ref: null
-- id: ab3fb1f4-2624-44d6-98ef-5ebae627f36f
-  name: Gemini Omni Flash 1.2
-  provider: Google
-  kind: video_ref
-  quality: 4k
-  durations_s: 3-15
-  environments: [development, production]
-  pricing_unit: per_second
-  provider_cost_usd: 0.2457
-  source_url: https://fal.ai/models/google/gemini-omni-flash/v1.2/reference-to-video
-  cost_checked_at: 2026-12-26
-  provider_ref: null
+# ── Plans vidéo, à la seconde : une ligne par qualité ──
+# environments : development seulement. Un modèle s'ouvre aux clients (production) après un essai
+# réel réussi avec les fiches et la voix : python -m app.scripts.test_reference_video
+# Seulement des modèles qui prennent ensemble le prompt, les fiches de référence et notre voix (un
+# fichier audio). Écartés le 01/01/2027, faute d'entrée audio : Gemini Omni Flash, Kling 4.0 Flash.
+# Les MiniMax gardent notre fichier tel quel comme bande-son (target_audio_url) ; les autres le
+# prennent comme référence : la voix peut s'en écarter.
 - id: a4cb7a2c-d8f4-41d0-9441-5d011c7f0cbc
   name: MiniMax H3 Max
   provider: MiniMax
   kind: video_ref
   quality: 480p
   durations_s: 1-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.05
   source_url: https://fal.ai/models/minimax/h3-max/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  badge: Recommandé
+  provider_ref: fal:minimax/h3-max/reference-to-video
 - id: a82fa316-7e7a-41eb-89a8-ec0421d5cfb1
   name: MiniMax H3 Max
   provider: MiniMax
   kind: video_ref
   quality: 720p
   durations_s: 1-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.08
   source_url: https://fal.ai/models/minimax/h3-max/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  badge: Recommandé
+  provider_ref: fal:minimax/h3-max/reference-to-video
 - id: ae93d416-9740-412a-82f3-1447fda656f8
   name: MiniMax H3 Max
   provider: MiniMax
   kind: video_ref
   quality: 1080p
   durations_s: 1-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.16
   source_url: https://fal.ai/models/minimax/h3-max/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  badge: Recommandé
+  provider_ref: fal:minimax/h3-max/reference-to-video
 - id: 214796a1-a129-4cc8-9cc7-a4bd294d88bd
   name: Wan 3.0
   provider: Alibaba
   kind: video_ref
   quality: 480p
   durations_s: 2-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.05
   source_url: https://fal.ai/models/alibaba/wan-3.0/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  provider_ref: fal:alibaba/wan-3.0/reference-to-video
 - id: db563a84-6978-4c13-9d77-01437238d52c
   name: Wan 3.0
   provider: Alibaba
   kind: video_ref
   quality: 720p
   durations_s: 2-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.10
   source_url: https://fal.ai/models/alibaba/wan-3.0/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  provider_ref: fal:alibaba/wan-3.0/reference-to-video
 - id: 4b9cf5a8-b156-4ce7-bb17-ebc7f91a7b71
   name: Wan 3.0
   provider: Alibaba
   kind: video_ref
   quality: 1080p
   durations_s: 2-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.20
   source_url: https://fal.ai/models/alibaba/wan-3.0/reference-to-video
   cost_checked_at: 2026-12-26
-  provider_ref: null
+  provider_ref: fal:alibaba/wan-3.0/reference-to-video
 - id: 46ea22f2-84c0-4367-94d3-6843097cbbdf
   name: MiniMax H3
   provider: MiniMax
   kind: video_ref
   quality: 480p
   durations_s: 5-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.05
   source_url: https://fal.ai/models/minimax/h3/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:minimax/h3/reference-to-video
 # 720p : 768p chez fal.ai. Au-delà de 5 images de référence, chacune coûte 0,08 $ de plus.
 - id: 86cbb6af-40f8-434c-aff6-351d48d5d33b
   name: MiniMax H3
@@ -338,60 +299,60 @@ models:
   kind: video_ref
   quality: 720p
   durations_s: 5-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.06
   source_url: https://fal.ai/models/minimax/h3/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:minimax/h3/reference-to-video
 - id: 40db4520-b3b2-4022-b654-2cf3a5204b22
   name: MiniMax H3
   provider: MiniMax
   kind: video_ref
   quality: 4k
   durations_s: 5-15
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.16
   source_url: https://fal.ai/models/minimax/h3/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:minimax/h3/reference-to-video
 - id: 9ad52b53-8556-4f6f-a64e-583286be47e9
   name: PixVerse V7
   provider: PixVerse
   kind: video_ref
   quality: 480p
   durations_s: 3-60
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.03552
   source_url: https://fal.ai/models/pixverse/v7/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:pixverse/v7/reference-to-video
 - id: 12a728d5-c67b-4359-bc2a-7aed86f6f492
   name: PixVerse V7
   provider: PixVerse
   kind: video_ref
   quality: 720p
   durations_s: 3-60
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.07104
   source_url: https://fal.ai/models/pixverse/v7/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:pixverse/v7/reference-to-video
 - id: 66f618d4-3a54-4251-8ae1-b270dc1324a8
   name: PixVerse V7
   provider: PixVerse
   kind: video_ref
   quality: 1080p
   durations_s: 3-60
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.14208
   source_url: https://fal.ai/models/pixverse/v7/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:pixverse/v7/reference-to-video
 # Prix normal ; fal.ai l'affichait à 0,04 $ le 27/12/2026.
 - id: 67a05e35-4ef5-48f7-ab9c-c65a0e06fa76
   name: Muse Video 2
@@ -399,24 +360,12 @@ models:
   kind: video_ref
   quality: 720p
   durations_s: 4-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.08
   source_url: https://fal.ai/models/meta/muse-video-2/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
-- id: 1e3ee762-120a-4ce3-936f-08c0c4b26f1e
-  name: Kling 4.0 Flash
-  provider: Kling
-  kind: video_ref
-  quality: 720p
-  durations_s: 3-20
-  environments: [development, production]
-  pricing_unit: per_second
-  provider_cost_usd: 0.094
-  source_url: https://fal.ai/models/kling/v4/flash/reference-to-video
-  cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:meta/muse-video-2/reference-to-video
 # Facturé aux jetons : largeur x hauteur x 24 / 1024 par seconde, à 0,0094 $ les 1 000.
 - id: b7eb5ae6-04f4-487d-907e-a186599c6326
   name: Seedance 2.6 Flash
@@ -424,12 +373,12 @@ models:
   kind: video_ref
   quality: 720p
   durations_s: 4-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.20304
   source_url: https://fal.ai/models/bytedance/seedance-2.6/flash/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:bytedance/seedance-2.6/flash/reference-to-video
 # 0,0084 $ les 1 000 jetons.
 - id: fd8f1c86-1d27-42b0-9d4b-1327ad9c5566
   name: Seedance 2.6 Flash
@@ -437,12 +386,12 @@ models:
   kind: video_ref
   quality: 1080p
   durations_s: 4-30
-  environments: [development, production]
+  environments: [development]
   pricing_unit: per_second
   provider_cost_usd: 0.40824
   source_url: https://fal.ai/models/bytedance/seedance-2.6/flash/reference-to-video
   cost_checked_at: 2026-12-27
-  provider_ref: null
+  provider_ref: fal:bytedance/seedance-2.6/flash/reference-to-video
 
 # ── Voix : ElevenLabs seulement. Reliées en J19 ──
 - id: 2799afcf-031a-487a-975f-28f347a06d9d

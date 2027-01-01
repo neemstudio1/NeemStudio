@@ -12,6 +12,7 @@ from app.modules.casting.router import router as casting_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.creative.router import router as creative_router
 from app.modules.credits.router import router as credits_router
+from app.modules.generation.router import router as generation_router
 from app.modules.health.router import router as health_router
 from app.modules.jobs.registry import load_handlers
 from app.modules.jobs.router import demo_router
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     api.include_router(casting_router)
     api.include_router(storyboard_router)
     api.include_router(shots_router)
+    api.include_router(generation_router)
     api.include_router(jobs_router)
     api.include_router(credits_router)
     if not settings.is_production:

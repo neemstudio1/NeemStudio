@@ -32,9 +32,11 @@ class JobStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class MediaRef:
-    """Image fournie au modèle : une URL que le fournisseur peut lire (signée, temporaire)."""
+    """Fichier fourni au modèle : une URL que le fournisseur peut lire (signée, temporaire)."""
 
     url: str
+    # Durée d'un son, en secondes.
+    seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,23 +164,25 @@ class ImageProvider(JobProvider):
 
 
 class VideoProvider(JobProvider):
+    """Vidéo à partir d'images de référence, jamais d'une image de départ."""
+
     @abstractmethod
     async def generate(
         self,
         prompt: str,
-        start_image: MediaRef,
-        end_image: MediaRef | None = None,
+        refs: Sequence[MediaRef] = (),
+        voice: MediaRef | None = None,
         *,
         duration_s: int,
         ratio: str,
         resolution: str | None = None,
-        audio: bool = False,
     ) -> ProviderJob:
-        """`resolution` None : celle par défaut du modèle."""
+        """Une seule demande : le prompt, les images et la voix enregistrée, que celui qui parle
+        suit des lèvres. `resolution` None : celle par défaut du modèle."""
 
 
 class TTSProvider(JobProvider):
-    """Voix : un texte dit par une voix du fournisseur (extraits des talents ; doublage en J19)."""
+    """Voix : un texte dit par une voix du fournisseur (extraits des talents, voix des plans)."""
 
     @abstractmethod
     async def generate(

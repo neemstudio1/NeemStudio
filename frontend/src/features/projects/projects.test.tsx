@@ -72,7 +72,7 @@ afterEach(() => {
 
 const url = (step: string) => `/projets/${PROJECT_ID}/${step}`
 const title = (name: string) => screen.findByRole('heading', { level: 1, name })
-// Champ provisoire des étapes sans écran à elles : ici, Génération.
+// Champ provisoire des étapes sans écran à elles : ici, Aperçu & Export.
 const notes = () => screen.findByRole('textbox', { name: 'Notes' })
 const stepper = () => screen.getByRole('navigation', { name: 'Étapes du projet' })
 
@@ -98,8 +98,8 @@ describe('parcours d’un projet', () => {
   })
 
   it('enregistre seul après la frappe, une fois, dans le bon espace', async () => {
-    api.projects = [makeProject(5)]
-    renderAt(url('generation'))
+    api.projects = [makeProject(6)]
+    renderAt(url('apercu'))
     await userEvent.type(await notes(), 'Sérum')
     expect(api.saves()).toEqual([])
     expect(await screen.findByText('Enregistré', {}, { timeout: 3000 })).toBeVisible()
@@ -108,24 +108,23 @@ describe('parcours d’un projet', () => {
     expect(await notes()).toHaveValue('Sérum')
   })
 
-  it('valider envoie d’abord la saisie en attente, puis ouvre l’étape suivante', async () => {
-    api.projects = [makeProject(5)]
-    const { router } = renderAt(url('generation'))
+  it('valider envoie d’abord la saisie en attente', async () => {
+    api.projects = [makeProject(6)]
+    renderAt(url('apercu'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider les plans/ }))
-    expect(await title('Aperçu & Export')).toBeVisible()
-    expect(router.state.location.pathname).toBe(url('apercu'))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le montage/ }))
+    expect(await screen.findByText('Étape validée.')).toBeVisible()
     const writes = api.calls.filter(({ method }) => method !== 'GET').map(({ method }) => method)
     expect(writes).toEqual(['PUT', 'POST'])
-    expect(within(stepper()).getByRole('link', { name: /Génération.*validée/ })).toBeVisible()
+    expect(within(stepper()).getByRole('link', { name: /Aperçu.*validée/ })).toBeVisible()
   })
 
   it('un enregistrement raté garde la saisie, bloque la validation et se relance', async () => {
-    api.projects = [makeProject(5)]
+    api.projects = [makeProject(6)]
     api.failNextSave = true
-    renderAt(url('generation'))
+    renderAt(url('apercu'))
     await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider les plans/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Valider le montage/ }))
     expect(await screen.findByText('Non enregistré')).toBeVisible()
     expect(await notes()).toHaveValue('Sérum')
     expect(api.calls.some(({ method }) => method === 'POST')).toBe(false)
@@ -134,12 +133,12 @@ describe('parcours d’un projet', () => {
   })
 
   it('quitter l’étape envoie la saisie ; y revenir aussitôt la montre', async () => {
-    api.projects = [makeProject(5)]
-    renderAt(url('generation'))
+    api.projects = [makeProject(6)]
+    renderAt(url('apercu'))
     await userEvent.type(await notes(), 'Hook')
     await userEvent.click(within(stepper()).getByRole('link', { name: /Produit/ }))
     expect(await title('Produit')).toBeVisible()
-    await userEvent.click(within(stepper()).getByRole('link', { name: /Génération/ }))
+    await userEvent.click(within(stepper()).getByRole('link', { name: /Aperçu/ }))
     expect(await notes()).toHaveValue('Hook')
     await waitFor(() => {
       expect(api.saves()).toEqual([{ notes: 'Hook' }])
@@ -147,15 +146,15 @@ describe('parcours d’un projet', () => {
   })
 
   it('revenir plus tard ouvre la bonne étape avec ses données', async () => {
-    api.projects = [makeProject(5)]
-    const first = renderAt(url('generation'))
+    api.projects = [makeProject(6)]
+    const first = renderAt(url('apercu'))
     await userEvent.type(await notes(), 'Hook')
     await screen.findByText('Enregistré', {}, { timeout: 3000 })
     first.unmount()
 
     const { router } = renderAt(`/projets/${PROJECT_ID}`)
-    expect(await title('Génération')).toBeVisible()
-    expect(router.state.location.pathname).toBe(url('generation'))
+    expect(await title('Aperçu & Export')).toBeVisible()
+    expect(router.state.location.pathname).toBe(url('apercu'))
     expect(await notes()).toHaveValue('Hook')
   })
 
@@ -199,8 +198,8 @@ describe('parcours d’un projet', () => {
 
   it('un Client consulte sans pouvoir modifier', async () => {
     role = 'client_viewer'
-    api.projects = [makeProject(5)]
-    renderAt(url('generation'))
+    api.projects = [makeProject(6)]
+    renderAt(url('apercu'))
     expect(await notes()).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: '1:1' })).not.toBeInTheDocument()
