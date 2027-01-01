@@ -497,7 +497,7 @@ Module `backend/app/modules/storyboard/`, écran `/projets/:id/storyboard`.
   qualité, sinon prend le « Recommandé », sinon le moins cher ; `notices` dit ce qui a changé.
 - **Approbation** : `…/shots/{id}/approve`, `…/shots/approve-all`. Modifier un plan retire son
   approbation, le déplacer non. L’étape se valide quand tous les plans sont approuvés.
-- **Prix** : `GET …/estimate` (plans, voix, lèvres, montage), en crédits entiers, chaque plan arrondi
+- **Prix** : `GET …/estimate` (plans, voix, lèvres), en crédits entiers, chaque plan arrondi
   au crédit supérieur. Ouvrir l’étape ou approuver ne débite rien.
 
 ### Génération (étape Génération)
@@ -525,10 +525,73 @@ Module `backend/app/modules/generation/`, écran `/projets/:id/generation`.
 - **Voix off** : vidéo sans parole ; la voix est enregistrée et sera posée au montage. Dans un
   monologue, le personnage visible dit toujours son texte lui-même (`Board.speaker`) : une voix off
   n’y couvre que les plans où on ne le voit pas.
-- **Format 4:5** : aucun modèle ne le fait ; demandé en 3:4, à recadrer au montage.
+- **Format 4:5** : aucun modèle ne le fait ; demandé en 3:4, recadré à l’export.
 - **Essayer un modèle** : `python -m app.scripts.test_reference_video --project <id> --model "wan 3.0"`
   montre ce qui partirait ; `--lancer` fait la vidéo (payant). Un modèle vidéo n’est ouvert à la
   production (`environments`) qu’après un essai réussi.
+
+### Aperçu & Export (étape Aperçu & Export)
+
+Module `backend/app/modules/assembly/`, écran `/projets/:id/apercu`. Aucun fournisseur d’IA : tout se
+fait sur nos serveurs.
+
+- **Deux chemins** (`path` dans les données de l’étape) : `quick`, choisir une musique et c’est tout ;
+  `editor`, tous les réglages. Le choix est proposé à l’arrivée, et peut changer.
+- **Chemin rapide** : `POST …/quick-render` `{music_id | null}` enregistre la musique au volume
+  automatique, rouvre l’étape si besoin et lance l’assemblage. Un autre choix annule l’assemblage en
+  cours. Même musique déjà assemblée : la vidéo est rendue tout de suite.
+- **Aperçu** : gratuit, dans le navigateur. `GET /api/projects/{id}/montage` donne les vidéos gardées,
+  les sous-titres calés sur la voix, les réglages et les vidéos exportées. La place des textes vient
+  du serveur (`rules.layout_of`) : la même à l’écran et dans le fichier.
+- **Réglages** : ce sont les données de l’étape (`PUT …/steps/preview`), contrôlées par
+  `rules.Settings` (422 `montage_invalid`) : sous-titres affichés ou non, leur style, lignes corrigées,
+  bandeau final, musique, volumes, qualité du fichier. Une correction ne vaut que pour le texte qu’elle
+  corrigeait.
+- **Sous-titres** : `captions.py` coupe le texte en lignes de 2 à 4 mots, jamais au milieu d’un petit
+  groupe (« pour la peau »). Le moment de chaque mot vient d’ElevenLabs (`alignment`) et est gardé dans
+  la sortie du job de la vidéo (`jobs.output.words`). Voix d’avant ce minutage : moment estimé d’après
+  la longueur des mots. Chaque ligne se corrige ou se masque (vide) seule : ni le script, ni la voix,
+  ni le minutage ne changent.
+- **Styles** : `big_center` (mot en cours surligné), `discreet_bottom`, `word_by_word`. Tailles et
+  places dans `rules.py` ; en 9:16, rien dans le bas couvert par TikTok et Reels.
+- **Bandeau final** : sur les plans du CTA, 40 caractères au plus, en fondu, sans rallonger la vidéo.
+  Texte proposé d’après l’offre du projet.
+- **Qualité et taille** : celle du projet par défaut (`rules.export_quality` : 360p sort en 480p, 4K en
+  1080p) ; le client peut choisir 480p, 720p ou 1080p. `rules.output_size` donne la taille selon le
+  format. Au-dessus de la qualité générée, l’image n’est pas plus nette, et l’écran le dit.
+- **Volumes** : vidéos (voix comprises) et musique, de 0 à 100 % ; celui de la musique est automatique
+  (30 %) tant que le client n’y touche pas. Elle baisse quand le talent parle, sauf s’il le refuse. À 100 %, la vidéo sort à -14 LUFS,
+  le niveau des réseaux sociaux.
+- **Export** : gratuit. `POST …/render` lance le job `render.assemble`. `engine.py` assemble avec PyAV,
+  qui contient FFmpeg (version fixée par `uv.lock`, rien à installer dans Docker) : même taille et même
+  cadence pour tous les plans (4:5 recadré ici), textes gravés par le filtre `ass` (`subtitles.py`) avec la police
+  Geist Bold (`fonts/`, licence OFL), voix off posée, musique. H.264 + AAC.
+  `FFMPEG_CONCURRENCY` assemblages à la fois.
+- **Historique** : table `renders`, une ligne par vidéo finale, avec sa recette (`recipe.Recipe`) figée
+  au lancement et son empreinte, qui dit si elle est « À jour ». La même recette redonne la vidéo déjà
+  faite. Chaque vidéo a son numéro et son nom de fichier (`KARITE_SERUM-ECLAT_UGC_9x16_v3.mp4`).
+  `GET …/renders/{id}/subtitles` donne le `.srt`.
+- **Validation** : l’étape se valide seule quand l’export du montage affiché est prêt ; le projet passe
+  à « Exporté ». Un réglage changé pendant l’export la laisse ouverte.
+
+### Musiques
+
+Module `backend/app/modules/music/`, table `music_tracks` : celles de NEEM (sans espace) et celles
+qu’un espace importe, visibles de lui seul. `GET /api/music` les donne avec leur adresse d’écoute.
+
+- **Musiques de NEEM** : œuvres originales écrites dans `scripts/compose_music.py`, fichiers et fiches
+  dans `app/modules/music/data/`. Licences : [docs/licences-musique.md](docs/licences-musique.md). Pour
+  les charger dans une base (relançable) :
+
+```bash
+# depuis backend/
+uv run python scripts/seed_music.py
+```
+
+- **Import** : `POST /api/music` avec un son déjà envoyé, 5 minutes au plus (50 Mo, comme tous les
+  sons). L’accord sur les droits est obligatoire, sa date est gardée. `DELETE /api/music/{id}` la
+  retire ; les vidéos déjà exportées la gardent.
+- **Écoute** : seule, ou avec la vidéo, au volume qu’elle aura dans le fichier.
 
 ### Catalogue (Studios, modèles IA, formats)
 
@@ -567,8 +630,8 @@ Une vidéo est un projet qui avance étape par étape. Les règles sont dans
   sont gardées.
 
 Dans le frontend (`src/features/projects/`), `StepShell` est le cadre commun et `useStepDraft`
-enregistre la saisie 800 ms après la dernière frappe. Pour ajouter l’écran d’une étape, remplacer
-son contenu dans `StepContent` et sa liste « À faire » dans `checklist.ts`.
+enregistre la saisie 800 ms après la dernière frappe. Chaque étape a son écran,
+branché dans `StepShell`, et sa liste « À faire » dans `checklist.ts`.
 
 - **Reprendre** : `GET /api/me/projects/recent` renvoie mes projets commencés et pas finis dans
   **tous** mes espaces, avec leur espace (section « Reprendre » de l’accueil). Ouvrir un projet

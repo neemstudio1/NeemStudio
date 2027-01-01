@@ -61,7 +61,7 @@ export function VideoQualityField({ project, readOnly, onChange }: VideoQualityF
           Vidéo : environ {chosen ? costLabel(chosen.credits) : '…'}
         </p>
         <p className="text-xs text-t3">
-          Pour {duration} s. Fiches, voix et montage en plus.
+          Pour {duration} s. Fiches et voix en plus.
           {balance.data && <> Solde : {costLabel(balance.data.available)}.</>}
         </p>
       </div>

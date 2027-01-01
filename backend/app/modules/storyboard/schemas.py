@@ -83,13 +83,12 @@ class SheetOut(BaseModel):
 
 
 class EstimateOut(BaseModel):
-    """Prix de la vidéo entière, en crédits."""
+    """Prix de la vidéo entière, en crédits. L'assemblage et l'export sont gratuits."""
 
     video: int
     voice: int
     # 0 tant qu'aucun modèle de synchronisation des lèvres n'est proposé.
     lipsync: int
-    assembly: int
     total: int
 
 

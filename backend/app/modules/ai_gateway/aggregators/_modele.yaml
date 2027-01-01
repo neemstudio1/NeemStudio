@@ -53,6 +53,10 @@ jobs:
     paths: [data.video_url, data.images.*.url]
     encoding: url                # url | base64
     needs_key: false             # true : la clé est exigée pour télécharger
+    timings:                     # voix : trois listes, les lettres et leurs temps en secondes
+      letters: data.letters
+      starts: data.starts
+      ends: data.ends
   # Ce que l'agrégateur dit avoir facturé (path ou header), x unit_price en dollars
   cost:
     path: data.credits_used

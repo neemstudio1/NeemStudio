@@ -62,7 +62,7 @@ async def _hosted(storage: StorageBackend, sound: bytes, key: str, room_s: float
     """Dépose la voix, à la bonne durée, à une adresse que le fournisseur peut lire."""
     seconds = (av_metadata(io.BytesIO(sound), MediaKind.AUDIO).duration_ms or 0) / 1000
     if speed_for(seconds, room_s) != 1:
-        sound, seconds = trimmed(sound)
+        sound, seconds, _ = trimmed(sound)
         speed = speed_for(seconds, room_s)
         if speed is None:
             raise SystemExit(f"Voix trop longue ({seconds:.1f} s) : rien n’a été envoyé à fal.ai.")

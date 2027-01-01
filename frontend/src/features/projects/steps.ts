@@ -43,8 +43,8 @@ export const STEP_TEXT: Record<ProjectStep, StepText> = {
   },
   preview: {
     path: 'apercu',
-    instruction: 'Ajustez le montage, regardez le résultat, puis exportez.',
-    validate: 'Valider le montage',
+    instruction: 'Regardez le résultat, choisissez une musique, puis exportez.',
+    validate: 'Terminer',
   },
 }
 

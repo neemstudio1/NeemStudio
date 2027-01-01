@@ -22,6 +22,10 @@ jobs:
     paths: [audio_base64]
     encoding: base64
     mime: audio/mpeg
+    timings:  # quand chaque lettre est dite : sert aux sous-titres
+      letters: alignment.characters
+      starts: alignment.character_start_times_seconds
+      ends: alignment.character_end_times_seconds
 
 models:
   eleven_multilingual_v2:

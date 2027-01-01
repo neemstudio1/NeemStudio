@@ -17,7 +17,7 @@ import pytest
 import structlog
 from httpx import AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -403,6 +403,27 @@ async def test_generation_suivie_puis_enregistree(bench: Bench, studio: Studio) 
     assert media.workspace_id == job.workspace_id
     assert bench.thumbnails == [media_id]
     assert studio.paid == 1
+
+
+async def test_battement_pendant_l_enregistrement_du_resultat(
+    bench: Bench, studio: Studio, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`finish` écrit une ligne qui cite le job : le battement ne doit pas le bloquer."""
+    monkeypatch.setattr(runner, "HEARTBEAT_S", 0.05)
+
+    async def shoot(run: JobRun) -> Submission:
+        return Submission(studio, studio.submit)
+
+    async def finish(run: JobRun, db: AsyncSession, *_: Any) -> Output:
+        cited = select(Job.id).where(Job.id == run.job.id)
+        await db.execute(cited.with_for_update(read=True, key_share=True))
+        await asyncio.sleep(0.5)
+        return {}
+
+    declare(monkeypatch, shoot, finish=finish, timeout_s=60)
+    job = await bench.create(KIND, model_id=VIDEO)
+    job = await asyncio.wait_for(bench.finish(job), 20)
+    assert job.status == JobStatus.SUCCEEDED
 
 
 async def test_panne_du_suivi_ne_repaie_pas(bench: Bench, studio: Studio) -> None:

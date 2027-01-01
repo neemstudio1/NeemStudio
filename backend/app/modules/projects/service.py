@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext, scoped
 from app.modules.accounts.models import Membership, User, Workspace
+from app.modules.assembly import service as assembly
 from app.modules.casting import references
 from app.modules.casting import service as casting
 from app.modules.catalog import service as catalog
@@ -336,7 +337,7 @@ async def update_project(
 
 
 async def estimate_video(db: AsyncSession, request: VideoEstimateIn) -> VideoEstimateOut:
-    """Prix par qualité, pour les « Réglages du projet ». Fiches, voix et montage en plus."""
+    """Prix par qualité, pour les « Réglages du projet ». Fiches et voix en plus."""
     costs = await credits.video_costs(db, request.duration_s)
     if request.quality is not None:
         if request.quality not in costs:
@@ -419,6 +420,8 @@ async def save_step(
     workflow.ensure_open(steps, row)
     if row.status == StepStatus.DONE:
         raise AppError("step_done", "Cette étape est validée : rouvrez-la pour la modifier.", 409)
+    if step == ProjectStep.PREVIEW:
+        assembly.parse(data)
     now = datetime.now(UTC)
     # Ce que le serveur a écrit pendant la saisie (lieux proposés…) n'est jamais écrasé.
     ours = {key: row.data[key] for key in workflow.SERVER_DATA if key in row.data}
@@ -487,6 +490,8 @@ async def _missing(db: AsyncSession, project: Project, step: ProjectStep) -> lis
         return await storyboard.missing_for_step(db, project)
     if step == ProjectStep.GEN:
         return await generation.missing_for_step(db, project)
+    if step == ProjectStep.PREVIEW:
+        return await assembly.missing_for_step(db, project)
     return []
 
 

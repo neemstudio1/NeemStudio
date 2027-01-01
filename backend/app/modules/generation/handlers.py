@@ -38,8 +38,11 @@ from app.modules.generation.rules import (
     VIDEO_JOB,
     VOICE_MIN_S,
     VOICE_WAITS_S,
+    Word,
     decimal,
+    moved,
     speed_for,
+    words_of,
 )
 from app.modules.generation.service import job_changed, keep
 from app.modules.jobs.registry import JobHandler, Output, Submission, register
@@ -117,17 +120,19 @@ async def _voice(run: JobRun, row_id: uuid.UUID, recorded: Media | None, room_s:
         if speed_for(seconds, room_s) == 1:
             return recorded
         sound = Download(await run.tools.storage.read(recorded.storage_key), recorded.mime_type)
+        words = words_of(run.input, run.job.output)
     else:
         await run.report_progress(5, "Enregistrement de la voix…")
-        sound, seconds = await _say(run, run.input["voice"])
+        sound, seconds, words = await _say(run, run.input["voice"])
     speed = speed_for(seconds, room_s)
     if speed != 1:
-        content, seconds = await asyncio.to_thread(trimmed, sound.content)
+        content, seconds, cut_s = await asyncio.to_thread(trimmed, sound.content)
         sound, speed = Download(content, "audio/wav"), speed_for(seconds, room_s)
+        words = moved(words, cut_s)
     if speed is None:
         # Gardée : le plan allongé la reprendra, sans la repayer.
         if recorded is None:
-            await _keep_voice(run, row_id, sound)
+            await _keep_voice(run, row_id, sound, words)
         raise AppError(
             "voice_too_long",
             f"La voix dure {decimal(seconds)} s, pour {room_s:g} s au plus. Allongez ce plan, ou "
@@ -136,14 +141,16 @@ async def _voice(run: JobRun, row_id: uuid.UUID, recorded: Media | None, room_s:
         )
     if speed > 1:
         sound = Download(await asyncio.to_thread(quickened, sound.content, speed), "audio/wav")
+        words = moved(words, speed=speed)
     elif seconds < VOICE_MIN_S:
         sound = Download(
             await asyncio.to_thread(lengthened, sound.content, VOICE_MIN_S), "audio/wav"
         )
-    return await _keep_voice(run, row_id, sound)
+    return await _keep_voice(run, row_id, sound, words)
 
 
-async def _keep_voice(run: JobRun, row_id: uuid.UUID, sound: Download) -> Media:
+async def _keep_voice(run: JobRun, row_id: uuid.UUID, sound: Download, words: list[Word]) -> Media:
+    await run.note(words=words)
     async with run.tools.sessions() as db, db.begin():
         media = await save_generated_media(
             db,
@@ -176,8 +183,8 @@ async def _ask(tts: TTSProvider, text: str, voice: str) -> ProviderJob:
     return await tts.generate(text, voice)
 
 
-async def _say(run: JobRun, said: dict[str, str]) -> tuple[Download, float]:
-    """Le texte dit par cette voix, et sa durée en secondes."""
+async def _say(run: JobRun, said: dict[str, str]) -> tuple[Download, float, list[Word]]:
+    """Le texte dit par cette voix, sa durée en secondes et ses mots horodatés."""
     async with run.tools.sessions() as db:
         speaker = await db.get_one(Voice, uuid.UUID(said["id"]))
     tts = get_tts(run.tools.settings)
@@ -192,7 +199,11 @@ async def _say(run: JobRun, said: dict[str, str]) -> tuple[Download, float]:
         metadata = await asyncio.to_thread(av_metadata, io.BytesIO(sound.content), MediaKind.AUDIO)
     except UnreadableMediaError as exc:
         raise ProviderFailed(detail="son illisible") from exc
-    return sound, (metadata.duration_ms or 0) / 1000
+    words = [
+        Word(text=w.text, start_ms=round(w.start_s * 1000), end_ms=round(w.end_s * 1000))
+        for w in job.words
+    ]
+    return sound, (metadata.duration_ms or 0) / 1000, words
 
 
 # ── Vidéo ───────────────────────────────────────────────────────────────────
@@ -215,7 +226,7 @@ async def finish(
     if row is not None:
         row.video_media_id = video.id
         await keep(db, row)
-    return {"media_ids": [str(video.id)]}
+    return {"media_ids": [str(video.id)], "words": words_of(run.input, run.job.output)}
 
 
 register(

@@ -53,7 +53,6 @@ export interface Estimate {
   video: number
   voice: number
   lipsync: number
-  assembly: number
   total: number
 }
 

@@ -591,8 +591,8 @@ async def test_changer_de_modele_change_le_prix(board: Board) -> None:
     assert changed["estimate"]["total"] == step["estimate"]["total"] + gap
     assert changed["estimate"] == await board.user.ok("GET", f"{board.base}/estimate")
     total = changed["estimate"]
-    assert total["total"] == sum(total[k] for k in ("video", "voice", "lipsync", "assembly"))
-    assert (total["lipsync"], total["assembly"]) == (0, 2) and total["voice"] >= 1
+    assert total["total"] == sum(total[k] for k in ("video", "voice", "lipsync"))
+    assert total["lipsync"] == 0 and total["voice"] >= 1
     assert total["video"] == sum(s["credits"] for s in changed["shots"])
 
     # MiniMax H3 ne fait pas moins de 5 s : la durée la plus proche, et on le dit.

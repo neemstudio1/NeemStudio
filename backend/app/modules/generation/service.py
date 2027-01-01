@@ -32,7 +32,7 @@ from app.modules.catalog.models import AiModel
 from app.modules.catalog.rules import ModelKind, PricingUnit, ProjectStep
 from app.modules.credits.rules import price
 from app.modules.generation.models import ShotGeneration
-from app.modules.generation.rules import VIDEO_JOB, seconds_for, speed_for
+from app.modules.generation.rules import VIDEO_JOB, Word, seconds_for, speed_for, words_of
 from app.modules.generation.schemas import (
     AttemptOut,
     GenerationOut,
@@ -66,6 +66,10 @@ class Attempt:
     voice: Media | None
     # None : pas encore prête, ou supprimée de la bibliothèque.
     video: Media | None
+
+    @property
+    def words(self) -> list[Word]:
+        return words_of(self.job.input, self.job.output)
 
 
 @dataclass(slots=True)
@@ -192,9 +196,9 @@ def _room(model: AiModel, take: Take) -> float:
     return min(seconds, longest or seconds)
 
 
-def _recorded(take: Take, room_s: float) -> tuple[Media | None, float | None]:
-    """La voix déjà enregistrée pour ce plan, si le texte et la voix n'ont pas changé, et qu'elle y
-    tient. Sinon, la durée en secondes de celle qui était trop longue."""
+def _recorded(take: Take, room_s: float) -> tuple[Attempt | None, float | None]:
+    """L'essai dont la voix peut resservir pour ce plan : le texte et la voix n'ont pas changé, et
+    elle y tient. Sinon, la durée en secondes de celle qui était trop longue."""
     too_long = None
     for attempt in reversed(take.attempts):
         media, said = attempt.voice, attempt.job.input.get("voice") or {}
@@ -208,7 +212,7 @@ def _recorded(take: Take, room_s: float) -> tuple[Media | None, float | None]:
         # fois.
         original = attempt.job.error_code == "voice_too_long"
         if speed == 1 or (speed and original):
-            return media, None
+            return attempt, None
         if original and too_long is None:
             too_long = seconds
     return None, too_long
@@ -216,8 +220,8 @@ def _recorded(take: Take, room_s: float) -> tuple[Media | None, float | None]:
 
 def _needed(take: Take, model: AiModel) -> int | None:
     """Durée à donner au plan pour que la voix déjà enregistrée y tienne ; None : rien à changer."""
-    media, too_long = _recorded(take, _room(model, take))
-    return seconds_for(too_long) if media is None and too_long is not None else None
+    attempt, too_long = _recorded(take, _room(model, take))
+    return seconds_for(too_long) if attempt is None and too_long is not None else None
 
 
 def _prices(studio: Studio, take: Take, model: AiModel) -> tuple[int, int]:
@@ -425,13 +429,13 @@ async def _start(
         project_id=project.id,
     )
     for (take, model), job in zip(orders, created, strict=True):
-        recorded, _ = _recorded(take, _room(model, take))
+        attempt, _ = _recorded(take, _room(model, take))
         db.add(
             ShotGeneration(
                 shot_id=take.shot.id,
                 attempt=take.last.row.attempt + 1 if take.last else 1,
                 job_id=job.id,
-                voice_media_id=recorded.id if recorded else None,
+                voice_media_id=attempt.row.voice_media_id if attempt else None,
             )
         )
     project.status, project.updated_at = ProjectStatus.GENERATING, datetime.now(UTC)
@@ -442,6 +446,7 @@ async def _start(
 def order_of(studio: Studio, take: Take, model: AiModel) -> dict[str, Any]:
     """Ce que le job enverra, figé au lancement."""
     board, context, shot = studio.board, studio.context, take.shot
+    recorded, _ = _recorded(take, _room(model, take))
     at, seconds = board.shots.index(shot), _length(model, take)
     video = replace(
         take.video, duration_s=seconds, script=timeline.rescale(take.video.script, seconds)
@@ -461,7 +466,12 @@ def order_of(studio: Studio, take: Take, model: AiModel) -> dict[str, Any]:
         "duration_s": seconds,
         "ratio": board.project.ratio,
         "quality": board.quality.value,
-        "voice": {"id": str(take.voice.id), "text": shot.text, "on_screen": video.speaks}
+        "voice": {
+            "id": str(take.voice.id),
+            "text": shot.text,
+            "on_screen": video.speaks,
+            "words": recorded.words if recorded else [],
+        }
         if take.voice
         else None,
         "content": take.content,

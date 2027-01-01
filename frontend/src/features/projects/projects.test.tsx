@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/Toast'
 import type { Role } from '@/features/accounts/api'
 import { AuthContext } from '@/features/auth/useAuth'
 import { catalogReply, UGC_ID } from '@/features/catalog/fixtures'
+import { makeRender, makeMontage } from '@/features/assembly/fixtures'
 import { useActiveWorkspaceStore } from '@/lib/activeWorkspace'
 
 import { timeAgo } from './dates'
@@ -72,8 +73,20 @@ afterEach(() => {
 
 const url = (step: string) => `/projets/${PROJECT_ID}/${step}`
 const title = (name: string) => screen.findByRole('heading', { level: 1, name })
-// Champ provisoire des étapes sans écran à elles : ici, Aperçu & Export.
-const notes = () => screen.findByRole('textbox', { name: 'Notes' })
+// Une saisie enregistrée toute seule : le bandeau final de l'étape Aperçu & Export.
+const banner = () => screen.findByRole('textbox', { name: 'Texte du bandeau' })
+/** Projet arrivé au montage complet. */
+const editing = () => {
+  const project = makeProject(6)
+  const last = project.steps.at(-1)
+  if (last) last.data = { path: 'editor' }
+  return project
+}
+const write = async (text: string) => {
+  const field = await banner()
+  await userEvent.clear(field)
+  await userEvent.type(field, text)
+}
 const stepper = () => screen.getByRole('navigation', { name: 'Étapes du projet' })
 
 describe('parcours d’un projet', () => {
@@ -91,28 +104,29 @@ describe('parcours d’un projet', () => {
     api.projects = [makeProject(1)]
     const { router } = renderAt(url('storyboard'))
     expect(await screen.findByText(/Validez d’abord « Script »/)).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Texte du bandeau' })).not.toBeInTheDocument()
     expect(within(stepper()).getAllByRole('link')).toHaveLength(2)
     await userEvent.click(screen.getByRole('link', { name: 'Ouvrir « Script »' }))
     expect(router.state.location.pathname).toBe(url('script'))
   })
 
   it('enregistre seul après la frappe, une fois, dans le bon espace', async () => {
-    api.projects = [makeProject(6)]
+    api.projects = [editing()]
     renderAt(url('apercu'))
-    await userEvent.type(await notes(), 'Sérum')
+    await write('Sérum')
     expect(api.saves()).toEqual([])
     expect(await screen.findByText('Enregistré', {}, { timeout: 3000 })).toBeVisible()
-    expect(api.saves()).toEqual([{ notes: 'Sérum' }])
+    expect(api.saves()).toEqual([{ path: 'editor', cta_text: 'Sérum' }])
     expect(api.calls.find(({ method }) => method === 'PUT')?.workspace).toBe(WORKSPACE)
-    expect(await notes()).toHaveValue('Sérum')
+    expect(await banner()).toHaveValue('Sérum')
   })
 
   it('valider envoie d’abord la saisie en attente', async () => {
-    api.projects = [makeProject(6)]
+    api.projects = [editing()]
+    api.montage = makeMontage({ renders: [makeRender('e1')] })
     renderAt(url('apercu'))
-    await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider le montage/ }))
+    await write('Sérum')
+    await userEvent.click(screen.getByRole('button', { name: 'Terminer' }))
     expect(await screen.findByText('Étape validée.')).toBeVisible()
     const writes = api.calls.filter(({ method }) => method !== 'GET').map(({ method }) => method)
     expect(writes).toEqual(['PUT', 'POST'])
@@ -120,42 +134,43 @@ describe('parcours d’un projet', () => {
   })
 
   it('un enregistrement raté garde la saisie, bloque la validation et se relance', async () => {
-    api.projects = [makeProject(6)]
+    api.projects = [editing()]
+    api.montage = makeMontage({ renders: [makeRender('e1')] })
     api.failNextSave = true
     renderAt(url('apercu'))
-    await userEvent.type(await notes(), 'Sérum')
-    await userEvent.click(screen.getByRole('button', { name: /Valider le montage/ }))
+    await write('Sérum')
+    await userEvent.click(screen.getByRole('button', { name: 'Terminer' }))
     expect(await screen.findByText('Non enregistré')).toBeVisible()
-    expect(await notes()).toHaveValue('Sérum')
+    expect(await banner()).toHaveValue('Sérum')
     expect(api.calls.some(({ method }) => method === 'POST')).toBe(false)
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
     expect(await screen.findByText('Enregistré')).toBeVisible()
   })
 
   it('quitter l’étape envoie la saisie ; y revenir aussitôt la montre', async () => {
-    api.projects = [makeProject(6)]
+    api.projects = [editing()]
     renderAt(url('apercu'))
-    await userEvent.type(await notes(), 'Hook')
+    await write('Hook')
     await userEvent.click(within(stepper()).getByRole('link', { name: /Produit/ }))
     expect(await title('Produit')).toBeVisible()
     await userEvent.click(within(stepper()).getByRole('link', { name: /Aperçu/ }))
-    expect(await notes()).toHaveValue('Hook')
+    expect(await banner()).toHaveValue('Hook')
     await waitFor(() => {
-      expect(api.saves()).toEqual([{ notes: 'Hook' }])
+      expect(api.saves()).toEqual([{ path: 'editor', cta_text: 'Hook' }])
     })
   })
 
   it('revenir plus tard ouvre la bonne étape avec ses données', async () => {
-    api.projects = [makeProject(6)]
+    api.projects = [editing()]
     const first = renderAt(url('apercu'))
-    await userEvent.type(await notes(), 'Hook')
+    await write('Hook')
     await screen.findByText('Enregistré', {}, { timeout: 3000 })
     first.unmount()
 
     const { router } = renderAt(`/projets/${PROJECT_ID}`)
     expect(await title('Aperçu & Export')).toBeVisible()
     expect(router.state.location.pathname).toBe(url('apercu'))
-    expect(await notes()).toHaveValue('Hook')
+    expect(await banner()).toHaveValue('Hook')
   })
 
   it('rouvrir le Storyboard liste les étapes à refaire avant de les remettre à faire', async () => {
@@ -200,7 +215,7 @@ describe('parcours d’un projet', () => {
     role = 'client_viewer'
     api.projects = [makeProject(6)]
     renderAt(url('apercu'))
-    expect(await notes()).toHaveAttribute('readonly')
+    expect(await banner()).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: /Valider/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: '1:1' })).not.toBeInTheDocument()
   })
@@ -310,7 +325,7 @@ describe('qualité de la vidéo', () => {
     expect(await quality(/360p.*à partir de 15 crédits/)).toBeChecked()
     expect(screen.queryByRole('radio', { name: /1080p/ })).not.toBeInTheDocument()
     expect(screen.getByText('Vidéo : environ 15 crédits')).toBeVisible()
-    expect(screen.getByText(/Fiches, voix et montage en plus\. Solde : 50 crédits/)).toBeVisible()
+    expect(screen.getByText(/Fiches et voix en plus\. Solde : 50 crédits/)).toBeVisible()
 
     await userEvent.click(await quality(/720p/))
     expect(await screen.findByText('Vidéo : environ 45 crédits')).toBeVisible()

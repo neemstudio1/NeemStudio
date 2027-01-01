@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.main import create_app
 from app.modules.accounts.models import ASSIGNABLE_ROLES, Membership, MembershipRole
+from app.modules.assembly import service as assembly_service
 from app.modules.casting import references
 from app.modules.casting import service as casting_service
 from app.modules.catalog import service as catalog_service
@@ -49,6 +50,7 @@ def product_ready(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(references, "missing_for_refs", nothing_missing)
     monkeypatch.setattr(storyboard_service, "missing_for_step", nothing_missing)
     monkeypatch.setattr(generation_service, "missing_for_step", nothing_missing)
+    monkeypatch.setattr(assembly_service, "missing_for_step", nothing_missing)
 
 
 class User:

@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 from app.modules.accounts.router import router as accounts_router
+from app.modules.assembly.router import router as assembly_router
 from app.modules.casting.router import router as casting_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.creative.router import router as creative_router
@@ -18,6 +19,7 @@ from app.modules.jobs.registry import load_handlers
 from app.modules.jobs.router import demo_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.media.router import router as media_router
+from app.modules.music.router import router as music_router
 from app.modules.products.router import router as products_router
 from app.modules.projects.router import me_router as my_projects_router
 from app.modules.projects.router import router as projects_router
@@ -70,6 +72,8 @@ def create_app() -> FastAPI:
     api.include_router(storyboard_router)
     api.include_router(shots_router)
     api.include_router(generation_router)
+    api.include_router(assembly_router)
+    api.include_router(music_router)
     api.include_router(jobs_router)
     api.include_router(credits_router)
     if not settings.is_production:

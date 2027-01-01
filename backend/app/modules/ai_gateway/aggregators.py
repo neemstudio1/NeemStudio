@@ -73,12 +73,21 @@ class Status(Section):
     result_url: str | None = None
 
 
+class Timings(Section):
+    """Voix : chemins des lettres dites, et de leur début et fin en secondes (trois listes)."""
+
+    letters: str
+    starts: str
+    ends: str
+
+
 class Outputs(Section):
     paths: list[str] = Field(min_length=1)
     encoding: Literal["url", "base64"] = "url"
     mime: str | None = None
     # L'agrégateur exige sa clé pour télécharger les fichiers.
     needs_key: bool = False
+    timings: Timings | None = None
 
 
 class Cost(Section):

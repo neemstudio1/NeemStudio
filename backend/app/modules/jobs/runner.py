@@ -177,6 +177,10 @@ class JobRun:
         if amount:
             await self._save(None, provider_cost_usd=self._cost(amount))
 
+    async def note(self, **output: Any) -> None:
+        """Garde un résultat intermédiaire dans `output`, à reprendre dans celui de la fin."""
+        await self._save(None, output=(self.job.output or {}) | output)
+
     # ── Réservation ──
 
     async def keep_alive(self) -> None:
@@ -212,7 +216,9 @@ class JobRun:
         job = await db.scalar(
             select(Job)
             .where(Job.id == self.job.id, Job.next_run_at == self._lease)
-            .with_for_update()
+            # Verrou compatible avec les lignes qui citent ce job (clé étrangère) : sinon le
+            # battement attendrait la transaction de `finish`, qui attendrait le battement.
+            .with_for_update(key_share=True)
         )
         if job is None:
             raise LeaseLostError

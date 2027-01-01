@@ -1,19 +1,11 @@
 import type { CastStep, RefsStep } from '@/features/casting/api'
 import type { Generation } from '@/features/generation/api'
+import { readyRender, type Montage } from '@/features/assembly/api'
 import type { Product } from '@/features/products/api'
 import { selectedOf, type ScriptStep } from '@/features/scripts/api'
 import type { Storyboard } from '@/features/storyboard/api'
 
-import type { Project, StepData } from './api'
-
-export function notesOf(data: StepData): string {
-  return typeof data.notes === 'string' ? data.notes : ''
-}
-
-/** Ce qui reste à faire, affiché à droite du titre. Chaque étape aura sa liste (J12 à J23). */
-export function checklistOf(data: StepData): { label: string; done: boolean }[] {
-  return [{ label: 'Notes (facultatif)', done: notesOf(data).trim() !== '' }]
-}
+import type { Project } from './api'
 
 /** Étape Produit : ce que la validation exige (une photo, nom, durée, ratio). */
 export function productChecklist(
@@ -91,5 +83,17 @@ export function generationChecklist(
       label: `${String(generation.done)}/${String(count)} vidéos prêtes`,
       done: generation.done === count,
     },
+  ]
+}
+
+/** Étape Aperçu & Export : les vidéos sont là, et le montage affiché est exporté. */
+export function previewChecklist(montage: Montage | undefined): { label: string; done: boolean }[] {
+  const count = montage?.clips.length ?? 0
+  return [
+    {
+      label: count > 1 ? `${String(count)} vidéos montées` : 'Vidéo montée',
+      done: count > 0 && montage?.problem === null,
+    },
+    { label: 'Vidéo exportée', done: readyRender(montage) !== undefined },
   ]
 }

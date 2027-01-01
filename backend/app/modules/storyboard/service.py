@@ -65,7 +65,6 @@ from app.modules.storyboard.breakdown import Line, Plan
 from app.modules.storyboard.models import Shot
 from app.modules.storyboard.rules import (
     ANGLE_LABEL,
-    ASSEMBLY_CREDITS,
     BREAKDOWN,
     DEFAULT_CAMERA,
     MAX_SHOTS,
@@ -341,9 +340,9 @@ def unit_cost(model: AiModel | None, *, chars: int = 0, seconds: int = 0) -> int
 
 async def _estimate(db: AsyncSession, board: Board) -> EstimateOut:
     """Vidéo et voix : chaque plan est arrondi puis débité à part. Lèvres : les plans où celui qui
-    parle est à l'image. Montage : forfait."""
+    parle est à l'image. Assemblage : gratuit."""
     if not board.shots:
-        return EstimateOut(video=0, voice=0, lipsync=0, assembly=0, total=0)
+        return EstimateOut(video=0, voice=0, lipsync=0, total=0)
     lips = await catalog.optional_model(db, ModelKind.LIPSYNC)
     voice = await catalog.optional_model(db, ModelKind.TTS)
     video = sum(credits_of(board, s) for s in board.shots)
@@ -357,8 +356,7 @@ async def _estimate(db: AsyncSession, board: Board) -> EstimateOut:
         video=video,
         voice=spoken,
         lipsync=lipsync,
-        assembly=ASSEMBLY_CREDITS,
-        total=video + spoken + lipsync + ASSEMBLY_CREDITS,
+        total=video + spoken + lipsync,
     )
 
 

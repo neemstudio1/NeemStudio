@@ -1,5 +1,7 @@
 /** Fausse API des projets pour les tests : mêmes règles que le serveur, en mémoire. */
 import { STUDIOS } from '@/features/catalog/fixtures'
+import type { Montage } from '@/features/assembly/api'
+import { makeMontage } from '@/features/assembly/fixtures'
 import type { Storyboard } from '@/features/storyboard/api'
 
 import {
@@ -68,7 +70,7 @@ const EMPTY_BOARD: Storyboard = {
   has_product: false,
   setting: null,
   sheets: [],
-  estimate: { video: 0, voice: 0, lipsync: 0, assembly: 0, total: 0 },
+  estimate: { video: 0, voice: 0, lipsync: 0, total: 0 },
   breakdown: {
     needed: false,
     on_validate: false,
@@ -84,10 +86,12 @@ const EMPTY_BOARD: Storyboard = {
 export class FakeProjects {
   projects: Project[]
   calls: { method: string; path: string; body: unknown; workspace: string | null }[] = []
-  /** Prochain enregistrement refusé. */
-  failNextSave = false
+  /** Prochain enregistrement refusé ; « toujours » : tous. */
+  failNextSave: boolean | 'toujours' = false
   /** Projets en cours rangés dans d'autres espaces de l'utilisateur (« Reprendre »). */
   elsewhere: RecentProject[] = []
+  /** Étape Aperçu & Export. */
+  montage: Montage = makeMontage()
   private clock = 0
 
   constructor(projects: Project[] = []) {
@@ -150,6 +154,7 @@ export class FakeProjects {
       })
     // Étape Storyboard (testée à part, dans storyboard.test.tsx) : encore aucun plan.
     if (url.pathname.endsWith('/shots')) return json(EMPTY_BOARD)
+    if (url.pathname.endsWith('/montage')) return json(this.montage)
     if (method === 'GET') return json(project)
     if (method === 'PATCH') return store({ ...project, ...(body as Partial<Project>) })
     if (method === 'DELETE') {
@@ -160,7 +165,7 @@ export class FakeProjects {
       return this.add({ ...project, id: crypto.randomUUID(), name: `${project.name} (copie)` })
     if (method === 'PUT') {
       if (this.failNextSave) {
-        this.failNextSave = false
+        if (this.failNextSave !== 'toujours') this.failNextSave = false
         return error(500, 'internal_error', 'Une erreur interne est survenue.')
       }
       this.clock += 1

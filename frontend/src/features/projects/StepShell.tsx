@@ -14,8 +14,12 @@ import { ReferencesStep } from '@/features/casting/ReferencesStep'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { costLabel } from '@/features/catalog/labels'
 import { handleInsufficientCredits } from '@/features/credits/insufficient'
+import { isActive } from '@/features/jobs/api'
 import { useGeneration } from '@/features/generation/api'
 import { GenerationStep } from '@/features/generation/GenerationStep'
+import { draftOf, readyRender, useMontage } from '@/features/assembly/api'
+import { ExportModal } from '@/features/assembly/Exports'
+import { MontageStep } from '@/features/assembly/MontageStep'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
 import { TargetPanel } from '@/features/products/TargetPanel'
@@ -29,8 +33,8 @@ import { useStepAction, type Project, type ProjectStepState } from './api'
 import {
   boardChecklist,
   castChecklist,
-  checklistOf,
   generationChecklist,
+  previewChecklist,
   productChecklist,
   refsChecklist,
   scriptChecklist,
@@ -38,7 +42,6 @@ import {
 import { ProjectSettings } from './ProjectSettings'
 import { ProjectStepper } from './ProjectStepper'
 import { ReopenModal } from './ReopenModal'
-import { StepContent } from './StepContent'
 import { projectUrl, STEP_TEXT } from './steps'
 import { useStepDraft, type SaveStatus } from './useStepDraft'
 
@@ -51,6 +54,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const validate = useStepAction(project.id, 'validate')
   const [busy, setBusy] = useState(false)
   const [reopening, setReopening] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const index = project.steps.indexOf(step)
   const previous = project.steps[index - 1]
@@ -71,6 +75,14 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const { data: board } = useStoryboard(project.id, (isBoard || beforeBoard) && step.is_open)
   const isGen = step.key === 'gen'
   const { data: generation } = useGeneration(project.id, isGen && step.is_open)
+  const isPreview = step.key === 'preview'
+  const { data: montage } = useMontage(project, step, isPreview && step.is_open)
+  // Hors du montage complet, l'écran a ses propres boutons.
+  const path = isPreview ? draftOf(draft.data).path : undefined
+  const ownActions = isPreview && path !== 'editor'
+  // Le montage affiché est déjà exporté : il ne reste qu'à terminer.
+  const exported = readyRender(montage) !== undefined
+  const exportRunning = montage?.renders.some(({ job }) => isActive(job)) ?? false
   const breakdownCost =
     beforeBoard && board?.breakdown.on_validate ? ` · ${costLabel(board.breakdown.credits)}` : ''
   const checklist = isProduct
@@ -85,7 +97,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
             ? boardChecklist(board)
             : isGen
               ? generationChecklist(generation)
-              : checklistOf(draft.data)
+              : previewChecklist(montage)
   const blocked = (isBoard || isGen) && checklist.some((item) => !item.done)
   // Le prix de la vidéo se connaît à partir du storyboard ; il reste alors visible sur mobile.
   const estimate = isGen
@@ -167,6 +179,19 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
         ) : step.is_open && isGen ? (
           // Refaire une vidéo reste possible une fois l'étape validée.
           <GenerationStep project={project} readOnly={!canWrite} />
+        ) : step.is_open && isPreview ? (
+          <div className="flex min-w-0 flex-col gap-4">
+            {/* Chemin rapide : changer de musique rouvre l'étape tout seul. */}
+            {path !== 'quick' && validated}
+            <MontageStep
+              project={project}
+              step={step}
+              data={draft.data}
+              onChange={draft.change}
+              flush={draft.flush}
+              canWrite={canWrite}
+            />
+          </div>
         ) : step.is_open ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
             <Card className="flex flex-col gap-4">
@@ -177,15 +202,8 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
                 <ScriptStep project={project} readOnly={!canWrite || done} />
               ) : isCast ? (
                 <CastingStep project={project} readOnly={!canWrite} done={done} />
-              ) : isRefs ? (
-                <ReferencesStep project={project} readOnly={!canWrite || done} />
               ) : (
-                <StepContent
-                  step={step}
-                  data={draft.data}
-                  onChange={draft.change}
-                  readOnly={!canWrite || done}
-                />
+                <ReferencesStep project={project} readOnly={!canWrite || done} />
               )}
             </Card>
             {/* Reste en place quand on descend dans l'étape ; plus haute que l'écran, elle défile
@@ -220,8 +238,8 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           {canWrite && !done && step.is_open && !isGen && (
             <SaveIndicator status={draft.status} onRetry={() => void draft.flush()} />
           )}
-          {/* Génération : plus rien à lancer, plus de prix à annoncer. */}
-          {isGen && !estimate ? (
+          {/* Génération : plus rien à lancer, plus de prix à annoncer. Export : gratuit. */}
+          {isPreview || (isGen && !estimate) ? (
             <span className="ml-auto" />
           ) : (
             <span
@@ -237,7 +255,18 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
               )}
             </span>
           )}
-          {step.is_open && canWrite && !done ? (
+          {ownActions ? null : isPreview && step.is_open && canWrite && !done && !exported ? (
+            <Button
+              icon="download"
+              disabled={exportRunning || !montage || montage.problem !== null}
+              className="max-sm:ml-auto"
+              onClick={() => {
+                setExporting(true)
+              }}
+            >
+              {exportRunning ? 'Export en cours…' : 'Exporter'}
+            </Button>
+          ) : step.is_open && canWrite && !done ? (
             <Button
               disabled={busy || blocked}
               className="max-sm:ml-auto"
@@ -260,6 +289,17 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
           )}
         </footer>
       </section>
+
+      {exporting && montage && (
+        <ExportModal
+          project={project}
+          montage={montage}
+          flush={draft.flush}
+          onClose={() => {
+            setExporting(false)
+          }}
+        />
+      )}
 
       {reopening && (
         <ReopenModal

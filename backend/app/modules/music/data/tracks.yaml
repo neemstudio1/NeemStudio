@@ -1,0 +1,39 @@
+# Musiques de la bibliothèque NEEM. Licences détaillées : docs/licences-musique.md.
+# `id` est fixe : il sert d'adresse et de clé au chargement (scripts/seed_music.py).
+tracks:
+  - id: 5cda8aa8-7857-40bb-be69-d6e87554a2a8
+    title: Afro Lo-fi
+    mood: calm
+    file: afro-lofi.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'
+  - id: f02f35cc-4980-48b9-9a02-3a67a86c984b
+    title: Kalimba du matin
+    mood: calm
+    file: kalimba-du-matin.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'
+  - id: cf62410b-c189-4d08-a629-10ba639b4e3a
+    title: Coupé-décalé énergie
+    mood: energetic
+    file: coupe-decale-energie.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'
+  - id: 0439475e-4359-40b1-bfad-dfe3bf516afd
+    title: Amapiano léger
+    mood: festive
+    file: amapiano-leger.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'
+  - id: 77d1193b-8778-4517-bb99-e4ea9bb74e49
+    title: Afrobeats soleil
+    mood: festive
+    file: afrobeats-soleil.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'
+  - id: 86e1a8c6-2ca8-4a24-a11c-a0442c6b4f97
+    title: Acoustique douceur
+    mood: emotion
+    file: acoustique-douceur.mp3
+    license: 'Œuvre originale de NEEM : publicité payante et bibliothèque autorisées.'
+    source: 'Composée par scripts/compose_music.py. Instruments : MuseScore_General, licence MIT.'

@@ -35,6 +35,7 @@ from app.modules.ai_gateway.interfaces import (
     LLMResult,
     MediaRef,
     ProviderJob,
+    SpokenWord,
     TTSProvider,
     VideoProvider,
     failed,
@@ -214,7 +215,16 @@ class FakeTTSProvider(FakeProvider, TTSProvider):
     ) -> ProviderJob:
         seconds = min(max(len(text.split()) / 2.6 / speed, 1.0), 8.0)
         index = sum(map(ord, voice)) % 1000
-        return await self._start(index=index, seconds=round(seconds, 1))
+        return await self._start(index=index, seconds=round(seconds, 1), text=text)
+
+    async def _refresh(self, job: ProviderJob) -> ProviderJob:
+        job = await super()._refresh(job)
+        params = dict(parse_qsl(job.provider_job_id))
+        texts = params.get("text", "").split()
+        each = float(params["seconds"]) / max(len(texts), 1)
+        return replace(
+            job, words=tuple(SpokenWord(t, n * each, (n + 1) * each) for n, t in enumerate(texts))
+        )
 
     async def download(self, url: str, kind: MediaKind) -> Download:
         params = dict(parse_qsl(url.removeprefix(SCHEME)))

@@ -121,6 +121,13 @@
   }
 }
 
+/* Sous-titre « mot par mot » : chaque mot grossit un peu en arrivant. */
+@keyframes neem-word {
+  from {
+    transform: scale(0.85);
+  }
+}
+
 @keyframes neem-pop {
   from {
     opacity: 0;

@@ -90,7 +90,7 @@ function settle(changes: Partial<Storyboard>, notices: string[] = []): Response 
     shots,
     duration_s: shots.reduce((sum, item) => sum + item.duration_s, 0),
     approved: shots.filter(({ approved }) => approved).length,
-    estimate: { video, voice: 1, lipsync: 0, assembly: 2, total: video + 3 },
+    estimate: { video, voice: 1, lipsync: 0, total: video + 1 },
     notices,
   }
   return json(board)
@@ -216,7 +216,7 @@ beforeEach(() => {
         thumbnail_url: null,
       },
     ],
-    estimate: { video: 0, voice: 0, lipsync: 0, assembly: 0, total: 0 },
+    estimate: { video: 0, voice: 0, lipsync: 0, total: 0 },
     breakdown: {
       needed: false,
       on_validate: false,
@@ -280,8 +280,8 @@ describe('étape Storyboard', () => {
     // La voix est celle choisie au Casting.
     expect(screen.getByText(/Tony/)).toBeInTheDocument()
     expect(screen.getByText('Plan 01 · Hook')).toBeInTheDocument()
-    // 13 s à 3 crédits, la voix et le montage.
-    expect(screen.getByText('42 crédits')).toBeInTheDocument()
+    // 13 s à 3 crédits, et la voix.
+    expect(screen.getByText('40 crédits')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Valider le storyboard/ })).toBeDisabled()
 
     // Sans personnage : la fiche du produit ; sans voix de personnage : « Texte / voix off ».
@@ -358,7 +358,7 @@ describe('étape Storyboard', () => {
         .map((o) => o.textContent),
     ).toEqual(['Seedance · 24 crédits', 'Gemini · 12 crédits'])
     await userEvent.selectOptions(picker, 'Seedance-720p')
-    expect(await screen.findByText('54 crédits')).toBeInTheDocument()
+    expect(await screen.findByText('52 crédits')).toBeInTheDocument()
     expect(
       within(screen.getByRole('complementary', { name: 'Assistant IA' })).getByText('24 crédits'),
     ).toBeInTheDocument()
@@ -367,7 +367,7 @@ describe('étape Storyboard', () => {
     const all = await pick('Modèle pour toute la vidéo')
     expect(all).toHaveValue('')
     await userEvent.selectOptions(all, 'Seedance-720p')
-    expect(await screen.findByText('81 crédits')).toBeInTheDocument()
+    expect(await screen.findByText('79 crédits')).toBeInTheDocument()
     expect(board.shots.every(({ model }) => model.name === 'Seedance')).toBe(true)
   })
 
@@ -375,7 +375,7 @@ describe('étape Storyboard', () => {
     renderAt()
     await screen.findByRole('option', { name: '360p' })
     await userEvent.selectOptions(await pick('Qualité de la vidéo'), '360p')
-    expect(await screen.findByText('16 crédits')).toBeInTheDocument()
+    expect(await screen.findByText('14 crédits')).toBeInTheDocument()
     expect(screen.getByText('Seedance n’existe pas en 360p')).toBeInTheDocument()
     const picker = await pick('Modèle vidéo du plan')
     await waitFor(() => {

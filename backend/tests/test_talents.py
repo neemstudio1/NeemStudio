@@ -203,11 +203,27 @@ async def test_requete_elevenlabs_decrite_par_le_yaml() -> None:
     url = "https://api.elevenlabs.io/v1/text-to-speech/voix-123/with-timestamps"
     with respx.mock(assert_all_called=True) as router:
         route = router.post(url).mock(
-            return_value=Response(200, json={"audio_base64": base64.b64encode(audio).decode()})
+            return_value=Response(
+                200,
+                json={
+                    "audio_base64": base64.b64encode(audio).decode(),
+                    "alignment": {
+                        "characters": list("Ça va ?"),
+                        "character_start_times_seconds": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+                        "character_end_times_seconds": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7],
+                    },
+                },
+            )
         )
         provider = get_tts(settings)
         job = await provider.generate("Bonjour", "voix-123", language="fr")
         file = await provider.download(job.output_urls[0], MediaKind.AUDIO)
+    # Les lettres horodatées deviennent des mots.
+    assert [(w.text, w.start_s, w.end_s) for w in job.words] == [
+        ("Ça", 0, 0.2),
+        ("va", 0.3, 0.5),
+        ("?", 0.6, 0.7),
+    ]
     request = route.calls[0].request
     assert request.headers["xi-api-key"] == "cle-test"
     assert request.url.params["output_format"] == "mp3_44100_128"

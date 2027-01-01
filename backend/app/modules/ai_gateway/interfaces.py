@@ -40,6 +40,15 @@ class MediaRef:
 
 
 @dataclass(frozen=True, slots=True)
+class SpokenWord:
+    """Un mot d'une voix, ponctuation comprise ; secondes depuis le début du son."""
+
+    text: str
+    start_s: float
+    end_s: float
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderJob:
     provider: str
     # Identifiant exact du modèle appelé : avec provider_job_id, il suffit à suivre la demande.
@@ -53,6 +62,8 @@ class ProviderJob:
     real_cost: Decimal | None = None
     # Tarif public de la demande, calculé au dépôt.
     planned_cost: Decimal | None = None
+    # Voix : quand chaque mot est dit. Vide : le fournisseur ne le dit pas.
+    words: tuple[SpokenWord, ...] = ()
 
     @property
     def is_done(self) -> bool:

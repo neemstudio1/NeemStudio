@@ -10,6 +10,7 @@ import io
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
 import av
@@ -31,6 +32,8 @@ from app.modules.generation.rules import (
     MAX_PARALLEL,
     VIDEO_JOB,
     VOICE_MIN_S,
+    Word,
+    moved,
     seconds_for,
     speed_for,
 )
@@ -172,10 +175,27 @@ def test_voix_ajustee_au_plan() -> None:
     assert speed_for(13.7, 12) and speed_for(14, 12) is None  # au-delà de 15 %, cela s'entend
     assert seconds_for(14.1) == 14 and seconds_for(14.4) == 15
     # Le silence autour de la voix ne compte pas.
-    sound, seconds = trimmed(lengthened(sample_voice(1, 3), 5))
+    sound, seconds, cut_s = trimmed(lengthened(sample_voice(1, 3), 5))
+    assert cut_s < 0.1
     assert seconds == pytest.approx(3, abs=0.1) and _seconds(sound) == pytest.approx(
         seconds, abs=0.01
     )
+
+
+def test_mots_deplaces_avec_la_voix() -> None:
+    """Silence du début coupé, ou voix accélérée : chaque mot garde son moment."""
+    words = [
+        Word(text="Salut", start_ms=300, end_ms=800),
+        Word(text="Ama", start_ms=800, end_ms=1400),
+    ]
+    assert [(w["start_ms"], w["end_ms"]) for w in moved(words, cut_s=0.35)] == [
+        (0, 450),
+        (450, 1050),
+    ]
+    assert [(w["start_ms"], w["end_ms"]) for w in moved(words, speed=1.1)] == [
+        (273, 727),
+        (727, 1273),
+    ]
 
 
 def test_fiches_utiles_au_plan() -> None:
@@ -360,6 +380,18 @@ async def test_echec_gratuit_puis_relance_du_seul_plan(film: Film, calls: Calls)
     assert job.credits_charged == step["shots"][0]["credits"]
     assert len(calls.voices) == 3
     assert (await film.step("gen"))["status"] == "done"
+
+
+async def test_mots_de_la_voix_gardes_et_repris(film: Film, calls: Calls) -> None:
+    [job, *_] = await film.finish(await film.launch())
+    assert job.output is not None
+    words = job.output["words"]
+    assert [w["text"] for w in words] == ["Stop", "aux", "bleus."]
+    assert all(a["end_ms"] <= b["start_ms"] for a, b in pairwise(words))
+    # Image refaite avec la même voix : rien à repayer, les mots suivent.
+    [again] = await film.finish(await film.regenerate((await film.step_gen())["shots"][0]))
+    assert again.output is not None and again.output["words"] == words
+    assert len(calls.voices) == 3
 
 
 async def test_voix_un_peu_longue_ajustee_sans_la_repayer(film: Film, calls: Calls) -> None:

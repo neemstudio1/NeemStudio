@@ -11,7 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from app.core.errors import AppError
-from app.modules.ai_gateway.aggregators import Aggregator, Jobs, ModelSpec, placeholders
+from app.modules.ai_gateway.aggregators import Aggregator, Jobs, ModelSpec, Timings, placeholders
 from app.modules.ai_gateway.errors import ProviderError, ProviderFailed, ProviderInvalidInput
 from app.modules.ai_gateway.http import AggregatorClient, error_types, first, pick, render, same
 from app.modules.ai_gateway.interfaces import (
@@ -21,6 +21,7 @@ from app.modules.ai_gateway.interfaces import (
     JobStatus,
     MediaRef,
     ProviderJob,
+    SpokenWord,
     TTSProvider,
     VideoProvider,
     failed,
@@ -201,6 +202,7 @@ class HttpMediaProvider(JobProvider):
             job,
             status=JobStatus.SUCCEEDED,
             output_urls=files,
+            words=_words(body, outputs.timings) if outputs.timings else (),
             real_cost=self._cost(job, body, response),
         )
 
@@ -248,6 +250,26 @@ class HttpMediaProvider(JobProvider):
         except (httpx.HTTPError, AppError) as exc:
             raise ProviderFailed(detail=f"téléchargement : {type(exc).__name__}") from exc
         return Download(content, self.jobs.outputs.mime or remote_mime)
+
+
+def _words(body: Any, paths: Timings) -> tuple[SpokenWord, ...]:
+    """Les lettres horodatées, regroupées par mot. Illisible : aucun mot, la voix reste bonne."""
+    letters, starts, ends = (first(body, p) for p in (paths.letters, paths.starts, paths.ends))
+    words: list[SpokenWord] = []
+    apart = True
+    try:
+        for letter, start, end in zip(letters, starts, ends, strict=True):
+            if letter.isspace():
+                apart = True
+            elif apart:
+                words.append(SpokenWord(letter, float(start), float(end)))
+                apart = False
+            else:
+                words[-1] = replace(words[-1], text=words[-1].text + letter, end_s=float(end))
+    except (TypeError, ValueError, AttributeError):
+        logger.warning("ai_timings_unreadable")
+        return ()
+    return tuple(words)
 
 
 def _variables(**values: Any) -> dict[str, Any]:

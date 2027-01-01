@@ -9,6 +9,7 @@ import { workspaceKey } from '@/features/accounts/api'
 import { refreshCasting } from '@/features/casting/api'
 import { refreshCredits } from '@/features/credits/api'
 import { refreshGeneration } from '@/features/generation/api'
+import { refreshMontage } from '@/features/assembly/api'
 import { refreshProducts } from '@/features/products/api'
 import { refreshScripts } from '@/features/scripts/api'
 import { refreshStoryboard } from '@/features/storyboard/api'
@@ -91,6 +92,14 @@ export function useLiveEvents(workspaceId: string | undefined) {
               // Vidéo d'un plan prête (ou échec) : l'étape et l'avancement du projet à relire.
               if (job.kind === 'shot.video' && !isActive(job)) {
                 void refreshGeneration(queryClient, workspaceId)
+                void refreshMontage(queryClient, workspaceId)
+                void queryClient.invalidateQueries({
+                  queryKey: workspaceKey(workspaceId, 'project', job.project_id ?? ''),
+                })
+              }
+              // Vidéo finale prête (ou échec) : historique des exports et étape validée.
+              if (job.kind === 'render.assemble' && !isActive(job)) {
+                void refreshMontage(queryClient, workspaceId)
                 void queryClient.invalidateQueries({
                   queryKey: workspaceKey(workspaceId, 'project', job.project_id ?? ''),
                 })

@@ -37,9 +37,6 @@ MIN_DURATION_S, MAX_DURATION_S = 1, 300
 SHORT_SHOT_S = 3
 DEFAULT_CAMERA = "Plan moyen"
 
-# Montage de la vidéo : forfait, en crédits.
-ASSEMBLY_CREDITS = 2
-
 
 def needed_s(text: str) -> int:
     """Secondes qu'il faut pour dire ce texte, arrondies à la seconde supérieure."""
