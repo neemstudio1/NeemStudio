@@ -14,11 +14,10 @@ import { ReferencesStep } from '@/features/casting/ReferencesStep'
 import { CatalogImage } from '@/features/catalog/CatalogImage'
 import { costLabel } from '@/features/catalog/labels'
 import { handleInsufficientCredits } from '@/features/credits/insufficient'
-import { isActive } from '@/features/jobs/api'
 import { useGeneration } from '@/features/generation/api'
 import { GenerationStep } from '@/features/generation/GenerationStep'
 import { draftOf, readyRender, useMontage } from '@/features/assembly/api'
-import { ExportModal } from '@/features/assembly/Exports'
+import { ExportButton, ExportWindow } from '@/features/assembly/ExportWindow'
 import { MontageStep } from '@/features/assembly/MontageStep'
 import { useProduct } from '@/features/products/api'
 import { ProductStep } from '@/features/products/ProductStep'
@@ -82,7 +81,6 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
   const ownActions = isPreview && path !== 'editor'
   // Le montage affiché est déjà exporté : il ne reste qu'à terminer.
   const exported = readyRender(montage) !== undefined
-  const exportRunning = montage?.renders.some(({ job }) => isActive(job)) ?? false
   const breakdownCost =
     beforeBoard && board?.breakdown.on_validate ? ` · ${costLabel(board.breakdown.credits)}` : ''
   const checklist = isProduct
@@ -255,18 +253,21 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
               )}
             </span>
           )}
-          {ownActions ? null : isPreview && step.is_open && canWrite && !done && !exported ? (
-            <Button
-              icon="download"
-              disabled={exportRunning || !montage || montage.problem !== null}
-              className="max-sm:ml-auto"
-              onClick={() => {
-                setExporting(true)
-              }}
-            >
-              {exportRunning ? 'Export en cours…' : 'Exporter'}
-            </Button>
-          ) : step.is_open && canWrite && !done ? (
+          {isPreview && !ownActions && step.is_open && (
+            <div className="max-sm:ml-auto">
+              <ExportButton
+                project={project}
+                montage={montage}
+                canExport={canWrite && !done}
+                onOpen={() => {
+                  setExporting(true)
+                }}
+              />
+            </div>
+          )}
+          {ownActions || (isPreview && !done && !exported) ? null : step.is_open &&
+            canWrite &&
+            !done ? (
             <Button
               disabled={busy || blocked}
               className="max-sm:ml-auto"
@@ -291,7 +292,7 @@ export function StepShell({ project, step }: { project: Project; step: ProjectSt
       </section>
 
       {exporting && montage && (
-        <ExportModal
+        <ExportWindow
           project={project}
           montage={montage}
           flush={draft.flush}

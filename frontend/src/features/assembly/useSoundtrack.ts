@@ -4,7 +4,7 @@ import { useMedia, type Media } from '@/features/media/api'
 import { useTracks } from '@/features/music/api'
 import type { VideoListening } from '@/features/music/MusicLibrary'
 
-import type { Montage, MontageDraft } from './api'
+import { volumeOf, type Montage, type MontageDraft } from './api'
 import { usePlayback } from './usePlayback'
 
 /** La lecture du montage avec sa musique, ou celle qu'on écoute avant de choisir. `musicId` :
@@ -33,7 +33,10 @@ export function useSoundtrack(montage: Montage, draft: MontageDraft, musicId: st
           ducks: draft.music_ducking ?? settings.music_ducking,
         }
       : null,
-    (draft.video_volume ?? settings.video_volume) / 100,
+    {
+      levels: clips.map((clip) => volumeOf(montage, draft, clip) / 100),
+      place: (draft.video_volume ?? settings.video_volume) / 100,
+    },
   )
 
   const listening: VideoListening = {

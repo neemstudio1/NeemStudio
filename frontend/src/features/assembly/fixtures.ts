@@ -17,7 +17,7 @@ export function makeClip(number: number, text: string, changes: Partial<Clip> = 
     media_id: `video-${String(number)}`,
     voice_media_id: null,
     text,
-    lines: [{ said: text, cue: { start_ms: 0, end_ms: 2000, text, words: wordsOf(text, 2000) } }],
+    lines: [{ start_ms: 0, end_ms: 2000, text, words: wordsOf(text, 2000) }],
     shows_cta: number === 3,
     ...changes,
   }

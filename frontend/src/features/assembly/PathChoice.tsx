@@ -5,6 +5,7 @@ import { Icon, type IconName } from '@/components/ui/Icon'
 
 import type { Montage, MontageDraft } from './api'
 import { Preview } from './Preview'
+import { SIDE } from './side'
 import { useSoundtrack } from './useSoundtrack'
 
 /** Arrivée à l'étape : les vidéos à la suite, sans musique, et deux façons de finir. */
@@ -17,25 +18,21 @@ export function PathChoice({
   draft: MontageDraft
   onChoose: (path: 'quick' | 'editor') => void
 }) {
-  const { settings } = montage
   const [safe, setSafe] = useState(false)
   const sound = useSoundtrack(montage, draft, null)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <Preview
-        clips={montage.clips}
-        ratio={montage.ratio}
-        layout={montage.layout}
+        montage={montage}
+        draft={draft}
         medias={sound.medias}
         music={null}
         onMusicError={sound.onMusicError}
         playback={sound.playback}
-        subtitles={settings.subtitles ? settings.subtitle_style : null}
-        cta={settings.cta ? settings.cta_text : null}
         safe={safe}
         onSafe={setSafe}
       />
-      <section aria-label="Comment finir la vidéo" className="flex flex-col gap-3">
+      <section aria-label="Comment finir la vidéo" className={`flex flex-col gap-3 ${SIDE}`}>
         <h2 className="font-semibold">Comment voulez-vous finir ?</h2>
         <PathCard
           icon="bolt"
@@ -49,7 +46,7 @@ export function PathChoice({
         <PathCard
           icon="sliders"
           title="Monter ma vidéo"
-          text="Réglez les sous-titres, le bandeau final, les volumes et la musique."
+          text="Placez et corrigez les sous-titres, réglez chaque voix et la musique."
           onClick={() => {
             onChoose('editor')
           }}

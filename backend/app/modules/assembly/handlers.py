@@ -9,7 +9,7 @@ from app.core.errors import AppError
 from app.modules.assembly.engine import Clip, Film, render
 from app.modules.assembly.models import Render
 from app.modules.assembly.recipe import Recipe
-from app.modules.assembly.rules import RENDER_JOB, TIMEOUT_S, layout_of, output_size
+from app.modules.assembly.rules import RENDER_JOB, TIMEOUT_S, USUAL_LOOK, layout_of, output_size
 from app.modules.assembly.service import job_changed
 from app.modules.jobs.models import Job
 from app.modules.jobs.registry import JobHandler, Output, register
@@ -71,13 +71,20 @@ async def _film(run: JobRun, recipe: Recipe) -> Film:
                 files[s.voice_over_media_id] if s.voice_over_media_id else None,
                 s.cues if recipe.subtitles else [],
                 s.shows_cta,
+                s.place,
+                None if s.volume is None else s.volume / 100,
+                s.cta_part,
+                (s.text_size or 100) / 100,
             )
             for s in recipe.segments
         ],
         size=output_size(recipe.quality, recipe.ratio),
         layout=layout_of(recipe.ratio),
         style=recipe.subtitle_style,
+        font=recipe.subtitle_font,
         cta=recipe.cta,
+        cta_place=recipe.cta_place,
+        cta_look=recipe.cta_look or USUAL_LOOK,
         music=files[recipe.music.media_id] if recipe.music else None,
         music_volume=recipe.music.volume / 100 if recipe.music else 0,
         video_volume=recipe.video_volume / 100,

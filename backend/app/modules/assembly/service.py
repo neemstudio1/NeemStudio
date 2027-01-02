@@ -18,23 +18,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.accounts.context import WorkspaceContext
-from app.modules.assembly.captions import corrected, cues, srt
+from app.modules.assembly.captions import Cue, cues, srt
 from app.modules.assembly.models import Render
 from app.modules.assembly.recipe import Music, Recipe, Segment
 from app.modules.assembly.rules import (
     MUSIC_VOLUME,
     RENDER_JOB,
+    USUAL_LOOK,
     ExportQuality,
     Settings,
+    ShotSettings,
     default_cta,
     export_quality,
     file_name,
     layout_of,
+    parts_of,
 )
 from app.modules.assembly.schemas import (
     ClipOut,
     LayoutOut,
-    Line,
     MontageOut,
     MusicOut,
     RenderOut,
@@ -69,7 +71,7 @@ class Clip:
     take: Take
     video: Media
     voice_over: Media | None
-    lines: list[Line]
+    lines: list[Cue]
     shows_cta: bool
 
 
@@ -109,9 +111,20 @@ class Montage:
         return MUSIC_VOLUME if chosen is None else chosen
 
     @property
+    def _banner(self) -> list[tuple[int, int] | None]:
+        """Quand le bandeau est affiché, dans chaque plan (rules.parts_of)."""
+        lengths, chosen = [c.video.duration_ms or 0 for c in self.clips], self.settings.cta_time
+        if self.settings.cta and chosen and any(parts := parts_of(chosen, lengths)):
+            return parts
+        return [
+            (0, length) if clip.shows_cta else None
+            for clip, length in zip(self.clips, lengths, strict=True)
+        ]
+
+    @property
     def recipe(self) -> Recipe:
         """Ce qui serait assemblé maintenant."""
-        board = self.studio.board
+        board, settings = self.studio.board, self.settings
         return Recipe(
             ratio=self.project.ratio,
             quality=self.quality,
@@ -122,23 +135,34 @@ class Montage:
                     video_media_id=clip.video.id,
                     voice_over_media_id=clip.voice_over.id if clip.voice_over else None,
                     duration_ms=clip.video.duration_ms or 0,
-                    # Une ligne vidée par le client est masquée.
-                    cues=[line["cue"] for line in clip.lines if line["cue"]["text"]],
-                    shows_cta=clip.shows_cta,
+                    cues=clip.lines if own.subtitles else [],
+                    shows_cta=part is not None,
+                    cta_part=None if part == (0, clip.video.duration_ms) else part,
+                    place=own.place if settings.subtitles and own.subtitles else None,
+                    text_size=own.text_size
+                    if settings.subtitles and own.subtitles and own.text_size != 100
+                    else None,
+                    volume=None if own.volume == settings.video_volume else own.volume,
                 )
-                for clip in self.clips
+                for clip, part in zip(self.clips, self._banner, strict=True)
+                for own in [settings.shots.get(clip.take.shot.id, ShotSettings())]
             ],
-            video_volume=self.settings.video_volume,
+            video_volume=settings.video_volume,
             music=Music(
                 media_id=self.music[1].id,
                 volume=self.music_volume,
-                ducks=self.settings.music_ducking,
+                ducks=settings.music_ducking,
             )
             if self.music
             else None,
-            subtitles=self.settings.subtitles,
-            subtitle_style=self.settings.subtitle_style,
-            cta=self.cta_text if self.settings.cta else None,
+            subtitles=settings.subtitles,
+            subtitle_style=settings.subtitle_style,
+            subtitle_font=settings.subtitle_font,
+            cta=self.cta_text if settings.cta else None,
+            cta_place=settings.cta_place if settings.cta else None,
+            cta_look=settings.cta_look
+            if settings.cta and settings.cta_look != USUAL_LOOK
+            else None,
         )
 
 
@@ -171,21 +195,14 @@ async def read(db: AsyncSession, project: Project) -> Montage:
 
 def _clip(take: Take, kept: Attempt, video: Media, settings: Settings, shows_cta: bool) -> Clip:
     said, voice = take.shot.text, kept.voice
-    fixed = settings.captions.get(take.shot.id, {})
-    lines = []
-    for number, cue in enumerate(
-        cues(
-            said,
-            kept.words,
-            (voice.duration_ms or 0) if voice else 0,
-            video.duration_ms or 0,
-        )
-    ):
-        fix = fixed.get(number)
-        text = cue["text"]
-        if fix and fix.said == text:
-            cue = corrected(cue, fix.shown)
-        lines.append(Line(said=text, cue=cue))
+    fix = settings.captions.get(take.shot.id)
+    lines = cues(
+        said,
+        kept.words,
+        (voice.duration_ms or 0) if voice else 0,
+        video.duration_ms or 0,
+        fix.shown if fix and fix.said == said else None,
+    )
     spoken_in_video = bool((kept.job.input.get("voice") or {}).get("on_screen"))
     return Clip(take, video, voice if said and not spoken_in_video else None, lines, shows_cta)
 

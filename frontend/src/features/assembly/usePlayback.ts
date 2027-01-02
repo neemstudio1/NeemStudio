@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { Clip } from './api'
+import { setLevel, wakeSound } from './level'
 
 /** Le bruit du lieu sous une voix off, et la musique sous la voix (comme dans le fichier). */
 const UNDER_VOICE = 0.35
@@ -23,9 +24,15 @@ const lengthOf = (clips: readonly Clip[]) =>
 const at = (starts: readonly number[], time: number) =>
   Math.max(starts.filter((start) => start <= time).length - 1, 0)
 
-/** Lecture des plans à la suite, comme une seule vidéo. Temps en millisecondes. `voiceVolume` : de
- *  0 à 1, pour le son des vidéos et les voix off. */
-export function usePlayback(clips: readonly Clip[], music: Music | null, voiceVolume: number) {
+interface Voices {
+  /** Volume de la voix de chaque plan, 1 : normal. */
+  levels: readonly number[]
+  /** Son des vidéos dont la voix est posée par-dessus. */
+  place: number
+}
+
+/** Lecture des plans à la suite, comme une seule vidéo. Temps en millisecondes. */
+export function usePlayback(clips: readonly Clip[], music: Music | null, sound: Voices) {
   const videos = useRef(new Map<string, HTMLVideoElement>())
   const voices = useRef(new Map<string, HTMLAudioElement>())
   const song = useRef<HTMLAudioElement | null>(null)
@@ -44,8 +51,9 @@ export function usePlayback(clips: readonly Clip[], music: Music | null, voiceVo
   const inside = time - start
   // De la première à la dernière ligne : la musique ne remonte pas entre deux mots.
   const talking =
-    inside >= (clip?.lines[0]?.cue.start_ms ?? Infinity) &&
-    inside < (clip?.lines.at(-1)?.cue.end_ms ?? 0)
+    !!clip?.text &&
+    inside >= (clip.lines[0]?.start_ms ?? 0) &&
+    inside < (clip.lines.at(-1)?.end_ms ?? clip.duration_ms)
 
   const seek = useCallback(
     (wanted: number) => {
@@ -64,11 +72,13 @@ export function usePlayback(clips: readonly Clip[], music: Music | null, voiceVo
   )
 
   const toggle = () => {
+    wakeSound()
     if (!playing && time >= total) seek(0)
     setPlaying(!playing)
   }
 
   const play = useCallback(() => {
+    wakeSound()
     setPlaying(true)
   }, [])
 
@@ -140,7 +150,7 @@ export function usePlayback(clips: readonly Clip[], music: Music | null, voiceVo
 
   const level =
     (music?.volume ?? 0) *
-    (music?.ducks && talking && voiceVolume > 0 ? UNDER_VOICE : 1) *
+    (music?.ducks && talking && (sound.levels[index] ?? 0) > 0 ? UNDER_VOICE : 1) *
     Math.min(Math.max((total - time) / FADE_MS, 0), 1)
   useEffect(() => {
     if (song.current) song.current.volume = level
@@ -148,11 +158,12 @@ export function usePlayback(clips: readonly Clip[], music: Music | null, voiceVo
 
   // Relu quand un plan change de fichier : sa balise vient d'apparaître.
   useEffect(() => {
-    for (const { shot_id, voice_media_id } of clips) {
+    for (const [position, { shot_id, voice_media_id }] of clips.entries()) {
+      const level = sound.levels[position] ?? 1
       const video = videos.current.get(shot_id)
-      if (video) video.volume = voiceVolume * (voice_media_id ? UNDER_VOICE : 1)
+      if (video) setLevel(video, voice_media_id ? sound.place * UNDER_VOICE : level)
       const voice = voices.current.get(shot_id)
-      if (voice) voice.volume = voiceVolume
+      if (voice) setLevel(voice, level)
     }
   })
 

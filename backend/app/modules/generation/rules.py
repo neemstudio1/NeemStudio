@@ -60,8 +60,3 @@ def speed_for(seconds: float, room_s: float) -> float | None:
 def seconds_for(voice_s: float) -> int:
     """Durée d'un plan où cette voix tient sans être accélérée."""
     return math.ceil(voice_s - TOLERANCE_S)
-
-
-def decimal(seconds: float) -> str:
-    """12.4 → « 12,4 »."""
-    return f"{seconds:.1f}".replace(".", ",")

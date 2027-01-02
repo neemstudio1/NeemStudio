@@ -7,6 +7,7 @@ elle est gardée et le job s'arrête avant la vidéo, la partie chère.
 
 import asyncio
 import io
+import math
 import random
 import uuid
 
@@ -39,7 +40,6 @@ from app.modules.generation.rules import (
     VOICE_MIN_S,
     VOICE_WAITS_S,
     Word,
-    decimal,
     moved,
     speed_for,
     words_of,
@@ -135,7 +135,7 @@ async def _voice(run: JobRun, row_id: uuid.UUID, recorded: Media | None, room_s:
             await _keep_voice(run, row_id, sound, words)
         raise AppError(
             "voice_too_long",
-            f"La voix dure {decimal(seconds)} s, pour {room_s:g} s au plus. Allongez ce plan, ou "
+            f"La voix dure {math.ceil(seconds)} s, pour {room_s:g} s au plus. Allongez ce plan, ou "
             "raccourcissez son texte au Storyboard.",
             422,
         )

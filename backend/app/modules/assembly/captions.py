@@ -2,7 +2,9 @@
 base."""
 
 import math
+import re
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from itertools import accumulate, pairwise
 from typing import TypedDict
 
@@ -137,10 +139,47 @@ def _lines(words: list[Word]) -> list[list[Word]]:
     return lines
 
 
-def cues(text: str, spoken: list[Word], voice_ms: int, clip_ms: int) -> list[Cue]:
+def _rewritten(words: list[Word], text: str, clip_ms: int) -> list[Word]:
+    """Le texte corrigé par le client, calé sur les mots dits : les mots gardés ne bougent pas."""
+    new = [w["text"] for w in _joined([Word(text=t, start_ms=0, end_ms=0) for t in text.split()])]
+    if not words or not new:
+        return []
+    said = [w["text"] for w in words]
+    result: list[Word] = []
+    moved = 0  # 1 : le premier mot dit est déjà placé, avec ceux ajoutés devant lui
+    # « protège. » et « Protège » : le même mot.
+    old, now = ([re.sub(r"\W", "", word).lower() for word in texts] for texts in (said, new))
+    for change, start, end, first, last in SequenceMatcher(None, old, now, False).get_opcodes():
+        fresh, before = new[first:last], words[start:end]
+        if len(fresh) == len(before):
+            result += [
+                Word(text=text, start_ms=word["start_ms"], end_ms=word["end_ms"])
+                for text, word in list(zip(fresh, before, strict=True))[0 if start else moved :]
+            ]
+        elif change == "replace":
+            result += _spread(fresh, before[0]["start_ms"], before[-1]["end_ms"])
+        elif change == "insert" and result:
+            # Avec le mot d'avant, en débordant sur le silence qui le suit.
+            near = result.pop()
+            limit = words[start]["start_ms"] if start < len(words) else clip_ms
+            needed = round(sum(map(len, fresh)) / _LETTERS_PER_S * 1000)
+            until = max(near["end_ms"], min(near["end_ms"] + needed, limit))
+            result += _spread([near["text"], *fresh], near["start_ms"], until)
+        elif change == "insert":
+            result += _spread([*fresh, new[last]], 0, words[0]["end_ms"])
+            moved = 1
+    return result
+
+
+def cues(
+    text: str, spoken: list[Word], voice_ms: int, clip_ms: int, shown: str | None = None
+) -> list[Cue]:
     """Les lignes d'un plan. `spoken` : mots horodatés de la voix ; sans eux, le moment de chaque
-    mot est estimé d'après la durée de la voix."""
-    lines = _lines(_joined(_timed(text, spoken, voice_ms, clip_ms)))
+    mot est estimé d'après la durée de la voix. `shown` : texte affiché à la place du texte dit."""
+    words = _joined(_timed(text, spoken, voice_ms, clip_ms))
+    if shown is not None:
+        words = _rewritten(words, shown, clip_ms)
+    lines = _lines(words)
     result = []
     for number, line in enumerate(lines):
         said = line[-1]["end_ms"]
@@ -158,20 +197,6 @@ def cues(text: str, spoken: list[Word], voice_ms: int, clip_ms: int) -> list[Cue
             )
         )
     return result
-
-
-def corrected(cue: Cue, text: str) -> Cue:
-    """La même ligne, au même moment, avec un autre texte."""
-    texts = text.split()
-    words = cue["words"]
-    if len(texts) == len(words):
-        new = [
-            Word(text=t, start_ms=w["start_ms"], end_ms=w["end_ms"])
-            for t, w in zip(texts, words, strict=True)
-        ]
-    else:
-        new = _spread(texts, words[0]["start_ms"], words[-1]["end_ms"]) if texts else []
-    return Cue(start_ms=cue["start_ms"], end_ms=cue["end_ms"], text=" ".join(texts), words=new)
 
 
 def _clock(ms: int) -> str:

@@ -8,7 +8,7 @@ import {
 
 import { useActiveWorkspace, workspaceKey } from '@/features/accounts/api'
 import type { VideoQuality } from '@/features/catalog/api'
-import type { Job } from '@/features/jobs/api'
+import { isActive, storeJob, type Job } from '@/features/jobs/api'
 import type { Media } from '@/features/media/api'
 import {
   projectKey,
@@ -19,6 +19,8 @@ import {
 import type { ScriptPart } from '@/features/scripts/api'
 import { apiFetch, apiRequest } from '@/lib/api/client'
 
+import type { FontName } from './fonts'
+
 /** Un mot et son moment, en millisecondes depuis le début de son plan. */
 interface Word {
   text: string
@@ -26,10 +28,12 @@ interface Word {
   end_ms: number
 }
 
-/** Une ligne de sous-titre : ce qui est dit, et ce qui est affiché (vide : masquée). */
+/** Une ligne de sous-titre affichée. */
 export interface Line {
-  said: string
-  cue: { start_ms: number; end_ms: number; text: string; words: Word[] }
+  start_ms: number
+  end_ms: number
+  text: string
+  words: Word[]
 }
 
 export type SubtitleStyle = 'big_center' | 'discreet_bottom' | 'word_by_word'
@@ -43,10 +47,10 @@ export interface Clip {
   media_id: string
   /** Voix à poser par-dessus ; null : déjà dans la vidéo. */
   voice_media_id: string | null
-  /** Texte dit. */
+  /** Texte dit. Les lignes, elles, suivent le texte corrigé. */
   text: string
   lines: Line[]
-  /** Le bandeau final est sur ce plan. */
+  /** Le bandeau est sur ce plan, sauf autre moment choisi (`cta_time`). */
   shows_cta: boolean
 }
 
@@ -58,6 +62,50 @@ export interface Layout {
   side: number
   covered_bottom: number
   covered_right: number
+}
+
+/** Place d'un texte déplacé, en parts de l'image : son milieu, et son bas. */
+export interface Spot {
+  x: number
+  bottom: number
+}
+
+/** Quand un texte est affiché, en millisecondes depuis le début de la vidéo. */
+export interface Period {
+  start_ms: number
+  /** null : jusqu'à la fin. */
+  end_ms: number | null
+}
+
+/** Forme et couleurs du bandeau ; « none » : le texte seul. Couleurs en « #rrggbb ». */
+export interface BannerLook {
+  shape?: 'pill' | 'rounded' | 'square' | 'none'
+  background?: string
+  /** null : noir ou blanc, le plus lisible sur ce fond. */
+  color?: string | null
+  font?: FontName | null
+  /** En pour cent de la taille habituelle. */
+  size?: number
+}
+
+/** Valeurs du serveur (assembly/rules.py). */
+export const USUAL_LOOK = {
+  shape: 'pill',
+  background: '#ffffff',
+  color: null,
+  font: null,
+  size: 100,
+} as const satisfies Required<BannerLook>
+
+/** Réglages d'un seul plan. Ce qui manque suit toute la vidéo. */
+export interface ShotSettings {
+  /** Volume de sa voix, en pour cent ; 0 : retirée. */
+  volume?: number | null
+  /** Faux : ses sous-titres sont supprimés. */
+  subtitles?: boolean
+  place?: Spot | null
+  /** Taille de ses sous-titres, en pour cent de celle du style. */
+  text_size?: number
 }
 
 /** Une vidéo finale, prête ou en cours. */
@@ -111,11 +159,18 @@ export interface MontageDraft {
   path?: 'quick' | 'editor' | null
   subtitles?: boolean
   subtitle_style?: SubtitleStyle
-  /** Par plan, puis par numéro de ligne. `said` : le texte corrigé ; s'il change, la correction ne
+  subtitle_font?: FontName | null
+  /** Par plan : texte affiché à la place du texte dit (`said`). Si celui-ci change, la correction ne
    *  vaut plus. */
-  captions?: Record<string, Record<string, { said: string; shown: string }>>
+  captions?: Record<string, { said: string; shown: string }>
+  /** Par plan. */
+  shots?: Record<string, ShotSettings>
   cta?: boolean
   cta_text?: string
+  cta_place?: Spot | null
+  /** null : pendant la partie CTA. */
+  cta_time?: Period | null
+  cta_look?: BannerLook
   music_id?: string | null
   /** En pour cent ; null : automatique. */
   music_volume?: number | null
@@ -125,6 +180,15 @@ export interface MontageDraft {
 }
 
 export const draftOf = (data: StepData): MontageDraft => data
+
+/** Volume de la voix d'un plan, en pour cent. */
+export const volumeOf = (montage: Montage, draft: MontageDraft, clip: Clip) =>
+  draft.shots?.[clip.shot_id]?.volume ?? draft.video_volume ?? montage.settings.video_volume
+
+/** Les sous-titres de ce plan sont affichés. */
+export const subtitled = (montage: Montage, draft: MontageDraft, clip: Clip) =>
+  (draft.subtitles ?? montage.settings.subtitles) &&
+  draft.shots?.[clip.shot_id]?.subtitles !== false
 
 const montagesKey = (workspaceId: string) => workspaceKey(workspaceId, 'montage')
 
@@ -146,11 +210,27 @@ export function useMontage(project: Project, step: ProjectStepState, enabled = t
   })
 }
 
-export function useRender(projectId: string) {
+export const renderKey = (projectId: string) => ['render', projectId]
+
+/** Lance l'export. `flush` enregistre d'abord les derniers réglages. */
+export function useRender(projectId: string, flush: () => Promise<boolean>) {
   const queryClient = useQueryClient()
   const workspaceId = useActiveWorkspace()?.id ?? ''
   return useMutation({
-    mutationFn: () => apiFetch<Montage>(`/projects/${projectId}/render`, { method: 'POST' }),
+    mutationKey: renderKey(projectId),
+    mutationFn: async () => {
+      if (!(await flush()))
+        throw new Error('Vos réglages n’ont pas pu être enregistrés. Réessayez.')
+      return apiFetch<Montage>(`/projects/${projectId}/render`, { method: 'POST' })
+    },
+    onSuccess: (montage) => {
+      queryClient.setQueriesData(
+        { queryKey: [...montagesKey(workspaceId), projectId] },
+        () => montage,
+      )
+      // Suivi même si le direct est coupé.
+      for (const { job } of montage.renders) if (isActive(job)) storeJob(queryClient, job)
+    },
     onSettled: () => refreshMontage(queryClient, workspaceId),
   })
 }

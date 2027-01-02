@@ -1,0 +1,1079 @@
+/* Écrit par backend/scripts/make_fonts.py. Une seule graisse par police : le navigateur
+   ne doit pas l'épaissir. */
+@font-face {
+  font-family: 'NEEM 351e220d';
+  src: url('./montserrat.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 06c4063e';
+  src: url('./poppins.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7ec83367';
+  src: url('./inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 99f34a21';
+  src: url('./roboto.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9a73be65';
+  src: url('./opensans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM fa113e5e';
+  src: url('./lato.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM e36b18f8';
+  src: url('./nunito.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM d3f2b621';
+  src: url('./raleway.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM ec75c81b';
+  src: url('./worksans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c784e29e';
+  src: url('./dmsans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3969da3e';
+  src: url('./manrope.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7b02a89b';
+  src: url('./outfit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 2ae51da8';
+  src: url('./plusjakartasans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 09aac1ff';
+  src: url('./urbanist.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b78bb582';
+  src: url('./sora.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 156a0b41';
+  src: url('./lexend.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM e0a65377';
+  src: url('./figtree.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 8dd4ff57';
+  src: url('./rubik.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c111174b';
+  src: url('./kanit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a65c282f';
+  src: url('./spacegrotesk.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a7381c88';
+  src: url('./syne.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9abf0f20';
+  src: url('./barlow.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3f12c538';
+  src: url('./josefinsans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM fc9d6ab8';
+  src: url('./quicksand.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9e150bca';
+  src: url('./redhatdisplay.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 59baee16';
+  src: url('./bevietnampro.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 053e0062';
+  src: url('./publicsans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f72d3462';
+  src: url('./leaguespartan.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM fceb1106';
+  src: url('./unbounded.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7fb27a30';
+  src: url('./titilliumweb.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f75e2841';
+  src: url('./exo2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 17659797';
+  src: url('./mulish.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 97304e7e';
+  src: url('./archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 47600da7';
+  src: url('./epilogue.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1d41c853';
+  src: url('./ubuntu.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 4ae35dbb';
+  src: url('./prompt.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 784742a6';
+  src: url('./anton.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM df72626d';
+  src: url('./bebasneue.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 30d901e9';
+  src: url('./oswald.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 72b9d9a1';
+  src: url('./archivoblack.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 87c77fe2';
+  src: url('./leaguegothic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7eb8d7d1';
+  src: url('./fjallaone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9b97d1b2';
+  src: url('./passionone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 4b6f4b6a';
+  src: url('./alfaslabone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b49ad3a8';
+  src: url('./blackopsone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1fa7bb71';
+  src: url('./russoone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 59a7588b';
+  src: url('./bowlbyone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a9c50064';
+  src: url('./paytoneone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 79fec11c';
+  src: url('./teko.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 639089c8';
+  src: url('./barlowcondensed.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 5706d413';
+  src: url('./bigshoulders.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM e0bb0f48';
+  src: url('./staatliches.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3df5b1fe';
+  src: url('./ultra.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 35efb436';
+  src: url('./delagothicone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 5ffd29ff';
+  src: url('./rammettoone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a0618a08';
+  src: url('./bungee.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b2ee7520';
+  src: url('./sigmarone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b89d6e42';
+  src: url('./rubikmonoone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f2ddddd8';
+  src: url('./antonsc.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7b22b1bb';
+  src: url('./sairaextracondensed.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM ad52df97';
+  src: url('./pathwayextreme.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b644d528';
+  src: url('./changaone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 905be9a7';
+  src: url('./francoisone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3cf49310';
+  src: url('./robotocondensed.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 45630c49';
+  src: url('./fredoka.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM eaeb298f';
+  src: url('./lilitaone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 7ed9ae50';
+  src: url('./baloo2.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a4d69ccd';
+  src: url('./chango.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c7f3c3c1';
+  src: url('./titanone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b0ac87f5';
+  src: url('./luckiestguy.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM d6bb8cb7';
+  src: url('./sniglet.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1cc2d846';
+  src: url('./varelaround.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 115b2d93';
+  src: url('./grandstander.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM ebe0b773';
+  src: url('./comfortaa.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 71ec6ee3';
+  src: url('./mochiypopone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a25f5b7f';
+  src: url('./carterone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9fa1bebd';
+  src: url('./boogaloo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 82b767cf';
+  src: url('./bubblegumsans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 2d24d6e6';
+  src: url('./chewy.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM cc42452f';
+  src: url('./dynapuff.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 467cedb0';
+  src: url('./nunitosans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM abf21e96';
+  src: url('./gluten.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9949de96';
+  src: url('./caveat.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 564f7813';
+  src: url('./pacifico.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM d1c7108d';
+  src: url('./caveatbrush.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 5ab67d53';
+  src: url('./permanentmarker.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 52652022';
+  src: url('./dancingscript.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3168e6a6';
+  src: url('./lobster.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 5c14a283';
+  src: url('./satisfy.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c0eff111';
+  src: url('./greatvibes.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM fc940fa6';
+  src: url('./sacramento.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 91b05dea';
+  src: url('./kalam.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f10d61af';
+  src: url('./patrickhand.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f5dd307e';
+  src: url('./shadowsintolight.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1a576140';
+  src: url('./indieflower.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 93598dad';
+  src: url('./gloriahallelujah.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a7d8b5ee';
+  src: url('./amaticsc.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c7782d11';
+  src: url('./courgette.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b15ef3ee';
+  src: url('./kaushanscript.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 79a9ab79';
+  src: url('./yellowtail.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 96d96d5d';
+  src: url('./rocksalt.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f43735b3';
+  src: url('./architectsdaughter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 2dccd1ab';
+  src: url('./cookie.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 2756ebc1';
+  src: url('./allura.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 0622b4d6';
+  src: url('./marckscript.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 64d32c53';
+  src: url('./damion.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 0c23ca39';
+  src: url('./playball.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM bb73418e';
+  src: url('./knewave.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 96481d9f';
+  src: url('./merienda.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 59139bdb';
+  src: url('./handlee.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 984073ea';
+  src: url('./parisienne.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a4517437';
+  src: url('./playfairdisplay.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3d5a2308';
+  src: url('./dmserifdisplay.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM feb0e8d7';
+  src: url('./abrilfatface.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a443b706';
+  src: url('./cinzel.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 88d4f3c3';
+  src: url('./cormorantgaramond.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 174c94f5';
+  src: url('./lora.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM cb453f17';
+  src: url('./merriweather.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 9fded5f4';
+  src: url('./bodonimoda.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 836fda95';
+  src: url('./librebaskerville.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 4ae0590f';
+  src: url('./fraunces.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM ec3b7814';
+  src: url('./prata.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM bdbbaef2';
+  src: url('./yesevaone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 4d0bf39e';
+  src: url('./ebgaramond.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1d6ad39f';
+  src: url('./bitter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 48111fd4';
+  src: url('./robotoslab.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 87ea1932';
+  src: url('./zillaslab.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM bca4d2db';
+  src: url('./marcellus.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 4580eda1';
+  src: url('./youngserif.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 8acb415f';
+  src: url('./gloock.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 3254dc7e';
+  src: url('./instrumentserif.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 849efc4c';
+  src: url('./limelight.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM b042d666';
+  src: url('./bangers.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f47d8be7';
+  src: url('./courierprime.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 480cda9e';
+  src: url('./pressstart2p.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1b31c738';
+  src: url('./vt323.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f1afaebb';
+  src: url('./specialelite.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 0f2f2e5d';
+  src: url('./audiowide.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM c69ca59f';
+  src: url('./monoton.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM a6909010';
+  src: url('./creepster.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM d6851d96';
+  src: url('./righteous.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 0f8ff3f4';
+  src: url('./fugazone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 1e44b16c';
+  src: url('./silkscreen.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM eb378f83';
+  src: url('./pixelifysans.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 55b2d28d';
+  src: url('./racingsansone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM d19298c0';
+  src: url('./fasterone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 43f82cc3';
+  src: url('./shrikhand.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 32333f59';
+  src: url('./spacemono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 8117ca40';
+  src: url('./jetbrainsmono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM f6d938c7';
+  src: url('./metalmania.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 6cb0c254';
+  src: url('./bungeeshade.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 68a480e3';
+  src: url('./pirataone.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM dcc36578';
+  src: url('./uncialantiqua.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NEEM 72263d38';
+  src: url('./faustina.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}

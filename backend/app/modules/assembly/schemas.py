@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import datetime
-from typing import TypedDict
 
 from pydantic import BaseModel
 
@@ -11,13 +10,6 @@ from app.modules.assembly.rules import ExportQuality, SubtitleStyle
 from app.modules.catalog.rules import VideoQuality
 from app.modules.creative.rules import ScriptPart
 from app.modules.jobs.schemas import JobOut
-
-
-class Line(TypedDict):
-    """Une ligne de sous-titre : ce qui est dit, et ce qui est affiché (vide : masquée)."""
-
-    said: str
-    cue: Cue
 
 
 class PlaceOut(BaseModel):
@@ -48,9 +40,10 @@ class ClipOut(BaseModel):
     media_id: uuid.UUID
     # Voix à poser par-dessus ; null : elle est déjà dans la vidéo, ou personne ne parle.
     voice_media_id: uuid.UUID | None
+    # Texte dit. Les lignes, elles, suivent le texte corrigé par le client.
     text: str
-    lines: list[Line]
-    # Bandeau affiché sur ce plan, s'il est activé.
+    lines: list[Cue]
+    # Bandeau affiché sur ce plan, sauf si le client a choisi un autre moment (cta_time).
     shows_cta: bool
 
 

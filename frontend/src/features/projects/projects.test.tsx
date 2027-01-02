@@ -74,7 +74,10 @@ afterEach(() => {
 const url = (step: string) => `/projets/${PROJECT_ID}/${step}`
 const title = (name: string) => screen.findByRole('heading', { level: 1, name })
 // Une saisie enregistrée toute seule : le bandeau final de l'étape Aperçu & Export.
-const banner = () => screen.findByRole('textbox', { name: 'Texte du bandeau' })
+const banner = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Bandeau' }))
+  return screen.findByRole('textbox', { name: 'Texte du bandeau' })
+}
 /** Projet arrivé au montage complet. */
 const editing = () => {
   const project = makeProject(6)

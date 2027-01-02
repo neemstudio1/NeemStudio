@@ -544,28 +544,48 @@ fait sur nos serveurs.
   les sous-titres calés sur la voix, les réglages et les vidéos exportées. La place des textes vient
   du serveur (`rules.layout_of`) : la même à l’écran et dans le fichier.
 - **Réglages** : ce sont les données de l’étape (`PUT …/steps/preview`), contrôlées par
-  `rules.Settings` (422 `montage_invalid`) : sous-titres affichés ou non, leur style, lignes corrigées,
-  bandeau final, musique, volumes, qualité du fichier. Une correction ne vaut que pour le texte qu’elle
-  corrigeait.
+  `rules.Settings` (422 `montage_invalid`) : sous-titres affichés ou non, leur style, leur police, texte
+  corrigé, bandeau, musique, volumes, qualité du fichier. Une correction (`captions`, par plan)
+  ne vaut que pour le texte qu’elle corrigeait.
+- **Écran de montage** : on choisit un élément dans la ligne de temps ou sur la vidéo, et le panneau de
+  droite ne montre que ses réglages (`selection.ts`, `Inspector.tsx`). Suppr retire l’élément, Échap
+  le lâche. Appuyer n’importe où dans la ligne de temps y amène la lecture ; glisser la déplace.
+  Le lecteur s’ouvre en plein écran (`useFullScreen.ts`), pour regarder sans rien changer.
+- **Suivi de l’export** : la fenêtre « Exporter la vidéo » (`ExportWindow.tsx`) montre le pourcentage puis
+  le téléchargement. Fermée, l’export continue et le bouton du bas de page prend le relais. Les temps
+  s’affichent toujours en secondes entières (`lib/clock.ts`).
+- **Réglages d’un seul plan** (`shots`, par identifiant de plan) : volume de sa voix (0 à 200 %, 0 :
+  supprimée), sous-titres supprimés ou non, leur place, leur taille. Ce qui manque suit toute la vidéo.
+- **Place des textes** : sous-titres et bandeau se glissent sur la vidéo (`Movable.tsx`). Une place
+  (`rules.Spot`) est le milieu et le bas du texte, en parts de l’image ; près d’un bord, le texte passe
+  à la ligne (`rules.width_at`, même calcul dans `place.ts`). Chaque passage a la sienne.
+- **Polices** : une pour les sous-titres (`subtitle_font`), une pour le bandeau (`cta_look.font`) ; sans
+  choix, Geist. Plus de 150 polices libres (OFL ou Apache), toutes préparées par
+  `scripts/make_fonts.py` : mêmes lettres dans l’aperçu (`.woff2`) et dans le fichier (`.ttf`), même
+  hauteur de ligne. Pour en ajouter une, l’écrire dans ce script et le relancer.
 - **Sous-titres** : `captions.py` coupe le texte en lignes de 2 à 4 mots, jamais au milieu d’un petit
   groupe (« pour la peau »). Le moment de chaque mot vient d’ElevenLabs (`alignment`) et est gardé dans
   la sortie du job de la vidéo (`jobs.output.words`). Voix d’avant ce minutage : moment estimé d’après
-  la longueur des mots. Chaque ligne se corrige ou se masque (vide) seule : ni le script, ni la voix,
-  ni le minutage ne changent.
+  la longueur des mots. Le client corrige tout le texte d’un plan dans un seul champ : les mots gardés
+  ne bougent pas, les autres se calent entre eux. Ni le script, ni la voix ne changent.
 - **Styles** : `big_center` (mot en cours surligné), `discreet_bottom`, `word_by_word`. Tailles et
   places dans `rules.py` ; en 9:16, rien dans le bas couvert par TikTok et Reels.
-- **Bandeau final** : sur les plans du CTA, 40 caractères au plus, en fondu, sans rallonger la vidéo.
-  Texte proposé d’après l’offre du projet.
+- **Bandeau** : pendant la partie CTA, ou au moment choisi (`cta_time`, ses deux bouts se tirent dans la
+  ligne de temps, `BannerTrack.tsx`) ; 40 caractères au plus, en fondu, sans rallonger la vidéo.
+  Texte proposé d’après l’offre du projet. Forme, couleur du fond et du texte, taille : `cta_look`
+  (`rules.BannerLook`). Sans couleur de texte choisie, noir ou blanc selon le fond.
 - **Qualité et taille** : celle du projet par défaut (`rules.export_quality` : 360p sort en 480p, 4K en
   1080p) ; le client peut choisir 480p, 720p ou 1080p. `rules.output_size` donne la taille selon le
   format. Au-dessus de la qualité générée, l’image n’est pas plus nette, et l’écran le dit.
-- **Volumes** : vidéos (voix comprises) et musique, de 0 à 100 % ; celui de la musique est automatique
-  (30 %) tant que le client n’y touche pas. Elle baisse quand le talent parle, sauf s’il le refuse. À 100 %, la vidéo sort à -14 LUFS,
-  le niveau des réseaux sociaux.
+- **Volumes** : voix de 0 à 200 %, toutes ensemble (`video_volume`) ou une par une ; musique de 0 à
+  100 %, automatique (30 %) tant que le client n’y touche pas. Elle baisse quand le talent parle, sauf
+  s’il le refuse. À 100 %, la vidéo sort à -14 LUFS, le niveau des réseaux sociaux. Le gain est le
+  même du début à la fin : une égalisation continue (`loudnorm`) effacerait les volumes choisis plan
+  par plan.
 - **Export** : gratuit. `POST …/render` lance le job `render.assemble`. `engine.py` assemble avec PyAV,
   qui contient FFmpeg (version fixée par `uv.lock`, rien à installer dans Docker) : même taille et même
-  cadence pour tous les plans (4:5 recadré ici), textes gravés par le filtre `ass` (`subtitles.py`) avec la police
-  Geist Bold (`fonts/`, licence OFL), voix off posée, musique. H.264 + AAC.
+  cadence pour tous les plans (4:5 recadré ici), textes gravés par le filtre `ass` (`subtitles.py`)
+  avec les polices de `fonts/`, voix off posée, musique. H.264 + AAC.
   `FFMPEG_CONCURRENCY` assemblages à la fois.
 - **Historique** : table `renders`, une ligne par vidéo finale, avec sa recette (`recipe.Recipe`) figée
   au lancement et son empreinte, qui dit si elle est « À jour ». La même recette redonne la vidéo déjà

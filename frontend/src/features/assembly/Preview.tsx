@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 
 import { Chip } from '@/components/ui/Chip'
 import { Icon } from '@/components/ui/Icon'
@@ -7,25 +7,43 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import type { Media } from '@/features/media/api'
 import { useDataSaverStore } from '@/features/media/dataSaver'
 import { useRenewOnError } from '@/features/media/useRenewOnError'
+import { clock } from '@/lib/clock'
 
-import type { Clip, Layout, Line, SubtitleStyle } from './api'
-import { clock } from './time'
+import {
+  subtitled,
+  type Clip,
+  type Layout,
+  type Line,
+  type Montage,
+  type MontageDraft,
+  type Spot,
+  type SubtitleStyle,
+} from './api'
+import { Banner } from './Banner'
+import { familyOf, useFont, type FontName } from './fonts'
+import { lettersOf } from './letters'
+import { Movable } from './Movable'
+import { TOP } from './place'
+import { isSelected, type Selection } from './selection'
+import { spanOf } from './span'
+import { useFullScreen } from './useFullScreen'
 import type { Playback } from './usePlayback'
 
 interface PreviewProps {
-  clips: Clip[]
-  ratio: string
-  layout: Layout
+  montage: Montage
+  /** Réglages à l'écran, même pas encore enregistrés. */
+  draft: MontageDraft
   medias: Map<string, Media>
   music: string | null
   onMusicError: () => void
   playback: Playback
-  /** null : masqués. */
-  subtitles: SubtitleStyle | null
-  /** Texte du bandeau final ; null : aucun. */
-  cta: string | null
   safe: boolean
   onSafe: (shown: boolean) => void
+  /** Montage complet : textes et vidéo se choisissent à l'écran. */
+  selection?: Selection | null
+  onSelect?: (selection: Selection) => void
+  /** Absent : rien ne se déplace. */
+  onMove?: ((kind: 'subtitles' | 'cta', spot: Spot) => void) | undefined
 }
 
 /** Durée du fondu du bandeau (comme dans le fichier). */
@@ -37,37 +55,74 @@ const unit = (part: number) => `${String(part * 100)}cqmin`
 
 /** Le montage, tel qu'il sera exporté : vidéos à la suite, textes, voix off et musique. */
 export function Preview({
-  clips,
-  ratio,
-  layout,
+  montage,
+  draft,
   medias,
   music,
   onMusicError,
   playback,
-  subtitles,
-  cta,
   safe,
   onSafe,
+  selection: picked = null,
+  onSelect: select,
+  onMove: move,
 }: PreviewProps) {
+  const { clips, ratio, layout, settings } = montage
+  const frame = useRef<HTMLDivElement>(null)
+  const screen = useFullScreen(frame, playback.toggle)
+  // En plein écran, on regarde : rien ne se choisit ni ne se déplace.
+  const [selection, onSelect, onMove] = screen.open
+    ? [null, undefined, undefined]
+    : [picked, select, move]
+  // null : aucun texte n'est en train d'être déplacé ; sinon, il est au milieu ou non.
+  const [drag, setDrag] = useState<boolean | null>(null)
   const dataSaver = useDataSaverStore((state) => state.enabled)
   const { index, inside, playing, time, total, bindVideo, bindVoice, bindMusic } = playback
   const [across = 9, down = 16] = ratio.split(':').map(Number)
   const clip = clips[index]
-  const cue = clip?.lines.find((l) => l.cue.start_ms <= inside && inside < l.cue.end_ms)?.cue
-  const banner = clip?.shows_cta ? cta : null
-  // Le fondu du bandeau : comme dans le fichier, seulement au premier plan qui le montre.
-  const opacity = clips[index - 1]?.shows_cta ? 1 : Math.min(inside / FADE_MS, 1)
+  const cue = clip?.lines.find((line) => line.start_ms <= inside && inside < line.end_ms)
+  const style = draft.subtitle_style ?? settings.subtitle_style
+  const font = draft.subtitle_font ?? null
+  useFont(font)
+  const span = (draft.cta ?? settings.cta) ? spanOf(clips, draft.cta_time) : null
+  const banner =
+    span && span.start <= time && (time < span.end || span.end === total)
+      ? (draft.cta_text ?? '').trim() || settings.default_cta
+      : null
+  const { bottom, over_cta } = layout.styles[style]
+  // Resté à sa place, le bandeau pousse les sous-titres de tout le plan vers le haut.
+  const from = time - inside
+  const crossed = span && span.start < from + (clip?.duration_ms ?? 0) && span.end > from
+  const usual = crossed && !draft.cta_place ? over_cta : bottom
+  const opacity = span ? Math.min((time - span.start) / FADE_MS, 1) : 1
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-card border border-(--card-line) bg-[#050505]">
+    <div
+      ref={frame}
+      data-testid="lecteur"
+      className={`flex min-w-0 flex-col bg-[#050505] ${
+        screen.open
+          ? 'fixed inset-0 z-100'
+          : 'overflow-hidden rounded-card border border-(--card-line)'
+      }`}
+    >
       <div className="grid flex-1 place-items-center bg-[radial-gradient(ellipse_at_50%_40%,#151515,#050505_70%)] p-3.5">
         <div
           role="group"
           aria-label="Aperçu de la vidéo"
-          className="relative overflow-hidden rounded-xl bg-black shadow-[0_20px_60px_rgba(0,0,0,.6)] [container-type:size]"
+          onClick={screen.open ? playback.toggle : undefined}
+          onPointerDown={() => {
+            if (clip) onSelect?.({ kind: 'video', shot: clip.shot_id })
+          }}
+          // Dans le montage complet, la vidéo laisse la ligne de temps à l'écran.
+          className={`relative overflow-hidden rounded-xl bg-black shadow-[0_20px_60px_rgba(0,0,0,.6)] [container-type:size] ${
+            screen.open
+              ? '[--tall:calc(100dvh-88px)]'
+              : `[--tall:min(56dvh,600px)] ${select ? 'lg:[--tall:clamp(360px,calc(100dvh-612px),600px)]' : ''}`
+          }`}
           style={{
             aspectRatio: `${String(across)} / ${String(down)}`,
-            width: `min(100%, calc(min(56dvh, 600px) * ${String(across / down)}))`,
+            width: `min(100%, calc(var(--tall) * ${String(across / down)}))`,
           }}
         >
           {clips.map((clip, position) => (
@@ -85,6 +140,7 @@ export function Preview({
             return url ? (
               <audio
                 key={clip.shot_id}
+                crossOrigin="anonymous"
                 src={url}
                 preload="auto"
                 ref={(element) => {
@@ -97,35 +153,78 @@ export function Preview({
             <audio src={music} loop preload="auto" ref={bindMusic} onError={onMusicError} />
           )}
 
-          {subtitles && cue && cue.text !== '' && (
-            <Subtitle
-              cue={cue}
-              now={inside}
-              style={subtitles}
+          {clip && cue && subtitled(montage, draft, clip) && (
+            <Movable
+              label="Sous-titres, à déplacer"
+              spot={draft.shots?.[clip.shot_id]?.place ?? { x: 0.5, bottom: usual }}
               layout={layout}
-              raised={banner !== null}
-            />
+              top={TOP.subtitles}
+              selected={isSelected(selection, 'subtitles', clip.shot_id)}
+              onDrag={setDrag}
+              onSelect={
+                onSelect &&
+                (() => {
+                  onSelect({ kind: 'subtitles', shot: clip.shot_id })
+                })
+              }
+              onMove={
+                onMove &&
+                ((spot) => {
+                  onMove('subtitles', spot)
+                })
+              }
+            >
+              {({ x }) => (
+                <Subtitle
+                  cue={cue}
+                  now={inside}
+                  style={style}
+                  font={font}
+                  size={unit(lettersOf(montage, draft, clip, x).size)}
+                />
+              )}
+            </Movable>
           )}
           {banner && (
-            <div
-              className="pointer-events-none absolute flex justify-center"
-              style={{
-                left: percent(layout.side),
-                right: percent(layout.side),
-                bottom: percent(layout.cta_bottom),
-                opacity,
-              }}
+            <Movable
+              label="Bandeau, à déplacer"
+              spot={draft.cta_place ?? { x: 0.5, bottom: layout.cta_bottom }}
+              layout={layout}
+              top={TOP.cta}
+              selected={isSelected(selection, 'cta')}
+              onDrag={setDrag}
+              opacity={selection?.kind === 'cta' ? 1 : opacity}
+              onSelect={
+                onSelect &&
+                (() => {
+                  onSelect({ kind: 'cta' })
+                })
+              }
+              onMove={
+                onMove &&
+                ((spot) => {
+                  onMove('cta', spot)
+                })
+              }
             >
-              <span
-                data-testid="bandeau"
-                className="grid h-[2.18em] place-items-center rounded-full bg-white px-[1.03em] font-[750] whitespace-nowrap text-[#121216]"
-                style={{ fontSize: ctaSize(banner, layout, across / down) }}
-              >
-                {banner}
-              </span>
-            </div>
+              {({ x }) => (
+                <Banner
+                  text={banner}
+                  look={draft.cta_look ?? {}}
+                  layout={layout}
+                  x={x}
+                  shape={across / down}
+                />
+              )}
+            </Movable>
           )}
-          {safe && layout.covered_bottom > 0 && <Covered layout={layout} />}
+          {drag && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#ffc633]"
+            />
+          )}
+          {(safe || drag !== null) && layout.covered_bottom > 0 && <Covered layout={layout} />}
         </div>
       </div>
 
@@ -150,7 +249,22 @@ export function Preview({
         <span className="font-mono text-xs text-white/70">
           {clock(time)} / {clock(total)}
         </span>
-        {layout.covered_bottom > 0 && (
+        {screen.open && (
+          <input
+            type="range"
+            aria-label="Avancer dans la vidéo"
+            aria-valuetext={clock(time)}
+            min={0}
+            max={total}
+            step={100}
+            value={time}
+            onChange={(event) => {
+              playback.seek(event.target.valueAsNumber)
+            }}
+            className="h-6 min-w-24 flex-1 cursor-pointer accent-white"
+          />
+        )}
+        {layout.covered_bottom > 0 && !screen.open && (
           <Chip
             icon="shield"
             selected={safe}
@@ -162,18 +276,16 @@ export function Preview({
             Zones cachées par TikTok
           </Chip>
         )}
+        <IconButton
+          icon={screen.open ? 'x' : 'expand'}
+          label={screen.open ? 'Quitter le plein écran' : 'Voir en plein écran'}
+          tone="quiet"
+          className={`text-white/70 hover:bg-white/10 hover:text-white ${layout.covered_bottom > 0 || screen.open ? '' : 'ml-auto'}`}
+          onClick={screen.toggle}
+        />
       </div>
     </div>
   )
-}
-
-/** Comme dans le fichier : sur une seule ligne, un texte long est écrit plus petit. */
-function ctaSize(text: string, layout: Layout, shape: number): string {
-  const size = layout.cta_size
-  // Largeur libre, en parts du plus petit côté.
-  const room = (1 - 2 * layout.side) * Math.max(shape, 1) - 2.06 * size
-  const width = text.length * 0.5 * size
-  return unit(size * Math.min(room / width, 1))
 }
 
 const OUTLINE: Record<SubtitleStyle, string> = {
@@ -187,27 +299,21 @@ function Subtitle({
   cue,
   now,
   style,
-  layout,
-  raised,
+  font,
+  size,
 }: {
-  cue: Line['cue']
+  cue: Line
   now: number
   style: SubtitleStyle
-  layout: Layout
-  raised: boolean
+  font: FontName | null
+  size: string
 }) {
-  const { size, bottom, over_cta } = layout.styles[style]
   const spoken = Math.max(cue.words.filter(({ start_ms }) => start_ms <= now).length - 1, 0)
   return (
     <p
       data-testid="sous-titre"
-      className={`pointer-events-none absolute text-center leading-[1.35] font-bold text-balance text-white [paint-order:stroke_fill] ${OUTLINE[style]}`}
-      style={{
-        left: percent(layout.side),
-        right: percent(layout.side),
-        bottom: percent(raised ? over_cta : bottom),
-        fontSize: unit(size),
-      }}
+      className={`text-center leading-[1.35] font-bold text-balance text-white [paint-order:stroke_fill] ${OUTLINE[style]}`}
+      style={{ fontFamily: familyOf(font), fontSize: size }}
     >
       {style === 'discreet_bottom' ? (
         cue.text
@@ -248,6 +354,8 @@ function ClipVideo({
       ref={(element) => {
         bind(clip.shot_id, element)
       }}
+      // Demandé par l'amplificateur (level.ts) pour un fichier d'une autre adresse.
+      crossOrigin="anonymous"
       src={media.url}
       poster={media.thumbnail_url ?? undefined}
       aria-label={clip.title}

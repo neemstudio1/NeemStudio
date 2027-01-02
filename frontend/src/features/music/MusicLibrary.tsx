@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { toast } from '@/components/ui/toastStore'
 import { Toggle } from '@/components/ui/Toggle'
+import { clock } from '@/lib/clock'
 
 import { MOODS, useRemoveTrack, useTracks, type Mood, type Track } from './api'
 import { ImportMusicModal } from './ImportMusicModal'
@@ -43,11 +44,6 @@ const plain = (text: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
-
-const length = (ms: number) => {
-  const seconds = Math.round(ms / 1000)
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
-}
 
 /** Musiques proposées : chercher, écouter seule ou avec la vidéo, choisir, importer. */
 export function MusicLibrary({ video, chosen, disabled = false, onUse }: MusicLibraryProps) {
@@ -266,7 +262,7 @@ function TrackRow({
         <p className={`truncate text-xs ${status === 'error' ? 'text-err' : 'text-t3'}`}>
           {status === 'error'
             ? 'Lecture impossible'
-            : `${track.mood ? MOODS[track.mood] : 'Importée'} · ${length(track.duration_ms)}`}
+            : `${track.mood ? MOODS[track.mood] : 'Importée'} · ${clock(track.duration_ms)}`}
         </p>
         {(playing || status === 'paused') && (
           <span aria-hidden="true" className="mt-1 block h-0.5 rounded-full bg-s4">

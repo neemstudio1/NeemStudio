@@ -14,25 +14,32 @@ from typing import Any
 
 import av
 import pytest
+from PIL import ImageChops, ImageFont
 from sqlalchemy import func, select, update
 
 from app.modules.accounts.models import Workspace
 from app.modules.ai_gateway.fake import sample_video, sample_voice
 from app.modules.assembly import handlers
-from app.modules.assembly.captions import Cue, corrected, cues, srt
+from app.modules.assembly.captions import Cue, cues, srt
 from app.modules.assembly.engine import Clip, Film, StoppedError, render
 from app.modules.assembly.models import Render
 from app.modules.assembly.rules import (
     CAPTION_STYLES,
     CTA_MAX,
+    FONT_FAMILIES,
+    BannerLook,
+    Period,
+    Spot,
     SubtitleStyle,
     default_cta,
     export_quality,
     file_name,
+    font_file,
     layout_of,
     output_size,
+    parts_of,
 )
-from app.modules.assembly.subtitles import script
+from app.modules.assembly.subtitles import banner_lines, script
 from app.modules.catalog.rules import VideoQuality
 from app.modules.credits.models import CreditAccount
 from app.modules.generation.models import ShotGeneration
@@ -125,15 +132,35 @@ def test_lignes_cas_limites() -> None:
     ]
 
 
-def test_ligne_corrigee_au_meme_moment() -> None:
-    line = at(500, 2000, "Chin Gardian Élite")
-    fixed = corrected(line, " ShinGuardian  Elite ")
-    assert (fixed["text"], fixed["start_ms"], fixed["end_ms"]) == ("ShinGuardian Elite", 500, 2000)
-    assert (fixed["words"][0]["start_ms"], fixed["words"][-1]["end_ms"]) == (500, 2000)
-    # Même nombre de mots : chacun garde son moment.
-    same = corrected(line, "Shin Guardian Elite")
-    assert [w["start_ms"] for w in same["words"]] == [w["start_ms"] for w in line["words"]]
-    assert corrected(line, "")["words"] == []
+def test_texte_corrige_cale_sur_la_voix() -> None:
+    said = "Stop aux bleus. Le Chin Gardian protège."
+    spoken = at(400, 3600, said)["words"]
+
+    def shown(text: str) -> dict[str, tuple[int, int]]:
+        lines = cues(said, spoken, 3600, 5000, text)
+        words = [w for line in lines for w in line["words"]]
+        assert " ".join(w["text"] for w in words) == text
+        assert all(a["end_ms"] <= b["start_ms"] for a, b in pairwise(words))
+        return {w["text"]: (w["start_ms"], w["end_ms"]) for w in words}
+
+    before = shown(said)
+    # Un mot corrigé garde son moment ; deux mots réunis prennent celui des deux.
+    assert shown("Stop aux chocs. Le Chin Gardian protège.")["chocs."] == before["bleus."]
+    joined = shown("Stop aux bleus. Le ShinGuardian protège.")
+    assert joined["ShinGuardian"] == (before["Chin"][0], before["Gardian"][1])
+    assert joined["protège."] == before["protège."]
+    # Un mot retiré laisse les autres en place ; un mot ajouté se glisse à côté du précédent.
+    assert shown("Stop aux bleus. Le Gardian protège.")["Gardian"] == before["Gardian"]
+    added = shown("Oui, stop aux bleus. Le Chin Gardian te protège vraiment bien.")
+    assert added["aux"] == before["aux"] and added["Chin"] == before["Chin"]
+    assert before["protège."][1] < added["bien."][1] <= 5000  # dans le silence qui suit
+    first = shown("Alors Stop aux bleus. Le Chin Gardian protège.")
+    assert first["Alors"][0] == 0 and first["Stop"][1] == before["Stop"][1]
+    assert cues(said, spoken, 3600, 5000, " \n ") == []
+    # Les retours à la ligne saisis ne comptent pas.
+    assert texts(cues(said, spoken, 3600, 5000, said.replace(" ", "\n"))) == texts(
+        cues(said, spoken, 3600, 5000)
+    )
 
 
 def test_fichier_srt_de_la_video_entiere() -> None:
@@ -289,6 +316,25 @@ def test_bandeau_en_fondu_sans_rallonger_la_video() -> None:
     assert next_clip == pytest.approx(full, abs=0.1) and full > 0.3
 
 
+def test_bandeau_au_moment_choisi() -> None:
+    assert parts_of(Period(start_ms=0), [2000, 3000]) == [(0, 2000), (0, 3000)]
+    assert parts_of(Period(start_ms=1500, end_ms=2500), [2000, 3000]) == [(1500, 2000), (0, 500)]
+    assert parts_of(Period(start_ms=2000, end_ms=9000), [2000, 3000]) == [None, (0, 3000)]
+
+    video, box = sample_video(1, "9:16", 2), (200, 610, 280, 640)
+    parts = parts_of(Period(start_ms=1000, end_ms=3000), [2000, 2000])
+    plain = made(*[Clip(video, None, [])] * 2)
+    titled = made(
+        *[Clip(video, None, [], shows_cta=True, cta_part=part) for part in parts], cta="Commander"
+    )
+    before, full, next_clip, after = (
+        gap(picture(titled, at_s), picture(plain, at_s), box) for at_s in (0.9, 1.8, 2.05, 3.1)
+    )
+    # Rien avant ni après ; aucun nouveau fondu en passant d'un plan à l'autre.
+    assert before < full / 10 and after < full / 10 and full > 0.3
+    assert next_clip == pytest.approx(full, abs=0.1)
+
+
 def test_video_entierement_muette() -> None:
     content = made(Clip(sample_video(1, "1:1", 2), None, []), ratio="1:1")
     assert loudness(content, 0, 1.9) == 0
@@ -328,6 +374,153 @@ def test_volume_des_voix() -> None:
     # Voix coupée : il ne reste que la musique.
     music = {"music": sample_voice(4, 3), "music_volume": 0.5}
     assert loudness(made(clip, ratio="1:1", video_volume=0, **music), 0.5, 2) > 500
+
+
+def test_volume_d_un_seul_plan() -> None:
+    """Le volume d'un plan s'entend dans le fichier, sans toucher aux autres."""
+    video, silent = sample_video(1, "1:1", 2, voice_s=2), sample_video(1, "1:1", 2)
+    plans = [(video, None), (video, None), (silent, sample_voice(1, 2)), (video, None)]
+
+    def levels(*volumes: float | None) -> list[float]:
+        clips = [Clip(*p, [], volume=v) for p, v in zip(plans, volumes, strict=True)]
+        content = made(*clips, ratio="1:1")
+        return [loudness(content, 2 * n + 0.3, 2 * n + 1.7) for n in range(len(clips))]
+
+    usual, changed = levels(None, None, None, None), levels(0.3, None, 0, 1.5)
+    parts = [after / before for after, before in zip(changed, usual, strict=True)]
+    assert parts == [
+        pytest.approx(0.3, abs=0.03),
+        pytest.approx(1, abs=0.03),
+        0,
+        pytest.approx(1.5, abs=0.15),
+    ]
+
+
+@pytest.mark.parametrize("style", list(CAPTION_STYLES))
+def test_textes_deplaces_au_meme_endroit_que_dans_l_apercu(style: SubtitleStyle) -> None:
+    def where(**options: Any) -> tuple[float, float, float, float]:
+        """Cadre de ce qui a été écrit, en parts de l'image."""
+        line = [] if "cta" in options else [at(0, 1000, "Oui")]
+        clip = Clip(video, None, line, "cta" in options, options.pop("place", None))
+        image = picture(made(clip, style=style, **options), 0.7).convert("L")
+        changed = ImageChops.difference(image, plain).point(lambda v: 255 * (v > 60))
+        box = changed.getbbox()
+        assert box
+        return box[0] / 480, box[1] / 854, box[2] / 480, box[3] / 854
+
+    video = sample_video(1, "9:16", 1)
+    plain = picture(made(Clip(video, None, [])), 0.7).convert("L")
+    spot = Spot(x=0.3, bottom=0.8)
+    left, top, right, bottom = where(place=spot)
+    assert (left + right) / 2 == pytest.approx(0.3, abs=0.02)
+    assert 0.1 < top < bottom < 0.2
+    # Un long mot près du bord reste entier dans l'image.
+    left, top, right, bottom = where(cta="Commander", cta_place=Spot(x=0.7, bottom=0.5))
+    assert (left + right) / 2 == pytest.approx(0.7, abs=0.02) and right < 0.98
+    assert bottom == pytest.approx(0.5, abs=0.01)
+
+
+def test_taille_des_sous_titres_d_un_seul_plan() -> None:
+    video = sample_video(1, "9:16", 1)
+    plain = picture(made(Clip(video, None, [])), 0.7).convert("L")
+
+    def box(size: float, text: str = "Oui") -> tuple[int, int, int, int]:
+        clip = Clip(video, None, [at(0, 1000, text)], text_size=size)
+        image = picture(made(clip), 0.7).convert("L")
+        found = ImageChops.difference(image, plain).point(lambda v: 255 * (v > 60)).getbbox()
+        assert found
+        return found
+
+    small, usual, big = (box(size) for size in (0.5, 1, 2))
+    tall = usual[3] - usual[1]
+    assert (small[3] - small[1]) / tall == pytest.approx(0.5, abs=0.1)
+    assert (big[3] - big[1]) / tall == pytest.approx(2, abs=0.15)
+    assert big[1] < usual[1]  # il grandit vers le haut
+    # Un long mot reste entier dans l'image.
+    left, _, right, _ = box(2, "Anticonstitutionnellement")
+    assert 5 < left < right < 475
+
+
+def test_bandeau_forme_couleurs_et_taille() -> None:
+    clip = Clip(sample_video(1, "9:16", 1), None, [], shows_cta=True)
+    spot = Spot(x=0.5, bottom=0.5)
+
+    def drawn(**look: Any) -> tuple[Any, tuple[int, int, int], tuple[int, int, int]]:
+        """L'image, un point du fond près du bord gauche, et un point du coin."""
+        image = picture(made(clip, cta="OK", cta_place=spot, cta_look=BannerLook(**look)), 0.8)
+        letters = 480 * 0.047 * look.get("size", 100) / 100
+        left = 240 - letters * (1.03 + 0.72)
+        return (
+            image,
+            image.getpixel((round(left + letters * 0.5), round(427 - letters * 1.09))),
+            image.getpixel((round(left + 2), round(427 - letters * 2.18 + 2))),
+        )
+
+    def near(a: tuple[int, int, int], b: tuple[int, int, int]) -> bool:
+        return all(abs(x - y) < 45 for x, y in zip(a, b, strict=True))
+
+    red = (229, 52, 43)
+    _, fill, corner = drawn(shape="square", background="#e5342b", size=160)
+    assert near(fill, red) and near(corner, red)
+    _, fill, corner = drawn(shape="pill", background="#e5342b", size=160)
+    assert near(fill, red) and not near(corner, red)
+    _, fill, _ = drawn(shape="none", background="#e5342b", size=160)
+    assert not near(fill, red)
+    # Le texte reste lisible sur son fond, sauf couleur choisie.
+    assert BannerLook().text_color == "#121216"
+    assert BannerLook(background="#1d4ed8").text_color == "#ffffff"
+    assert BannerLook(background="#1d4ed8", color="#ffc633").text_color == "#ffc633"
+
+
+def test_bandeau_long_sur_deux_lignes() -> None:
+    long = "Commander — livraison gratuite"
+    assert banner_lines("Commander", 20, 345) == (["Commander"], 20)
+    lines, letters = banner_lines(long, 22, 345)
+    assert lines == [long] and 17 < letters < 22  # un peu plus petit, sur une ligne
+    assert banner_lines(long, 30, 345) == (["Commander —", "livraison gratuite"], 30)
+    assert len(banner_lines("Anticonstitutionnellement", 30, 200)[0]) == 1
+
+
+def test_long_mot_entier_pres_du_bord() -> None:
+    line = at(0, 1000, "Anticonstitutionnellement")
+    sizes = []
+    for spot in (None, Spot(x=0.25, bottom=0.5)):
+        text = script((480, 854), layout_of("9:16"), "word_by_word", [line], None, 1, spot=spot)
+        assert text
+        style = next(r for r in text.splitlines() if r.startswith("Style"))
+        sizes.append(float(style.split(",")[2]))
+    assert sizes[1] < sizes[0] < 0.1 * 480 * 1.35
+
+
+def test_polices_completes() -> None:
+    """Toutes ont leur fichier, la hauteur de ligne attendue et les lettres du français."""
+    assert len(FONT_FAMILIES) > 100
+    for font, family in FONT_FAMILIES.items():
+        letters = ImageFont.truetype(font_file(font), 1000)
+        assert letters.getname()[0] == family
+        assert sum(letters.getmetrics()) == pytest.approx(1350, abs=5), font
+        small = letters.font_variant(size=30)
+        missing = bytes(small.getmask("\U0010ffff"))
+        assert all(bytes(small.getmask(c)) != missing for c in "éèêëàâçîïôùûœÉÀÇ«»’—€"), font
+
+
+@pytest.mark.parametrize("font", ["montserrat", "anton", "pacifico", "playfairdisplay"])
+def test_police_gravee(font: str) -> None:
+    """Le texte gravé a la largeur mesurée, donc celle de l'aperçu : c'est bien cette police."""
+    letters = ImageFont.truetype(font_file(font), 1000)
+    clip = Clip(sample_video(1, "1:1", 1), None, [], shows_cta=True)
+    spot = Spot(x=0.5, bottom=0.4)
+    look = BannerLook(font=font, shape="none", color="#ff00ff", size=160)
+    image = picture(made(clip, ratio="1:1", cta="Hamac", cta_place=spot, cta_look=look), 0.8)
+    drawn = [
+        x
+        for x in range(image.width)
+        for y in range(200, 300, 2)
+        if (c := image.getpixel((x, y)))[0] > 180 and c[1] < 90 and c[2] > 180
+    ]
+    left, _, right, _ = letters.getbbox("Hamac")
+    expected = (right - left) / 1000 * 480 * 0.039 * 1.6
+    assert max(drawn) - min(drawn) == pytest.approx(expected, abs=6)
 
 
 def test_assemblage_annule_ou_illisible() -> None:
@@ -412,13 +605,13 @@ async def test_apercu_puis_export(montage: Montage) -> None:
     ]
     assert [c["voice_media_id"] is not None for c in view["clips"]] == [False, False, True]
     assert view["duration_ms"] == sum(c["duration_ms"] for c in view["clips"])
-    assert [[line["said"] for line in c["lines"]] for c in view["clips"]] == [
+    assert [[line["text"] for line in c["lines"]] for c in view["clips"]] == [
         ["Stop aux bleus."],
         ["Ils sont légers."],
         ["Essayez-les."],
     ]
     # Calés sur les mots de la voix, pas sur une estimation.
-    hook = view["clips"][0]["lines"][0]["cue"]
+    hook = view["clips"][0]["lines"][0]
     async with montage.sessions() as db:
         query = (
             select(Job.output)
@@ -485,8 +678,10 @@ async def test_reglages_puis_nouvel_export(montage: Montage) -> None:
     hook = (await montage.view())["clips"][0]
     song = await montage.song()
     await montage.save(
-        captions={hook["shot_id"]: {"0": {"said": hook["text"], "shown": "Fini les bleus !"}}},
+        captions={hook["shot_id"]: {"said": hook["text"], "shown": "Fini les bleus !"}},
         subtitle_style="word_by_word",
+        subtitle_font="anton",
+        cta_look={"font": "pacifico"},
         cta_text="Écrivez-nous",
         music_id=song,
         music_volume=50,
@@ -496,9 +691,10 @@ async def test_reglages_puis_nouvel_export(montage: Montage) -> None:
     )
     view = await montage.view()
     [line] = view["clips"][0]["lines"]
-    assert (line["said"], line["cue"]["text"]) == ("Stop aux bleus.", "Fini les bleus !")
-    before = hook["lines"][0]["cue"]  # corriger ne déplace pas la ligne
-    assert all(line["cue"][k] == before[k] for k in ("start_ms", "end_ms"))
+    assert view["clips"][0]["text"] == "Stop aux bleus."
+    assert line["text"] == "Fini les bleus\u00a0!"
+    before = hook["lines"][0]  # corriger ne déplace pas la ligne
+    assert all(line[k] == before[k] for k in ("start_ms", "end_ms"))
     assert view["settings"]["cta_text"] == "Écrivez-nous"
     assert view["settings"]["music"] == {"id": song, "title": "Afro d’été"}
     assert not view["renders"][0]["current"]  # l'ancien reste téléchargeable
@@ -515,10 +711,11 @@ async def test_reglages_puis_nouvel_export(montage: Montage) -> None:
         assert row is not None
         recipe = row.recipe
     assert (recipe["cta"], recipe["video_volume"]) == ("Écrivez-nous", 80)
-    assert recipe["subtitle_style"] == "word_by_word"
+    assert (recipe["subtitle_style"], recipe["subtitle_font"]) == ("word_by_word", "anton")
+    assert recipe["cta_look"]["font"] == "pacifico"
     path = f"/api{montage.base}/renders/{rows[0]['id']}/subtitles"
     subtitles = (await montage.user.client.get(path, headers=montage.user.headers)).text
-    assert "Fini les bleus !" in subtitles and "Stop aux bleus" not in subtitles
+    assert "Fini les bleus\u00a0!" in subtitles and "Stop aux bleus" not in subtitles
     async with montage.sessions() as db:
         track = await db.get_one(MusicTrack, uuid.UUID(song))
     assert recipe["music"] == {"media_id": str(track.media_id), "volume": 50, "ducks": False}
@@ -536,6 +733,66 @@ async def test_reglages_puis_nouvel_export(montage: Montage) -> None:
     assert view["clips"][0]["lines"] == hook["lines"]
 
 
+async def test_reglages_d_un_seul_plan(montage: Montage) -> None:
+    await montage.exported()
+    await montage.user.ok("POST", f"{montage.base}/steps/preview/reopen")
+    hook, body, cta = (c["shot_id"] for c in (await montage.view())["clips"])
+    up, down = {"x": 0.5, "bottom": 0.7}, {"x": 0.3, "bottom": 0.1}
+
+    async def current() -> bool:
+        row: Json = (await montage.view())["renders"][0]
+        return bool(row["current"])
+
+    # Rien de changé à l'écran : l'export reste à jour.
+    await montage.save(
+        shots={hook: {"volume": 100, "subtitles": True, "place": None, "text_size": 100}}
+    )
+    assert await current()
+    await montage.save(
+        cta=True,
+        cta_place=None,
+        cta_look={"shape": "pill"},
+        shots={str(uuid.uuid4()): {"volume": 10}},
+    )
+    assert await current()
+    # Le même moment, écrit en toutes lettres ; ou un moment qui n'existe plus.
+    lengths = [c["duration_ms"] for c in (await montage.view())["clips"]]
+    for start_ms in (sum(lengths[:2]), sum(lengths) + 5000):
+        await montage.save(cta_time={"start_ms": start_ms, "end_ms": None})
+        assert await current()
+
+    await montage.save(
+        cta_time={"start_ms": 500, "end_ms": None},
+        shots={
+            hook: {"volume": 150, "place": up, "text_size": 140},
+            body: {"subtitles": False, "place": up, "text_size": 80},
+            cta: {"volume": 0},
+        },
+        cta_place=down,
+        cta_look={"shape": "square", "background": "#ffc633"},
+    )
+    assert not await current()
+    # Sous-titres supprimés : encore là pour être remis.
+    assert all(c["lines"] for c in (await montage.view())["clips"])
+    job = await montage.exported()
+    assert job.status == JobStatus.SUCCEEDED, job.error_message
+    async with montage.sessions() as db:
+        recipe = await db.scalar(select(Render.recipe).where(Render.job_id == job.id))
+    assert recipe is not None and recipe["cta_place"] == down
+    assert recipe["cta_look"]["background"] == "#ffc633"
+    assert [(s["shows_cta"], s["cta_part"]) for s in recipe["segments"]] == [
+        (True, [500, lengths[0]]),
+        (True, None),
+        (True, None),
+    ]
+    assert [s["text_size"] for s in recipe["segments"]] == [140, None, None]
+    assert [(s["volume"], s["place"], bool(s["cues"])) for s in recipe["segments"]] == [
+        (150, up, True),
+        (None, None, False),
+        (0, None, True),
+    ]
+
+
 async def test_reglages_refuses_ou_ignores(montage: Montage, kofi: User) -> None:
     save = f"{montage.base}/steps/preview"
     for bad in (
@@ -545,16 +802,26 @@ async def test_reglages_refuses_ou_ignores(montage: Montage, kofi: User) -> None
         {"cta_text": "x" * 41},
         {"captions": {"a": 1}},
         {"subtitle_style": "fluo"},
+        {"subtitle_font": "../../secret"},
+        {"cta_look": {"font": "Arial"}},
+        {"cta_place": {"x": 0.1, "bottom": 0.5}},
+        {"cta_time": {"start_ms": -1}},
+        {"cta_look": {"background": "red"}},
+        {"cta_look": {"shape": "star"}},
+        {"cta_look": {"color": "#fff{\\b1}"}},
+        {"shots": {str(uuid.uuid4()): {"volume": 201}}},
+        {"shots": {str(uuid.uuid4()): {"text_size": 500}}},
+        {"shots": {str(uuid.uuid4()): {"place": {"x": 0.5}}}},
     ):
         assert await montage.refused("PUT", save, {"data": bad}) == "montage_invalid"
     # Correction d'un texte qui a changé depuis : abandonnée.
     hook = (await montage.view())["clips"][0]
-    await montage.save(captions={hook["shot_id"]: {"0": {"said": "Autre texte", "shown": "Non"}}})
+    await montage.save(captions={hook["shot_id"]: {"said": "Autre texte", "shown": "Non"}})
     assert (await montage.view())["clips"][0]["lines"] == hook["lines"]
-    # Ligne vidée : masquée, et encore modifiable.
-    await montage.save(captions={hook["shot_id"]: {"0": {"said": hook["text"], "shown": ""}}})
-    [line] = (await montage.view())["clips"][0]["lines"]
-    assert (line["said"], line["cue"]["text"]) == (hook["text"], "")
+    # Texte vidé : plus rien d'affiché, et encore modifiable.
+    await montage.save(captions={hook["shot_id"]: {"said": hook["text"], "shown": ""}})
+    empty = (await montage.view())["clips"][0]
+    assert (empty["text"], empty["lines"]) == (hook["text"], [])
     # Musique : seulement celles de NEEM ou de cet espace, tant qu'elles y sont.
     await montage.save(music_id=str(uuid.uuid4()))
     assert (await montage.view())["settings"]["music"] is None

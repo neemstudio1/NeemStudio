@@ -14,7 +14,7 @@ import { humanSize } from './rules'
 function describe(media: Media): string {
   const parts = [humanSize(media.size_bytes)]
   if (media.width && media.height) parts.push(`${String(media.width)}×${String(media.height)}`)
-  if (media.duration_ms) parts.push(`${(media.duration_ms / 1000).toFixed(1).replace('.', ',')} s`)
+  if (media.duration_ms) parts.push(`${String(Math.round(media.duration_ms / 1000))} s`)
   return parts.join(' · ')
 }
 

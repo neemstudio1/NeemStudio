@@ -1,19 +1,13 @@
-import { useState } from 'react'
-
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
 import { ProgressBar } from '@/components/ui/ProgressBar'
-import { toast } from '@/components/ui/toastStore'
 import { useMedia, type Media } from '@/features/media/api'
-import { humanSize } from '@/features/media/rules'
 import type { Project } from '@/features/projects/api'
 
-import { downloadSubtitles, downloadVideo, useRender, type Montage, type Render } from './api'
-import { clock } from './time'
-import { useDownload, useRenderJob } from './useExport'
+import { downloadSubtitles, downloadVideo, type Montage, type Render } from './api'
+import { describe, useDownload, useRenderJob } from './useExport'
 
 const DATE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -58,7 +52,7 @@ function ExportRow({
   item: Render
   media: Media | undefined
 }) {
-  const { job, waiting } = useRenderJob(item)
+  const { job, waiting, label } = useRenderJob(item)
   const { busy, download } = useDownload()
   const { media_id, file_name } = item
   const name = file_name ?? project.name
@@ -66,11 +60,7 @@ function ExportRow({
     <li className="flex flex-wrap items-center gap-3 px-1 py-2.5">
       {waiting ? (
         <div className="min-w-0 flex-1">
-          <ProgressBar
-            value={job.progress}
-            label={job.progress_message ?? 'En file d’attente'}
-            showValue
-          />
+          <ProgressBar value={job.progress} label={label} showValue />
           <p className="mt-1.5 text-xs text-t3">Vous pouvez quitter la page : l’export continue.</p>
         </div>
       ) : (
@@ -97,9 +87,7 @@ function ExportRow({
             </p>
             <p className={`text-xs ${item.media_id ? 'text-t3' : 'text-err'}`}>
               {item.media_id
-                ? media
-                  ? `MP4 · ${String(media.width ?? 0)} × ${String(media.height ?? 0)} · ${clock(media.duration_ms ?? 0)} · ${humanSize(media.size_bytes)}`
-                  : 'MP4'
+                ? describe(media)
                 : job.status === 'failed'
                   ? (job.error_message ?? 'L’export a échoué.')
                   : 'Ce fichier n’existe plus.'}
@@ -132,73 +120,5 @@ function ExportRow({
         </>
       )}
     </li>
-  )
-}
-
-/** Récapitulatif avant l’export. `flush` enregistre d'abord les derniers réglages. */
-export function ExportModal({
-  project,
-  montage,
-  flush,
-  onClose,
-}: {
-  project: Project
-  montage: Montage
-  flush: () => Promise<boolean>
-  onClose: () => void
-}) {
-  const launch = useRender(project.id)
-  const [saving, setSaving] = useState(false)
-  const { settings } = montage
-  const busy = saving || launch.isPending
-
-  const onExport = async () => {
-    setSaving(true)
-    const saved = await flush()
-    setSaving(false)
-    if (!saved) {
-      toast('Vos réglages n’ont pas pu être enregistrés. Réessayez.', 'err')
-      return
-    }
-    launch.mutate(undefined, {
-      onSuccess: onClose,
-      onError: (error) => {
-        onClose()
-        toast(error.message, 'err')
-      },
-    })
-  }
-
-  const rows = [
-    ['Fichier', `MP4 · ${montage.ratio} · ${settings.quality}`],
-    ['Durée', clock(montage.duration_ms)],
-    ['Sous-titres', settings.subtitles ? 'Sur la vidéo + fichier .srt' : 'Fichier .srt seulement'],
-    ['Bandeau final', settings.cta ? settings.cta_text : 'Aucun'],
-    ['Musique', settings.music?.title ?? 'Aucune'],
-  ]
-  return (
-    <Modal title="Exporter la vidéo" onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <dl className="flex flex-col divide-y divide-(--card-line) text-sm">
-          {rows.map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-4 py-2">
-              <dt className="text-t3">{label}</dt>
-              <dd className="min-w-0 text-right">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-xs text-t3">
-          L’export est gratuit. Vous pourrez télécharger la vidéo autant de fois que vous voulez.
-        </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            Annuler
-          </Button>
-          <Button icon="download" disabled={busy} onClick={() => void onExport()}>
-            Exporter
-          </Button>
-        </div>
-      </div>
-    </Modal>
   )
 }

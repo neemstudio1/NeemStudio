@@ -7,15 +7,14 @@ import { ProgressBar } from '@/components/ui/ProgressBar'
 import { toast } from '@/components/ui/toastStore'
 import { useMedia } from '@/features/media/api'
 import { MediaVideo } from '@/features/media/MediaVideo'
-import { humanSize } from '@/features/media/rules'
 import { MusicLibrary } from '@/features/music/MusicLibrary'
 import type { Project } from '@/features/projects/api'
 
 import { downloadVideo, useQuickRender, type Montage, type MontageDraft, type Render } from './api'
 import { Exports } from './Exports'
 import { Preview } from './Preview'
-import { clock } from './time'
-import { useDownload, useRenderJob } from './useExport'
+import { SIDE } from './side'
+import { describe, useDownload, useRenderJob } from './useExport'
 import { useSoundtrack } from './useSoundtrack'
 
 interface QuickMontageProps {
@@ -117,26 +116,22 @@ function MusicChoice({
   onUse: (musicId: string | null) => void
   onBack: () => void
 }) {
-  const { settings } = montage
   const [safe, setSafe] = useState(false)
   // Le chemin rapide remet le volume automatique.
   const sound = useSoundtrack(montage, { ...draft, music_volume: null }, chosen ?? null)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <Preview
-        clips={montage.clips}
-        ratio={montage.ratio}
-        layout={montage.layout}
+        montage={montage}
+        draft={draft}
         medias={sound.medias}
         music={sound.music}
         onMusicError={sound.onMusicError}
         playback={sound.playback}
-        subtitles={settings.subtitles ? settings.subtitle_style : null}
-        cta={settings.cta ? settings.cta_text : null}
         safe={safe}
         onSafe={setSafe}
       />
-      <Card className="flex flex-col gap-3">
+      <Card className={`flex flex-col gap-3 ${SIDE}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="font-semibold">Choisissez la musique</h2>
@@ -171,7 +166,7 @@ function Made({
   onMusic: () => void
   onEdit: () => void
 }) {
-  const { job, waiting } = useRenderJob(item)
+  const { job, waiting, label } = useRenderJob(item)
   const { busy: downloading, download } = useDownload()
   const { media_id } = item
   const { data: files } = useMedia(media_id ? [media_id] : [])
@@ -193,11 +188,7 @@ function Made({
     return (
       <Card className="mx-auto flex w-full max-w-xl flex-col gap-4">
         <h2 className="text-lg font-semibold">Votre vidéo se prépare</h2>
-        <ProgressBar
-          value={job.progress}
-          label={job.progress_message ?? 'En file d’attente'}
-          showValue
-        />
+        <ProgressBar value={job.progress} label={label} showValue />
         <p className="text-sm text-t3">
           {music}. Vous pouvez quitter la page : la préparation continue.
         </p>
@@ -226,7 +217,7 @@ function Made({
 
   const [across = 9, down = 16] = montage.ratio.split(':').map(Number)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="grid place-items-center overflow-hidden rounded-card border border-(--card-line) bg-[radial-gradient(ellipse_at_50%_40%,#151515,#050505_70%)] p-3.5">
         <div
           style={{
@@ -237,18 +228,14 @@ function Made({
           <MediaVideo media={file} label="Vidéo finale" className="size-full rounded-xl" />
         </div>
       </div>
-      <Card className="flex flex-col gap-4">
+      <Card className={`flex flex-col gap-4 ${SIDE}`}>
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <Icon name="check" size={18} className="text-ok" />
             Vidéo prête
           </h2>
           <p className="mt-1 text-sm break-words text-t2">{music}</p>
-          <p className="text-xs text-t3">
-            {file
-              ? `MP4 · ${String(file.width ?? 0)} × ${String(file.height ?? 0)} · ${clock(file.duration_ms ?? 0)} · ${humanSize(file.size_bytes)}`
-              : 'MP4'}
-          </p>
+          <p className="text-xs text-t3">{describe(file)}</p>
         </div>
         <div className="flex flex-col gap-2">
           <Button
